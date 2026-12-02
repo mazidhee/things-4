@@ -71,6 +71,11 @@ final class TaskRowView: HoverRowView, NSDraggingSource {
             waitLabel.stringValue = waiting
             waitLabel.lineBreakMode = .byTruncatingTail
             addSubview(waitLabel)
+        } else if task.isTodo, task.isOpen, let person = task.person {
+            waitLabel.stringValue = "For " + person
+            waitLabel.textColor = Theme.secondary
+            waitLabel.lineBreakMode = .byTruncatingTail
+            addSubview(waitLabel)
         }
         checkbox.tint = task.isProject ? Theme.projectColor(for: task.id) : Theme.accent
         checkbox.onToggle = { [weak self] alternate in
@@ -252,6 +257,11 @@ final class TaskRowView: HoverRowView, NSDraggingSource {
         }
     }
 
+    /// Under a person's name in People, "For Ada" says nothing new.
+    func hidePersonLabel() {
+        if waitLabel.stringValue.hasPrefix("For ") { waitLabel.removeFromSuperview() }
+    }
+
     override func layout() {
         super.layout()
         let width = bounds.width
@@ -296,7 +306,12 @@ final class TaskRowView: HoverRowView, NSDraggingSource {
             rightInset += deadlineWidth + 8
         }
         if waitLabel.superview != nil {
-            let waitWidth = min(240, ceil(waitLabel.attributedStringValue.size().width) + 8)
+            // The title comes first: in a narrow row the label gives up room before the title does.
+            let titleText: CGFloat = ceil(titleLabel.attributedStringValue.size().width) + 12
+            let titleNeeds: CGFloat = min(titleText, width * 0.5)
+            let natural: CGFloat = ceil(waitLabel.attributedStringValue.size().width) + 8
+            let room: CGFloat = width - textX - rightInset - titleNeeds - 8
+            let waitWidth: CGFloat = max(60, min(240, min(natural, room)))
             waitLabel.frame = NSRect(x: width - (rightInset - 4) - waitWidth, y: 7 * Fonts.scale, width: waitWidth, height: 15 * Fonts.scale)
             rightInset += waitWidth + 8
         }

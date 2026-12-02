@@ -19,6 +19,7 @@ final class CalendarService {
         let isAllDay: Bool
         let color: NSColor
         let calendarTitle: String
+        var attendees: [String] = []
     }
 
     let store = EKEventStore()
@@ -98,7 +99,8 @@ final class CalendarService {
             .map { Event(id: $0.eventIdentifier ?? UUID().uuidString, itemID: $0.calendarItemIdentifier, title: $0.title ?? "Untitled", start: $0.startDate,
                          end: $0.endDate, isAllDay: $0.isAllDay,
                          color: NSColor(cgColor: $0.calendar.cgColor) ?? Theme.accent,
-                         calendarTitle: $0.calendar.title) }
+                         calendarTitle: $0.calendar.title,
+                         attendees: ($0.attendees ?? []).compactMap(\.name)) }
             .sorted { first, second in
                 if first.isAllDay != second.isAllDay { return first.isAllDay }
                 return first.start < second.start

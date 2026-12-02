@@ -14,6 +14,7 @@ final class SettingsWindowController: NSWindowController {
     private let logPopup = NSPopUpButton()
     private let textSizeSlider = NSSlider(value: 1, minValue: 0.85, maxValue: 1.3, target: nil, action: nil)
     private let groupTodayToggle = NSButton(checkboxWithTitle: "Group to-dos in the Today list by project or area", target: nil, action: nil)
+    private let leftOffToggle = NSButton(checkboxWithTitle: "Ask where I left off when I pause an In Progress to-do", target: nil, action: nil)
     private let quickEntryToggle = NSButton(checkboxWithTitle: "Quick Entry shortcut  ⌃Space", target: nil, action: nil)
 
     // AI
@@ -162,6 +163,9 @@ final class SettingsWindowController: NSWindowController {
         groupTodayToggle.target = self
         groupTodayToggle.action = #selector(generalChanged)
         groupTodayToggle.font = Fonts.regular(12.5)
+        leftOffToggle.target = self
+        leftOffToggle.action = #selector(generalChanged)
+        leftOffToggle.font = Fonts.regular(12.5)
         let appearanceRow = NSStackView(views: [NSTextField.label("Appearance", font: Fonts.medium(12), color: Theme.secondary), appearancePopup])
         appearanceRow.orientation = .horizontal
         appearanceRow.spacing = 12
@@ -169,7 +173,7 @@ final class SettingsWindowController: NSWindowController {
         darkThemeRow.orientation = .horizontal
         darkThemeRow.spacing = 12
 
-        let stack = NSStackView(views: [logRow, appearanceRow, darkThemeRow, textRow, groupTodayToggle, aiToggle, aiHint, badgeToggle, menuBarToggle, phoneToggle, phoneHint, syncStatus, quickEntryToggle, quickHint, dataHint])
+        let stack = NSStackView(views: [logRow, appearanceRow, darkThemeRow, textRow, groupTodayToggle, leftOffToggle, aiToggle, aiHint, badgeToggle, menuBarToggle, phoneToggle, phoneHint, syncStatus, quickEntryToggle, quickHint, dataHint])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 10
@@ -426,6 +430,7 @@ final class SettingsWindowController: NSWindowController {
         logPopup.selectItem(at: Preferences.logImmediately ? 0 : 1)
         textSizeSlider.doubleValue = Double(Preferences.textScale)
         groupTodayToggle.state = Preferences.groupToday ? .on : .off
+        leftOffToggle.state = Preferences.askWhereLeftOff ? .on : .off
         aiToggle.state = Preferences.aiEnabled ? .on : .off
         badgeToggle.state = Preferences.showDockBadge ? .on : .off
         menuBarToggle.state = Preferences.menuBarEnabled ? .on : .off
@@ -462,6 +467,7 @@ final class SettingsWindowController: NSWindowController {
 
     @objc private func generalChanged() {
         if Preferences.groupToday != (groupTodayToggle.state == .on) { Preferences.groupToday = groupTodayToggle.state == .on }
+        if Preferences.askWhereLeftOff != (leftOffToggle.state == .on) { Preferences.askWhereLeftOff = leftOffToggle.state == .on }
         if Preferences.aiEnabled != (aiToggle.state == .on) { Preferences.aiEnabled = aiToggle.state == .on }
         if Preferences.menuBarEnabled != (menuBarToggle.state == .on) { Preferences.menuBarEnabled = menuBarToggle.state == .on }
         if phoneToggle.state == .on, !Self.reminders.hasAccess {

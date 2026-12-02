@@ -70,6 +70,10 @@ final class FocusTimer {
     }
 
     func stop() {
+        // Stopping early on something unfinished: note where you are for next time.
+        if let id = taskID, TaskStore.shared.task(id)?.isOpen == true, Preferences.askWhereLeftOff, Bundle.main.bundleIdentifier != nil {
+            DispatchQueue.main.async { WorkflowMenus.askLeftOff(id) }
+        }
         logElapsed()
         ticker?.invalidate()
         taskID = nil

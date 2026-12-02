@@ -173,6 +173,15 @@ final class TaskStore {
         if !columns.contains("idea_stage") {
             try? db.run("ALTER TABLE tasks ADD COLUMN idea_stage TEXT;")
         }
+        if !columns.contains("person") {
+            try? db.run("ALTER TABLE tasks ADD COLUMN person TEXT;")
+            try? db.run("ALTER TABLE tasks ADD COLUMN resume_note TEXT;")
+            try? db.run("ALTER TABLE tasks ADD COLUMN resume_at REAL;")
+            try? db.run("ALTER TABLE tasks ADD COLUMN waiting_since REAL;")
+            // Existing waits count from their last edit.
+            try? db.run("UPDATE tasks SET waiting_since = modified WHERE stage = 'waiting';")
+        }
+        try? db.run("CREATE TABLE IF NOT EXISTS pages (id TEXT PRIMARY KEY, body TEXT NOT NULL DEFAULT '', modified REAL NOT NULL);")
         try? db.run("""
         CREATE TABLE IF NOT EXISTS time_entries (
             id TEXT PRIMARY KEY,
@@ -262,7 +271,11 @@ final class TaskStore {
                 estimate: row["estimate"] as? Int ?? 0,
                 waitingOn: row["waiting_on"] as? String,
                 blockedBy: row["blocked_by"] as? String,
-                ideaStage: IdeaStage(rawValue: row["idea_stage"] as? String ?? "") ?? .raw
+                ideaStage: IdeaStage(rawValue: row["idea_stage"] as? String ?? "") ?? .raw,
+                person: row["person"] as? String,
+                resumeNote: row["resume_note"] as? String,
+                resumeAt: (row["resume_at"] as? Double).map { Date(timeIntervalSince1970: $0) },
+                waitingSince: (row["waiting_since"] as? Double).map { Date(timeIntervalSince1970: $0) }
             )
         } ?? []
     }
@@ -274,8 +287,9 @@ final class TaskStore {
             try db.run("""
         INSERT INTO tasks (id, type, title, notes, status, bucket, start_date, deadline,
                            project_id, area_id, heading_id, idx, created, modified, completed_at,
-                           evening, repeat_rule, reminder, stage, priority, estimate, waiting_on, blocked_by, idea_stage)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                           evening, repeat_rule, reminder, stage, priority, estimate, waiting_on, blocked_by, idea_stage,
+                           person, resume_note, resume_at, waiting_since)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
             type=excluded.type, title=excluded.title, notes=excluded.notes, status=excluded.status,
             bucket=excluded.bucket, start_date=excluded.start_date, deadline=excluded.deadline,
@@ -284,7 +298,8 @@ final class TaskStore {
             completed_at=excluded.completed_at, evening=excluded.evening, repeat_rule=excluded.repeat_rule,
             reminder=excluded.reminder, stage=excluded.stage, priority=excluded.priority,
             estimate=excluded.estimate, waiting_on=excluded.waiting_on, blocked_by=excluded.blocked_by,
-            idea_stage=excluded.idea_stage;
+            idea_stage=excluded.idea_stage, person=excluded.person, resume_note=excluded.resume_note,
+            resume_at=excluded.resume_at, waiting_since=excluded.waiting_since;
         """, [
             task.id, task.type.rawValue, task.title, task.notes, task.status.rawValue,
             task.bucket.rawValue, task.startDate?.timeIntervalSince1970, task.deadline?.timeIntervalSince1970,
@@ -293,7 +308,8 @@ final class TaskStore {
             task.completedAt?.timeIntervalSince1970,
             task.isEvening ? 1 : 0, task.repeatRule?.encoded, task.reminder?.timeIntervalSince1970,
             task.stage.rawValue, task.priority.rawValue, task.estimate, task.waitingOn, task.blockedBy,
-            task.isIdea ? task.ideaStage.rawValue : nil
+            task.isIdea ? task.ideaStage.rawValue : nil,
+            task.person, task.resumeNote, task.resumeAt?.timeIntervalSince1970, task.waitingSince?.timeIntervalSince1970
             ])
         } catch {
             NSLog("Things 4 persist failed: \(error.localizedDescription)")
@@ -772,7 +788,9 @@ final class TaskStore {
         if task.stage == .waiting {
             task.waitingOn = nil
             task.blockedBy = nil
+            task.waitingSince = nil
         }
+        if stage == .waiting { task.waitingSince = Date() }
         task.stage = stage
         // Starting a to-do plans it for today.
         if stage == .progress, task.isTodo, task.isOpen, !task.isDueToday,
@@ -799,18 +817,136 @@ final class TaskStore {
     func setWaiting(_ id: String, on text: String? = nil, blockedBy: String? = nil) {
         guard var task = task(id), blockedBy != id else { return }
         let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if task.stage != .waiting { task.waitingSince = Date() }
         task.stage = .waiting
         task.waitingOn = (trimmed?.isEmpty ?? true) ? nil : trimmed
         task.blockedBy = blockedBy.flatMap { self.task($0)?.isOpen == true ? $0 : nil }
         commit(task, actionName: "Set Waiting")
     }
 
+    // MARK: - People
+
+    func setPerson(_ id: String, _ name: String?) {
+        guard var task = task(id) else { return }
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        guard task.person != value else { return }
+        task.person = value
+        commit(task, actionName: "Set Person")
+    }
+
+    /// "Sam to send the API keys" → "Sam"; "Design team" stays "Design team".
+    static func personName(from text: String?) -> String? {
+        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        var words: [Substring] = []
+        for word in text.split(separator: " ") {
+            let bare = word.trimmingCharacters(in: CharacterSet.punctuationCharacters)
+            if ["for", "to", "on", "about", "re", "with", "-", "–", "will", "is", "needs", "should"].contains(bare.lowercased()) { break }
+            words.append(word)
+            if word.hasSuffix(",") || word.hasSuffix(":") || words.count == 3 { break }
+        }
+        let name = words.joined(separator: " ").trimmingCharacters(in: CharacterSet.punctuationCharacters.union(.whitespaces))
+        guard let first = name.first else { return nil }
+        return first.uppercased() + name.dropFirst()
+    }
+
+    struct Person {
+        var name: String
+        /// Open to-dos you're doing for them.
+        var owed: [TaskItem]
+        /// Open to-dos waiting on them.
+        var waiting: [TaskItem]
+        var oldestWait: Date? { waiting.compactMap { $0.waitingSince ?? $0.modifiedAt }.min() }
+    }
+
+    /// Everyone named on an open to-do, most open items first.
+    var people: [Person] {
+        var byKey: [String: Person] = [:]
+        var order: [String] = []
+        func add(_ name: String?, _ task: TaskItem, waiting: Bool) {
+            guard let name, !name.isEmpty else { return }
+            let key = name.lowercased()
+            if byKey[key] == nil { byKey[key] = Person(name: name, owed: [], waiting: []); order.append(key) }
+            if waiting { byKey[key]?.waiting.append(task) } else { byKey[key]?.owed.append(task) }
+        }
+        for task in tasks where task.isTodo && task.isOpen {
+            if let person = task.person { add(person, task, waiting: false) }
+            if task.stage == .waiting { add(Self.personName(from: task.waitingOn), task, waiting: true) }
+        }
+        return order.compactMap { byKey[$0] }.sorted {
+            ($0.owed.count + $0.waiting.count, $1.name) > ($1.owed.count + $1.waiting.count, $0.name)
+        }
+    }
+
+    /// Days a to-do has been waiting, counted from when it started.
+    func waitingDays(_ task: TaskItem) -> Int {
+        guard task.isOpen, task.stage == .waiting else { return 0 }
+        let since = task.waitingSince ?? task.modifiedAt
+        return max(0, Calendar.current.dateComponents([.day], from: since.startOfDay, to: Date().startOfDay).day ?? 0)
+    }
+
+    /// A follow-up to-do in Today for something that has waited too long.
+    @discardableResult
+    func followUp(_ id: String) -> TaskItem? {
+        guard let waiting = task(id) else { return nil }
+        let name = Self.personName(from: waiting.waitingOn) ?? "them"
+        var made: TaskItem?
+        batch("Follow Up") {
+            let task = createTask(title: "Follow up with \(name) about \(waiting.title)", bucket: .scheduled, startDate: Date().startOfDay,
+                                  projectID: waiting.projectID, areaID: waiting.areaID)
+            setPerson(task.id, name == "them" ? nil : name)
+            made = task
+        }
+        return made.flatMap { self.task($0.id) }
+    }
+
+    /// Marks a to-do as looked at, so reviews stop calling it untouched.
+    func touch(_ id: String) {
+        guard let task = task(id) else { return }
+        commit(task, actionName: "Keep")
+    }
+
+    // MARK: - Where I left off
+
+    func setResumeNote(_ id: String, _ note: String?) {
+        guard var task = task(id) else { return }
+        let trimmed = note?.trimmingCharacters(in: .whitespacesAndNewlines)
+        task.resumeNote = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        task.resumeAt = task.resumeNote == nil ? nil : Date()
+        commit(task, actionName: "Where I Left Off")
+    }
+
+    // MARK: - Scratchpad
+
+    private(set) lazy var scratchpad: String = {
+        (try? db.query("SELECT body FROM pages WHERE id = 'scratchpad'"))?.first?["body"] as? String ?? ""
+    }()
+
+    /// Saves the scratchpad. Undoable when part of a batch (turning lines into to-dos), so one
+    /// undo takes back both the to-dos and the struck-through lines.
+    func setScratchpad(_ text: String, undoable: Bool = false) {
+        guard text != scratchpad else { return }
+        let previous = scratchpad
+        if undoable {
+            pendingActionName = "Turn into Tasks"
+            registerStep { store in store.setScratchpad(previous, undoable: true) }
+        }
+        scratchpad = text
+        try? db.run("INSERT INTO pages (id, body, modified) VALUES ('scratchpad', ?, ?) ON CONFLICT(id) DO UPDATE SET body=excluded.body, modified=excluded.modified",
+                    [text, Date().timeIntervalSince1970])
+        // The sidebar shows how many lines are left; refresh it only when that changes.
+        if undoable || Scratchpad.openLineCount(previous) != Scratchpad.openLineCount(text) { notifyStoreChange() }
+    }
+
     /// "Waiting on Henry" or "Blocked by Demo video"; nil when there is nothing to say.
     func waitingLabel(_ task: TaskItem) -> String? {
         guard task.isOpen, task.stage == .waiting else { return nil }
         if let blocker = task.blockedBy.flatMap({ self.task($0) }), blocker.isOpen { return "Blocked by " + blocker.title }
-        if let on = task.waitingOn, !on.isEmpty { return "Waiting on " + on }
-        return nil
+        // The age goes first so a long "waiting on" never truncates it away.
+        let days = waitingDays(task)
+        let lead = days >= 1 ? "Waiting \(days) day\(days == 1 ? "" : "s")" : "Waiting"
+        if let on = task.waitingOn, !on.isEmpty { return lead + " on " + on }
+        return days >= 1 ? lead : nil
     }
 
     /// Every to-do in an area, including the ones inside its projects.
@@ -1309,6 +1445,12 @@ final class TaskStore {
 
             case .ideas:
                 return ideas
+
+            case .scratchpad:
+                return []
+
+            case .people:
+                return tasks.filter { $0.isTodo && $0.isOpen && ($0.person != nil || ($0.stage == .waiting && Self.personName(from: $0.waitingOn) != nil)) }
 
             case .active:
                 return tasks.filter { $0.isOpen && $0.type == .todo && ($0.stage == .progress || $0.stage == .waiting) }

@@ -338,10 +338,18 @@ enum TaskMenus {
             menu.addItem(.separator())
             for (title, submenu) in [("Status", WorkflowMenus.status(for: ids, done: done)),
                                      ("Priority", WorkflowMenus.priority(for: ids, done: done)),
-                                     ("Estimate", WorkflowMenus.estimate(for: ids, done: done))] {
+                                     ("Estimate", WorkflowMenus.estimate(for: ids, done: done)),
+                                     ("For", WorkflowMenus.person(for: ids, done: done))] {
                 let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
                 item.submenu = submenu
                 menu.addItem(item)
+            }
+            if ids.count == 1, let task = items.first, task.isOpen {
+                menu.addItem(ClosureMenuItem("Break It Down…", symbol: "list.bullet.indent") { BreakDownController.shared.show(taskID: task.id) })
+                menu.addItem(ClosureMenuItem("Where I Left Off…", symbol: "bookmark") { WorkflowMenus.askLeftOff(task.id); done() })
+                if task.stage == .waiting {
+                    menu.addItem(ClosureMenuItem("Follow Up Today", symbol: "arrow.uturn.forward") { TaskStore.shared.followUp(task.id); done() })
+                }
             }
             menu.addItem(.separator())
         }

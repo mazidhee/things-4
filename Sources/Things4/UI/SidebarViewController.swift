@@ -212,14 +212,14 @@ final class SidebarViewController: NSViewController {
 
     private func listRow(_ list: BuiltinList) -> SidebarRowView {
         let store = TaskStore.shared
-        let count = store.count(for: list)
+        let count = list == .scratchpad ? Scratchpad.openLineCount(store.scratchpad) : store.count(for: list)
         var badge = 0
         if list == .today {
             badge = store.tasks(in: .builtin(.today)).filter { ($0.deadline.map { $0 < Date().startOfDay.addingDays(1) } ?? false) }.count
         }
         // Things: the red badge counts overdue/due-today items, the grey number the rest.
         let shown = list == .today ? count - badge : count
-        let showCount = (list == .inbox || list == .today || list == .trash || list == .active) && shown > 0
+        let showCount = (list == .inbox || list == .today || list == .trash || list == .active || list == .scratchpad) && shown > 0
         let row = SidebarRowView(title: list.title, symbol: list.symbol, color: Theme.listColor(list),
                                  count: showCount ? shown : nil, badge: badge)
         row.isSelectedRow = state.selection == .builtin(list)
@@ -271,8 +271,9 @@ final class SidebarViewController: NSViewController {
         let store = TaskStore.shared
 
         addRow(listRow(.inbox), &y)
+        addRow(listRow(.scratchpad), &y)
         y += 16
-        for list in [BuiltinList.today, .active, .upcoming, .anytime, .someday, .ideas] { addRow(listRow(list), &y) }
+        for list in [BuiltinList.today, .active, .people, .upcoming, .anytime, .someday, .ideas] { addRow(listRow(list), &y) }
         y += 16
         addRow(listRow(.logbook), &y)
         // Things only lists the Trash while it has something in it.

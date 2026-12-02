@@ -238,6 +238,13 @@ struct TaskItem: Identifiable, Equatable {
     /// The to-do that has to finish first. Completing it moves this one back to Todo.
     var blockedBy: String? = nil
     var ideaStage: IdeaStage = .raw
+    /// Who this to-do is for or with: the person you owe it to.
+    var person: String? = nil
+    /// "Where I left off": a line written when work on it stopped, and when.
+    var resumeNote: String? = nil
+    var resumeAt: Date? = nil
+    /// When it started waiting, for follow-up nudges.
+    var waitingSince: Date? = nil
 
     var flow: Flow {
         switch status {
@@ -303,11 +310,17 @@ enum BuiltinList: String, CaseIterable {
     case active
     /// Projects not committed to yet: notes and research until they're promoted.
     case ideas
+    /// A free-form page to dump work thoughts into, then turn into to-dos.
+    case scratchpad
+    /// What you owe people and what they owe you.
+    case people
 
     var title: String {
         switch self {
         case .active: return "Active"
         case .ideas: return "Ideas"
+        case .scratchpad: return "Scratchpad"
+        case .people: return "People"
         case .inbox: return "Inbox"
         case .today: return "Today"
         case .upcoming: return "Upcoming"
@@ -322,6 +335,8 @@ enum BuiltinList: String, CaseIterable {
         switch self {
         case .active: return "workflow.active"
         case .ideas: return "lightbulb.fill"
+        case .scratchpad: return "note.text"
+        case .people: return "person.2.fill"
         case .inbox: return "things.inbox"
         case .today: return "things.today"
         case .upcoming: return "things.upcoming"

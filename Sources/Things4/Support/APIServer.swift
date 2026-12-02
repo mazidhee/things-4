@@ -218,6 +218,12 @@ final class APIServer {
                 return .ok(out)
             case ("POST", "projects", 1):
                 return HTTPResponse(status: 201, body: try ThingsAPI.addProject(withSource(object)).map(ThingsAPI.encode))
+            case ("GET", "scratchpad", 1):
+                return .ok(ThingsAPI.scratchpad())
+            case ("POST", "scratchpad", 1), ("PUT", "scratchpad", 1):
+                return .ok(try ThingsAPI.writeScratchpad(object))
+            case ("GET", "people", 1):
+                return .ok(ThingsAPI.people())
             case ("GET", "ideas", 1):
                 return .ok(TaskStore.shared.ideas.map(ThingsAPI.encode))
             case ("POST", "ideas", 1):
@@ -262,6 +268,7 @@ final class APIServer {
             "GET /v1/tasks?q=&status=open|completed|canceled|all&tags=&list=&completed-since=&modified-since=&limit=",
             "POST /v1/tasks  {title | titles, notes, when, deadline, reminder, tags, checklist-items, list, area, heading, source, completed}  (or an array)",
             "GET /v1/tasks/{id}",
+            "GET /v1/scratchpad · POST /v1/scratchpad {append | text} · GET /v1/people",
             "GET /v1/ideas · POST /v1/ideas {title, notes, area, stage: raw|researching|ready, tags} · POST /v1/ideas/{id}/start {someday}",
             "PATCH /v1/tasks/{idea id} {append-notes, notes, title, stage} edits an idea",
             "PATCH /v1/tasks/{id}  {title, notes, prepend-notes, append-notes, when, deadline, reminder, tags, add-tags, checklist-items, append-checklist-items, list, heading, completed, canceled}",

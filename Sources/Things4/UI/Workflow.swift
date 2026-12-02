@@ -121,7 +121,7 @@ enum WorkflowMenus {
         let all: [Flow] = [.backlog, .todo, .progress, .waiting, .done, .canceled]
         for (index, flow) in all.enumerated() {
             menu.addItem(item(flow.title, image: WorkflowIcons.flowImage(flow), key: "\(index + 1)", checked: single?.flow == flow) {
-                store.batch("Set Status") { tasks.forEach { store.setFlow($0.id, flow) } }
+                setFlow(tasks.map(\.id), flow)
                 done()
             })
         }
@@ -132,6 +132,52 @@ enum WorkflowMenus {
             menu.addItem(waiting)
         }
         return menu
+    }
+
+    /// Who a to-do is for: people already in Things, someone new, or no one.
+    static func person(for ids: [String], done: @escaping () -> Void = {}) -> NSMenu {
+        let menu = NSMenu()
+        let current = Set(ids.compactMap { store.task($0)?.person })
+        for name in store.people.map(\.name).prefix(14) {
+            menu.addItem(ClosureMenuItem(name, symbol: "person", checked: current == [name]) {
+                store.batch("Set Person") { ids.forEach { store.setPerson($0, name) } }
+                done()
+            })
+        }
+        if !store.people.isEmpty { menu.addItem(.separator()) }
+        menu.addItem(ClosureMenuItem("Someone Else…") {
+            if let name = Prompt.text(title: "Who is this for?", message: "It shows under their name in People.",
+                                      placeholder: "Feyikemi", initial: current.count == 1 ? current.first! : "", button: "Set") {
+                store.batch("Set Person") { ids.forEach { store.setPerson($0, name) } }
+            }
+            done()
+        })
+        if !current.isEmpty {
+            menu.addItem(ClosureMenuItem("No One") {
+                store.batch("Set Person") { ids.forEach { store.setPerson($0, nil) } }
+                done()
+            })
+        }
+        return menu
+    }
+
+    /// Sets a status from the interface. Pausing a single In Progress to-do without
+    /// finishing it asks where you left off.
+    static func setFlow(_ ids: [String], _ flow: Flow) {
+        let wasStarted = ids.count == 1 && store.task(ids[0])?.stage == .progress && store.task(ids[0])?.isOpen == true
+        store.batch("Set Status") { ids.forEach { store.setFlow($0, flow) } }
+        if wasStarted, flow != .progress, flow != .done, flow != .canceled, Preferences.askWhereLeftOff {
+            DispatchQueue.main.async { askLeftOff(ids[0]) }
+        }
+    }
+
+    /// Asks where work on a to-do stopped, so picking it up again is quick.
+    static func askLeftOff(_ id: String) {
+        guard let task = store.task(id) else { return }
+        if let note = Prompt.text(title: "Where did you leave off?", message: "One line for next time: the next step, or what you were in the middle of.",
+                                  placeholder: "Halfway through the funnel query; next: join on user_id", initial: task.resumeNote ?? "", button: "Save") {
+            store.setResumeNote(id, note)
+        }
     }
 
     static func waiting(for task: TaskItem, done: @escaping () -> Void = {}) -> NSMenu {

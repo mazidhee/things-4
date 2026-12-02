@@ -451,6 +451,12 @@ final class ListViewController: NSViewController, NSSearchFieldDelegate, NSMenuI
         case .builtin(.ideas):
             buildIdeas(store.ideas)
 
+        case .builtin(.scratchpad):
+            break
+
+        case .builtin(.people):
+            buildPeople()
+
         case .builtin:
             let tasks = store.tasks(in: selection)
             for task in tasks { appendTask(task, showProject: true) }
@@ -679,7 +685,7 @@ final class ListViewController: NSViewController, NSSearchFieldDelegate, NSMenuI
             if lanes.isEmpty { lanes = [.init(projectID: nil, title: nil, tasks: shown)] }
             let board = BoardView(lanes: lanes)
             board.actions = taskActions
-            board.onMove = { ids, flow in store.batch("Set Status") { ids.forEach { store.setFlow($0, flow) } } }
+            board.onMove = { ids, flow in WorkflowMenus.setFlow(ids, flow) }
             board.onAdd = { [weak self] flow in self?.newTask(in: flow) }
             board.onLane = { [weak self] id in self?.state.selection = .project(id) }
             for id in board.orderedIDs {
@@ -761,6 +767,62 @@ final class ListViewController: NSViewController, NSSearchFieldDelegate, NSMenuI
                 }
             }
         }
+    }
+
+    // MARK: - People
+
+    /// Everyone you work with: what you owe each person, then what you're waiting on them for.
+    private func buildPeople() {
+        let people = TaskStore.shared.people
+        guard !people.isEmpty else {
+            appendEmptyState(for: .builtin(.people))
+            return
+        }
+        for person in people {
+            append(block: PersonHeaderView(person: person), height: 52, gap: 6)
+            for task in person.owed { appendTask(task, showProject: true) }
+            if !person.owed.isEmpty && !person.waiting.isEmpty { append(block: FlippedView(), height: 6, gap: 0) }
+            for task in person.waiting.sorted(by: { TaskStore.shared.waitingDays($0) > TaskStore.shared.waitingDays($1) }) {
+                appendTask(task, showProject: true)
+            }
+            append(block: FlippedView(), height: 22, gap: 0)
+        }
+    }
+
+    // MARK: - Scratchpad
+
+    /// The scratchpad is one long Markdown page in the header's notes area, kept while you type.
+    private func appendScratchpadHeader() {
+        let store = TaskStore.shared
+        let minHeight = max(220, scrollView.contentSize.height - 150)
+        if let kept = projectHeader, kept.id == "scratchpad", kept.view.window?.firstResponder === kept.view.notesView {
+            kept.view.minNotesHeight = minHeight
+            append(block: kept.view, height: kept.view.preferredHeight(width: contentWidth), gap: 8)
+            return
+        }
+        let list = BuiltinList.scratchpad
+        let header = ListHeaderView(title: list.title, subtitle: "", notes: store.scratchpad, progress: nil,
+                                    color: Theme.listColor(list), symbol: list.symbol,
+                                    actionTitle: "Turn into Tasks", actionSymbol: "checklist", showsNotes: true)
+        header.notesView.placeholderString = "Dump everything on your mind, one thing per line.\n"
+            + "Indent steps under a line. A heading or “Metabase:” puts the lines below into that project.\n"
+            + "Write “waiting on Sam”, “ask Feyikemi”, “by Friday”, “!!” or “30m”, then press ⇧⌘J."
+        header.minNotesHeight = minHeight
+        // Rough notes are full of names and shorthand; red underlines are just noise here.
+        header.notesView.isContinuousSpellCheckingEnabled = false
+        header.notesView.isAutomaticSpellingCorrectionEnabled = false
+        header.onNotesChange = { store.setScratchpad($0) }
+        header.onHeightChange = { [weak self] in self?.layoutBlocks() }
+        header.onAction = { [weak self] in self?.turnScratchpadIntoTasks() }
+        projectHeader = ("scratchpad", header)
+        append(block: header, height: header.preferredHeight(width: contentWidth), gap: 8)
+    }
+
+    /// Saves what's typed and opens the review of suggested to-dos.
+    @objc func turnScratchpadIntoTasks() {
+        if let header = projectHeader?.view, projectHeader?.id == "scratchpad" { header.saveNotes() }
+        view.window?.makeFirstResponder(documentView)
+        ScratchpadReviewController.shared.show()
     }
 
     /// Ideas grouped by how far they've been thought through, nearest to ready first.
@@ -1100,7 +1162,7 @@ final class ListViewController: NSViewController, NSSearchFieldDelegate, NSMenuI
 
     private func appendTagFilterBar(for selection: Selection) {
         if case .tag = selection { return }
-        if case .builtin(let list) = selection, list == .logbook || list == .trash { return }
+        if case .builtin(let list) = selection, [.logbook, .trash, .people, .scratchpad, .ideas].contains(list) { return }
         let store = TaskStore.shared
         var items = store.tasks(in: selection)
         if case .project(let id) = selection { items = store.children(of: id).filter { $0.isTodo && $0.isOpen } }
@@ -1128,6 +1190,7 @@ final class ListViewController: NSViewController, NSSearchFieldDelegate, NSMenuI
                               hidesTodayStar: state.selection == .builtin(.today) || state.selection == .builtin(.upcoming))
         row.isSelectedRow = selectedIDs.contains(task.id)
         row.isOpenRow = task.id == openTaskID
+        if state.selection == .builtin(.people) { row.hidePersonLabel() }
         row.onSelect = { [weak self] task, event in
             guard let self else { return }
             if navigateOnSelect {
@@ -1299,6 +1362,9 @@ final class ListViewController: NSViewController, NSSearchFieldDelegate, NSMenuI
     private func updateHeader(for selection: Selection) {
         let store = TaskStore.shared
         switch selection {
+        case .builtin(.scratchpad):
+            appendScratchpadHeader()
+
         case .builtin(let list):
             let count = store.count(for: list)
             _ = count
@@ -1498,6 +1564,7 @@ final class ListViewController: NSViewController, NSSearchFieldDelegate, NSMenuI
         case .builtin(.logbook): return "The Logbook is empty."
         case .builtin(.trash): return "Trash is empty."
         case .builtin(.ideas): return "No ideas yet."
+        case .builtin(.people): return "No one here yet."
         case .project: return "No to-dos yet."
         default: return "No to-dos here."
         }
@@ -1511,6 +1578,7 @@ final class ListViewController: NSViewController, NSSearchFieldDelegate, NSMenuI
         case .builtin(.today): return "Move a to-do here with ⌘T, or enjoy the rest of the day."
         case .builtin(.upcoming): return "Give a to-do a start date and it will appear here."
         case .builtin(.logbook): return "Completed and canceled to-dos end up here."
+        case .builtin(.people): return "Set Waiting on someone, or For a person, and they appear here with everything open between you."
         case .builtin(.ideas): return "Keep projects you haven't committed to here, with their notes and research. Press ⌘N for a new idea."
         case .project: return "Add to-dos below, or press ⇧⌘N for a heading."
         default: return "Anything you add shows up in this list."
@@ -1519,7 +1587,7 @@ final class ListViewController: NSViewController, NSSearchFieldDelegate, NSMenuI
 
     private func showsAddRow(for selection: Selection) -> Bool {
         switch selection {
-        case .builtin(.logbook), .builtin(.trash): return false
+        case .builtin(.logbook), .builtin(.trash), .builtin(.scratchpad): return false
         case .project(let id): return TaskStore.shared.task(id)?.isOpen ?? false
         default: return true
         }
@@ -1527,7 +1595,7 @@ final class ListViewController: NSViewController, NSSearchFieldDelegate, NSMenuI
 
     private func canReorder(_ selection: Selection) -> Bool {
         switch selection {
-        case .builtin(.logbook), .builtin(.trash), .builtin(.upcoming), .builtin(.ideas): return false
+        case .builtin(.logbook), .builtin(.trash), .builtin(.upcoming), .builtin(.ideas), .builtin(.scratchpad), .builtin(.people): return false
         default: return true
         }
     }
@@ -2097,6 +2165,8 @@ final class ListViewController: NSViewController, NSSearchFieldDelegate, NSMenuI
                 return store.createTask(title: title, bucket: .inbox)
             case .ideas:
                 return store.createIdea(title: title)
+            case .scratchpad, .people:
+                return store.createTask(title: title, bucket: .inbox)
             case .active:
                 let task = store.createTask(title: title, bucket: .anytime, projectID: anchorTask?.projectID,
                                             areaID: anchorTask?.areaID, afterTaskID: anchorTask?.id)

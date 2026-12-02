@@ -154,6 +154,12 @@ enum Preferences {
     }
 
     /// Things: "Move completed items to Logbook" — immediately (after a short pause) or at the end of the day.
+    /// Ask for a "where I left off" note when an In Progress to-do is paused or a focus session stops early.
+    static var askWhereLeftOff: Bool {
+        get { defaults.object(forKey: "pref.askWhereLeftOff") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "pref.askWhereLeftOff"); changed() }
+    }
+
     static var logImmediately: Bool {
         get { defaults.object(forKey: "pref.logImmediately") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "pref.logImmediately"); changed() }

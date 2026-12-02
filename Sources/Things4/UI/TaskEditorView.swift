@@ -233,6 +233,16 @@ final class TaskEditorView: FlippedView, NSTextFieldDelegate, NSTextViewDelegate
         return height
     }
 
+    /// "2h ago", "yesterday", "3 days ago".
+    static func ago(_ date: Date) -> String {
+        let minutes = Int(Date().timeIntervalSince(date) / 60)
+        if minutes < 1 { return "just now" }
+        if minutes < 60 { return "\(minutes)m ago" }
+        if minutes < 60 * 24 && date.isToday { return "\(minutes / 60)h ago" }
+        let days = Calendar.current.dateComponents([.day], from: date.startOfDay, to: Date().startOfDay).day ?? 0
+        return days <= 1 ? "yesterday" : "\(days) days ago"
+    }
+
     // MARK: - State
 
     private func refreshControls() {
@@ -264,6 +274,20 @@ final class TaskEditorView: FlippedView, NSTextFieldDelegate, NSTextViewDelegate
             add(task.estimate > 0 ? Duration.text(seconds: task.estimate * 60) + " estimate" : "Estimate",
                 image: NSImage.symbol("hourglass", size: 12, weight: .medium, color: Theme.secondary), dim: task.estimate == 0) {
                 WorkflowMenus.estimate(for: [id], done: reload)
+            }
+            add(task.person.map { "For " + $0 } ?? "For", image: NSImage.symbol("person", size: 12, weight: .medium, color: Theme.secondary),
+                dim: task.person == nil) {
+                WorkflowMenus.person(for: [id], done: reload)
+            }
+            if let note = task.resumeNote {
+                let shown = note.count > 60 ? String(note.prefix(60)) + "…" : note
+                add("Left off: " + shown, image: NSImage.symbol("bookmark.fill", size: 11, weight: .medium, color: Theme.flowColor(.progress)),
+                    detail: task.resumeAt.map { Self.ago($0) }) {
+                    let menu = NSMenu()
+                    menu.addItem(ClosureMenuItem("Edit…") { WorkflowMenus.askLeftOff(id); reload() })
+                    menu.addItem(ClosureMenuItem("Clear") { TaskStore.shared.setResumeNote(id, nil); reload() })
+                    return menu
+                }
             }
         }
 

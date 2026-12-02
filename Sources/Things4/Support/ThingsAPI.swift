@@ -234,6 +234,7 @@ enum ThingsAPI {
             if let priority = string(params, "priority").flatMap(Priority.named) { ids.forEach { store.setPriority($0, priority) } }
             if let minutes = string(params, "estimate").flatMap(WorkflowMenus.parseMinutes) { ids.forEach { store.setEstimate($0, minutes: minutes) } }
             if let on = string(params, "waiting-on"), !on.isEmpty { ids.forEach { store.setWaiting($0, on: on) } }
+            if let person = string(params, "person"), !person.isEmpty { ids.forEach { store.setPerson($0, person) } }
             if let flow = string(params, "state").flatMap(Flow.named) { ids.forEach { store.setFlow($0, flow) } }
             if bool(params, "completed") == true { ids.forEach(store.toggleCompletion) }
             else if bool(params, "canceled") == true { ids.forEach(store.cancel) }
@@ -296,6 +297,32 @@ enum ThingsAPI {
         }
         if let failure { throw failure }
         return made.compactMap { store.task($0) }
+    }
+
+    // MARK: - Scratchpad and people
+
+    static func scratchpad() -> [String: Any] {
+        ["text": store.scratchpad, "open-lines": Scratchpad.openLineCount(store.scratchpad)]
+    }
+
+    /// Adds text to the end of the scratchpad, or replaces it with `text`.
+    static func writeScratchpad(_ raw: Params) throws -> [String: Any] {
+        let params = normalize(raw)
+        if let text = string(params, "text") {
+            store.setScratchpad(text, undoable: true)
+        } else if let append = string(params, "append"), !append.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            let current = store.scratchpad.trimmingCharacters(in: .newlines)
+            store.setScratchpad(current + (current.isEmpty ? "" : "\n\n") + append, undoable: true)
+        } else {
+            throw Failure("Send append (text added at the end) or text (replaces the scratchpad).")
+        }
+        return scratchpad()
+    }
+
+    static func people() -> [[String: Any]] {
+        store.people.map { person in
+            ["name": person.name, "for-them": person.owed.map(encode), "waiting-on-them": person.waiting.map(encode)]
+        }
     }
 
     // MARK: - Ideas
@@ -408,6 +435,8 @@ enum ThingsAPI {
             if let priority { store.setPriority(id, priority) }
             if let estimate { store.setEstimate(id, minutes: estimate) }
             if let flow { store.setFlow(id, flow) }
+            if params["person"] != nil { store.setPerson(id, string(params, "person")) }
+            if params["left-off"] != nil { store.setResumeNote(id, string(params, "left-off")) }
             if params["waiting-on"] != nil || params["blocked-by"] != nil {
                 let on = string(params, "waiting-on")
                 if blocker == nil && (on ?? "").isEmpty {
@@ -639,8 +668,14 @@ enum ThingsAPI {
             if task.estimate > 0 { out["estimate_minutes"] = task.estimate }
             if task.isOpen, task.stage == .waiting {
                 if let on = task.waitingOn { out["waiting-on"] = on }
+                out["waiting-days"] = store.waitingDays(task)
                 if let blocker = task.blockedBy.flatMap({ store.task($0) }) { out["blocked-by"] = ["id": blocker.id, "title": blocker.title] }
             }
+        }
+        if let person = task.person { out["person"] = person }
+        if let note = task.resumeNote {
+            out["left-off"] = note
+            out["left-off-at"] = timestamp(task.resumeAt)
         }
         let tracked = store.trackedTime(task.id)
         out["tracked_minutes"] = tracked / 60

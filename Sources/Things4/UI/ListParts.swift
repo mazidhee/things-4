@@ -148,6 +148,8 @@ final class ListHeaderView: FlippedView, NSTextViewDelegate {
     var onNotesChange: ((String) -> Void)?
     var onHeightChange: (() -> Void)?
     var menuProvider: (() -> NSMenu)?
+    /// The notes area never gets shorter than this, so a page like the scratchpad is clickable all the way down.
+    var minNotesHeight: CGFloat = 22
 
     static let notesSize: CGFloat = 14
 
@@ -226,7 +228,7 @@ final class ListHeaderView: FlippedView, NSTextViewDelegate {
     func preferredHeight(width: CGFloat) -> CGFloat {
         guard showsNotes else { return titleBlock + 10 }
         let text = notesView.contentHeight(for: width - 4)
-        return 48 + max(22, text) + 6
+        return 48 + max(minNotesHeight, text) + 6
     }
 
     private func notesEdited() {
@@ -270,7 +272,7 @@ final class ListHeaderView: FlippedView, NSTextViewDelegate {
             actionButton.frame = NSRect(x: width - actionWidth, y: 13, width: actionWidth, height: 24)
         }
         if showsNotes {
-            let height = max(22, notesView.contentHeight(for: width - 4))
+            let height = max(minNotesHeight, notesView.contentHeight(for: width - 4))
             notesView.frame = NSRect(x: 0, y: 46, width: width - 4, height: height)
         }
     }

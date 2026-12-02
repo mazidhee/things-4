@@ -158,6 +158,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     PlanDayWindowController.shared.debugSnapshot(path.replacingOccurrences(of: ".png", with: "-plan.png"))
                 }
             }
+            if let index = CommandLine.arguments.firstIndex(of: "--snapshot-window"), CommandLine.arguments.count > index + 1 {
+                let kind = CommandLine.arguments[index + 1]
+                let out = path.replacingOccurrences(of: ".png", with: "-\(kind).png")
+                switch kind {
+                case "scratch": ScratchpadReviewController.shared.show()
+                case "shutdown": ShutdownController.shared.show()
+                case "weekly": WeeklyReviewController.shared.show()
+                case "breakdown":
+                    if let vague = TaskStore.shared.tasks.first(where: { Review.isVague($0) && ($0.projectID != nil || $0.areaID != nil) }) { BreakDownController.shared.show(taskID: vague.id) }
+                default: break
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                    switch kind {
+                    case "scratch": ScratchpadReviewController.shared.debugSnapshot(out)
+                    case "shutdown": ShutdownController.shared.debugSnapshot(out)
+                    case "weekly": WeeklyReviewController.shared.debugSnapshot(out)
+                    case "breakdown": BreakDownController.shared.debugSnapshot(out)
+                    default: break
+                    }
+                }
+            }
             if CommandLine.arguments.contains("--snapshot-page"),
                let task = TaskStore.shared.tasks.first(where: { $0.isTodo && $0.isOpen && !$0.notes.isEmpty }) ?? TaskStore.shared.tasks.first(where: { $0.isTodo }) {
                 NotificationCenter.default.post(name: .openNotePage, object: task.id)
@@ -275,6 +296,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         fileMenu.addItem(.separator())
         fileMenu.addItem(item("Quick Entry", #selector(quickEntry), " ", [.control], target: self))
         fileMenu.addItem(item("Plan My Day…", #selector(planDay), "d", [.command, .shift], target: self))
+        fileMenu.addItem(item("Turn Scratchpad into Tasks…", #selector(scratchpadToTasks), "j", [.command, .shift], target: self))
+        fileMenu.addItem(item("Shut Down the Day…", #selector(shutdown), "d", [.command, .option], target: self))
+        fileMenu.addItem(item("Weekly Review…", #selector(weeklyReview), "r", [.command, .option], target: self))
         fileMenu.addItem(.separator())
         let exportMenu = NSMenu(title: "Export")
         exportMenu.addItem(item("Markdown…", #selector(exportMarkdown), target: self))
@@ -512,6 +536,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc private func planDay() {
         PlanDayWindowController.shared.show()
+    }
+
+    @objc private func shutdown() { ShutdownController.shared.show() }
+    @objc private func weeklyReview() { WeeklyReviewController.shared.show() }
+
+    @objc private func scratchpadToTasks() {
+        (MainWindowController.active ?? .shared).root.listVC.turnScratchpadIntoTasks()
     }
 
     @objc private func quickEntry() {

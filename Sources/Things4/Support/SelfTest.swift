@@ -150,6 +150,94 @@ enum SelfTest {
             store.deletePermanently(idea.id)
         }
         do {
+            // Scratchpad: one line at a time.
+            let waitingLine = Scratchpad.read(line: "waiting on Sam for the API keys")
+            check(waitingLine.stage == .waiting && waitingLine.waitingOn == "Sam" && waitingLine.title == "The API keys from Sam", "“waiting on Sam for…” is a wait on Sam")
+            let theirs = Scratchpad.read(line: "Sam to send the deck")
+            check(theirs.stage == .waiting && theirs.waitingOn == "Sam", "“Sam to send the deck” is waiting on Sam")
+            let ask = Scratchpad.read(line: "ask Feyikemi about the dashboard by Friday !!")
+            check(ask.person == "Feyikemi" && ask.deadline != nil && ask.start == nil && ask.priority == .urgent && ask.title == "Ask Feyikemi about the dashboard",
+                  "a line reads who it's for, its deadline and its priority")
+            let sized = Scratchpad.read(line: "Draft Q4 report 2h #reporting")
+            check(sized.estimate == 120 && sized.tags == ["reporting"] && sized.title == "Draft Q4 report", "estimates and tags come out of the title")
+            let started = Scratchpad.read(line: "wip: migrate the events table")
+            check(started.stage == .progress && started.title == "Migrate the events table", "wip marks a line In Progress")
+            check(Scratchpad.read(line: "idea: weekly newsletter").isIdea, "idea: goes to Ideas")
+            check(!Scratchpad.read(line: "Should we use Segment instead?").include, "questions are left unticked")
+            check(Scratchpad.read(line: "integrate with Metabase").person == nil || store.openProjects.contains { $0.title.contains("Metabase") },
+                  "a product name after “with” isn't a person")
+
+            // A whole page: headings file lines into projects, indented lines become steps.
+            let project = store.createProject(title: marker + " Launch")
+            let page = "# \(marker) Launch\n- Write the release notes\n    - list the fixes\n    - thank the beta group\n- waiting on Legal for sign-off\n\nRandom:\n- book dentist tomorrow\n- ~~old line~~ → [Old](things4:///show?id=x)"
+            let items = Scratchpad.offline(page)
+            check(items.count == 3 && items[0].projectID == project.id && items[0].checklist == ["List the fixes", "Thank the beta group"]
+                  && items[1].stage == .waiting && items[1].projectID == project.id && items[2].projectID == nil && items[2].start == Date().startOfDay.addingDays(1),
+                  "headings set the project, indented lines become steps, done lines are skipped")
+            check(Scratchpad.openLineCount(page) == 3, "the sidebar counts lines still to do")
+            let before = store.scratchpad
+            store.setScratchpad(page)
+            let made = Scratchpad.apply(items, to: page)
+            let notes = store.task(made[0])
+            let after = store.scratchpad.components(separatedBy: "\n")
+            check(made.count == 3 && notes?.projectID == project.id && notes?.checklist.count == 2 && store.task(made[1])?.waitingOn == "Legal",
+                  "turning the page into tasks creates them where they belong")
+            check(after[1].hasPrefix("- ~~Write the release notes~~ → [Write the release notes](things4:///show?id=\(made[0]))") && after[2] == "    - ~~list the fixes~~"
+                  && Scratchpad.offline(store.scratchpad).isEmpty, "each line is struck through and linked to its to-do")
+            store.undoManager.undo()
+            check(store.scratchpad == page && made.allSatisfy { store.task($0) == nil }, "one undo takes back the to-dos and the struck lines")
+            store.setScratchpad(before)
+            let viaAPI = try? ThingsAPI.writeScratchpad(["append": "- \(marker) from Claude"])
+            check((viaAPI?["text"] as? String)?.hasSuffix("- \(marker) from Claude") == true, "API appends to the scratchpad")
+            store.setScratchpad(before)
+            store.deletePermanently(project.id)
+
+            // People, waits and follow-ups.
+            check(TaskStore.personName(from: "Sam to send the keys") == "Sam" && TaskStore.personName(from: "design team") == "Design team", "a person's name is read from a wait")
+            let owed = store.createTask(title: marker + " send the deck", bucket: .anytime)
+            store.setPerson(owed.id, "Ada")
+            let wait = store.createTask(title: marker + " API keys", bucket: .anytime)
+            store.setWaiting(wait.id, on: "Ada for the keys")
+            if var aged = store.task(wait.id) { aged.waitingSince = Date().addingDays(-5); store.update(aged) }
+            let ada = store.people.first { $0.name == "Ada" }
+            check(ada?.owed.map(\.id) == [owed.id] && ada?.waiting.map(\.id) == [wait.id], "People groups what you owe and what you wait on")
+            check(store.waitingDays(store.task(wait.id)!) == 5 && store.waitingLabel(store.task(wait.id)!) == "Waiting 5 days on Ada for the keys", "waits show how long they've lasted")
+            let follow = store.followUp(wait.id)
+            check(follow?.isDueToday == true && follow?.person == "Ada" && follow?.title.hasPrefix("Follow up with Ada") == true, "Follow Up adds a to-do in Today")
+            check(PeopleActions.agenda(for: store.people.first { $0.name == "Ada" }!).contains("5 days"), "a 1:1 agenda lists both directions")
+            store.setResumeNote(owed.id, "Slides 1–6 done; next: pricing slide")
+            check(store.task(owed.id)?.resumeNote == "Slides 1–6 done; next: pricing slide" && store.task(owed.id)?.resumeAt != nil
+                  && ThingsAPI.encode(store.task(owed.id)!)["left-off"] as? String == "Slides 1–6 done; next: pricing slide", "where you left off is kept and shared")
+            _ = try? ThingsAPI.update(["id": owed.id, "left_off": "", "person": "Grace"])
+            check(store.task(owed.id)?.resumeNote == nil && store.task(owed.id)?.person == "Grace", "API sets the person and clears the note")
+            [owed.id, wait.id, follow?.id].compactMap { $0 }.forEach(store.deletePermanently)
+
+            // Break down and reviews.
+            func todo(_ title: String) -> TaskItem { var t = task; t.title = title; t.checklist = []; t.stage = .todo; return t }
+            check(Review.isVague(todo("Internal reporting for Feyikemi")) && Review.isVague(todo("Integrating mixpanel into metabase"))
+                  && !Review.isVague(todo("Send the deck to Ada")) && !Review.isVague(todo("Package application for staging")), "vague titles are spotted")
+            check(Review.stepsFromTitle("Draft the doc, send it to legal and book the room").count == 3 && Review.stepsFromTitle("Bank and card statements").isEmpty,
+                  "a title that lists actions splits into steps")
+            let vague = store.createTask(title: marker + " quarterly reporting", bucket: .anytime)
+            Review.applyBreakdown(vague.id, title: "Draft the quarterly report", steps: ["Pull the numbers", "", "Write the summary"], asProject: false)
+            check(store.task(vague.id)?.title == "Draft the quarterly report" && store.task(vague.id)?.checklist.map(\.title) == ["Pull the numbers", "Write the summary"],
+                  "Break Down adds the steps as a checklist")
+            let big = store.createTask(title: marker + " website relaunch", bucket: .scheduled, startDate: Date().startOfDay)
+            Review.applyBreakdown(big.id, title: nil, steps: ["Audit the pages", "Pick a theme"], asProject: true)
+            let relaunch = store.openProjects.first { $0.title == marker + " website relaunch" }
+            let relaunchSteps = relaunch.map { store.children(of: $0.id).filter(\.isTodo) } ?? []
+            check(relaunch != nil && relaunchSteps.map(\.title) == ["Audit the pages", "Pick a theme"] && relaunchSteps[0].isDueToday && store.task(big.id)?.status == .trashed,
+                  "or makes it a project with the first step where the to-do was")
+            let stuck = store.createProject(title: marker + " stuck")
+            let blocked = store.createTask(title: marker + " stuck wait", bucket: .anytime, projectID: stuck.id)
+            store.setWaiting(blocked.id, on: "Ada")
+            if var old = store.task(blocked.id) { old.waitingSince = Date().addingDays(-9); store.update(old) }
+            check(Review.stuckProjects.contains { $0.id == stuck.id } && !Review.stuckProjects.contains { $0.id == relaunch?.id }, "projects with no next step are found")
+            let cards = WeeklyReviewController.makeCards().map(\.id)
+            check(cards.contains(blocked.id) && cards.contains(stuck.id), "the weekly review brings up quiet waits and stuck projects")
+            for id in [vague.id, big.id, blocked.id, stuck.id] + relaunchSteps.map(\.id) + [relaunch?.id].compactMap({ $0 }) { store.deletePermanently(id) }
+        }
+        do {
             let timed = store.createTask(title: marker + " timed", notes: "", bucket: .anytime)
             let entry = store.logTime(timed.id, seconds: 40 * 60, source: "selftest")
             store.logTime(timed.id, seconds: 20 * 60)

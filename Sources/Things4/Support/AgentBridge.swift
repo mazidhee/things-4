@@ -91,7 +91,8 @@ enum AgentBridge {
         "state": ["type": "string", "description": "Where it stands: backlog, todo, in-progress, waiting, done or canceled. in-progress also plans it for today."],
         "priority": ["type": "string", "description": "none, low, medium, high or urgent."],
         "estimate": ["type": "string", "description": "Expected effort: minutes (90) or hours (1.5h)."],
-        "waiting_on": ["type": "string", "description": "Who or what it is waiting on, e.g. Henry. Sets the state to waiting."]
+        "waiting_on": ["type": "string", "description": "Who or what it is waiting on, e.g. Henry. Sets the state to waiting."],
+        "person": ["type": "string", "description": "Who it's for or with, e.g. Feyikemi. It shows under their name in People."]
     ]
 
     private static func schema(_ properties: [String: Any], required: [String] = []) -> [String: Any] {
@@ -107,6 +108,7 @@ enum AgentBridge {
         update["completed"] = ["type": "boolean", "description": "true completes it, false reopens it."]
         update["canceled"] = ["type": "boolean", "description": "true cancels it."]
         update["when"] = ["type": "string", "description": "As for add_todo; an empty string moves it to Anytime."]
+        update["left_off"] = ["type": "string", "description": "Where work on it stopped: one line the user sees next time they open it. Empty clears it."]
         update["blocked_by"] = ["type": "string", "description": "Id of the to-do that must finish first. Sets the state to waiting; completing the blocker moves this back to todo."]
         let listNames = "today, evening, active (in progress or waiting), inbox, upcoming, anytime, someday, logbook, or a project, area or tag name"
         return [
@@ -140,6 +142,12 @@ enum AgentBridge {
                 "limit": ["type": "integer"]
              ])],
             ["name": "list_projects", "description": "Open projects with their progress.", "inputSchema": schema([:])],
+            ["name": "read_scratchpad", "description": "The user's work scratchpad: rough notes they turn into to-dos. Struck-through lines ending in a things4 link are already to-dos.",
+             "inputSchema": schema([:])],
+            ["name": "add_to_scratchpad", "description": "Add rough notes to the scratchpad (meeting notes, a brain dump) for the user to turn into to-dos themselves. One thing per line; indented lines are steps.",
+             "inputSchema": schema(["text": ["type": "string", "description": "Markdown added at the end."]], required: ["text"])],
+            ["name": "list_people", "description": "Everyone named on open to-dos: what the user owes each person and what they're waiting on them for, with how many days each wait has lasted.",
+             "inputSchema": schema([:])],
             ["name": "list_ideas", "description": "The user's Ideas: projects they haven't committed to yet, each with notes (Markdown) and a stage (raw, researching, ready).",
              "inputSchema": schema([:])],
             ["name": "get_idea", "description": "One idea with its full notes. Read it before researching so you build on what the user already wrote.",
@@ -202,6 +210,9 @@ enum AgentBridge {
             return call("GET", "/tasks", query: query)
         case "list_projects": return call("GET", "/projects")
         case "list_ideas": return call("GET", "/ideas")
+        case "read_scratchpad": return call("GET", "/scratchpad")
+        case "add_to_scratchpad": return call("POST", "/scratchpad", body: ["append": args["text"] ?? ""])
+        case "list_people": return call("GET", "/people")
         case "get_idea": return call("GET", "/tasks/\(id)")
         case "add_idea": return call("POST", "/ideas", body: args)
         case "update_idea": return call("PATCH", "/tasks/\(id)", body: args.filter { $0.key != "id" })

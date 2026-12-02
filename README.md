@@ -20,6 +20,10 @@
 
 - **The Things 3 workflow**: Inbox, Today, This Evening, Upcoming, Anytime, Someday and Logbook, plus areas, projects, headings, checklists, tags, deadlines and repeating to-dos.
 - **Know where everything stands**: six statuses (Backlog, Todo, In Progress, Waiting, Done, Canceled), priorities, estimates and "waiting on" for every to-do. An Active list gathers what is moving across all projects, and every project and area opens as a grouped list, a board or a table.
+- **Scratchpad** (⇧⌘J): dump work thoughts in any shape, then turn them into to-dos in one review. Headings file lines into projects, indented lines become steps, and it reads “waiting on Sam”, “ask Feyikemi”, “by Friday”, “!!” and “30m”. Done lines are struck through and linked to their to-do.
+- **People**: what you owe each person and what you're waiting on them for, how long each wait has lasted, one-click follow-ups and a 1:1 agenda to copy.
+- **Where I left off**: pause an In Progress to-do and Things asks for one line about where you stopped, shown next time you open it.
+- **Reviews**: Break It Down turns a vague to-do into steps or a project; Shut Down the Day (⌥⌘D) notes where things stand and moves leftovers to tomorrow; Weekly Review (⌥⌘R) goes card by card through quiet waits, stuck projects, vague and forgotten to-dos.
 - **Ideas**: projects you haven't committed to yet, each a page of notes and research marked Raw, Researching or Ready. Start one now or save it for Someday, and its checkboxes become to-dos. Claude can read and add research through the MCP server, or copy an idea as a prompt.
 - **Plan My Day** (⇧⌘D): say or type everything on your mind and Things sorts it into Today, most important first, matching the to-dos you already have. It works offline, and uses your AI provider or a local model when AI is on.
 - **Keyboard-first**: Quick Entry from any app (⌃Space), Autofill links from Safari, Mail or Finder (⌃⌥Space), Quick Find (⌘F), and full undo.
