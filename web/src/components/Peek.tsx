@@ -9,6 +9,7 @@ import { Face, Who } from './Face'
 import { Icon } from './Icon'
 import { MenuItem, Popover, usePop } from './Popover'
 import { Checkbox, PriorityMark, TagPill } from './TaskRow'
+import { SendToCodeModal } from './SendToCode'
 
 const FLOWS: [string, string, string][] = [
   ['backlog', 'Backlog', 'gray'], ['todo', 'To Do', 'gray'], ['in-progress', 'In Progress', 'yellow'],
@@ -60,6 +61,7 @@ export function Peek() {
   const ws = useWS()
   const { state, peek, openPeek, refresh, toast, peekMode, setPeekMode } = ws
   const [modeAnchor, openMode, closeMode] = usePop()
+  const [sending, setSending] = useState(false)
   const task = peek ? state.tasks.find(t => t.id === peek) : undefined
 
   useEffect(() => {
@@ -85,6 +87,7 @@ export function Peek() {
   return (
     <>
     {peekMode === 'center' && <div className="xpeekveil on" onClick={() => openPeek(null)} />}
+    {sending && task.repo && <SendToCodeModal task={task} repo={task.repo} onClose={() => setSending(false)} />}
     <div className={`peek on ${peekMode}`}>
       <div className="ptop">
         <button className="ib" title="Close (Esc)" onClick={() => openPeek(null)}><Icon name={peekMode === 'side' ? 'dbl' : 'close'} /></button>
@@ -101,6 +104,7 @@ export function Peek() {
         <span style={{ flex: 1 }} />
         <button className="ib" title="Start a 25-minute focus" onClick={() => nativeAction('focus', { id: task.id })}><Icon name="sun" size={15} /></button>
         <button className="ib" title="Break it down" onClick={() => nativeAction('breakDown', { id: task.id })}><Icon name="list" size={15} /></button>
+        {task.repo && task.status === 'open' && <button className="ib xsendcc" title={`Send to Claude Code in ${task.repo}`} onClick={() => setSending(true)}>✻</button>}
         <button className="ib" title="Move to Trash" onClick={async () => { await A.trash(task.id); openPeek(null); refresh(); toast('Moved to Trash') }}><Icon name="trash" size={15} /></button>
       </div>
       <div className="pscroll">

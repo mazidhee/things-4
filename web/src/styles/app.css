@@ -122,3 +122,5 @@ h1.title:empty::before{content:attr(data-ph);color:var(--fg3)}
 .xask{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 8px;border-radius:6px;font-size:14px;color:var(--fg2)}
 .xask:hover{background:var(--hover);color:var(--fg)}
 .xask .k{color:var(--fg3);font-size:12px}
+.xsendcc{font-size:15px;color:var(--orange)}
+.t-orange{color:var(--orange)}

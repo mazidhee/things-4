@@ -70,6 +70,15 @@ final class WorkspaceViewController: NSViewController, WKScriptMessageHandler, W
             return
         }
         guard let id = object["id"] as? Int, let method = object["method"] as? String, let path = object["path"] as? String else { return }
+        // /plain/… goes to Plain's own API (Claude Code sessions), answered when Plain replies.
+        if path.hasPrefix("/plain/") {
+            let body = object["body"].flatMap { $0 is NSNull ? nil : try? JSONSerialization.data(withJSONObject: $0) }
+            plainEmbed.callPlain(method: method.uppercased(), path: String(path.dropFirst("/plain".count)), body: body) { [weak self] status, json in
+                let payload = json.flatMap { try? JSONSerialization.data(withJSONObject: $0, options: [.fragmentsAllowed]) }.flatMap { String(data: $0, encoding: .utf8) } ?? "null"
+                self?.webView.evaluateJavaScript("window.__thingsReply(\(id), \(status), \(payload))")
+            }
+            return
+        }
         var bodyData = Data()
         if let body = object["body"], !(body is NSNull) {
             bodyData = (try? JSONSerialization.data(withJSONObject: body, options: [.fragmentsAllowed])) ?? Data()

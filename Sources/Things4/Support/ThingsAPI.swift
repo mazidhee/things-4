@@ -739,6 +739,12 @@ enum ThingsAPI {
             if let flow { store.setFlow(id, flow) }
             if params["person"] != nil { store.setPerson(id, string(params, "person")) }
             if params["agent"] != nil { store.setAgent(id, string(params, "agent")) }
+            if params["repo"] != nil, task.isProject {
+                var repos = store.workspaceMeta["repos"] as? [String: String] ?? [:]
+                let value = string(params, "repo")?.trimmingCharacters(in: .whitespaces) ?? ""
+                if value.isEmpty { repos.removeValue(forKey: id) } else { repos[id] = value }
+                store.updateWorkspaceMeta(["repos": repos])
+            }
             if params["link"] != nil || params["source-url"] != nil { store.setLink(id, string(params, "link") ?? string(params, "source-url")) }
             if params["left-off"] != nil { store.setResumeNote(id, string(params, "left-off")) }
             if params["waiting-on"] != nil || params["blocked-by"] != nil {
@@ -987,6 +993,10 @@ enum ThingsAPI {
                 : !store.openQuestions(task.id).isEmpty ? "needs-you" : task.flow == .progress || task.flow == .waiting ? "working" : "queued"
         }
         if let link = task.link { out["link"] = link }
+        // The folder a project's coding session works in; a to-do carries its project's.
+        if let repos = store.workspaceMeta["repos"] as? [String: String], let repo = repos[task.isProject ? task.id : (task.projectID ?? "")] {
+            out["repo"] = repo
+        }
         let comments = store.comments(task.id)
         if !comments.isEmpty {
             out["comment-count"] = comments.count

@@ -35,6 +35,8 @@ export interface Task {
   'waiting-days'?: number
   person?: string
   agent?: string
+  link?: string
+  repo?: string
   'left-off'?: string
   'left-off-at'?: string
   tracked_minutes?: number

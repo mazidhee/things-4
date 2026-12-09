@@ -33,19 +33,22 @@ final class PlainEmbedSchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDat
     static var isAvailable: Bool { readConnect() != nil }
 
     /// Starts Plain in the background (no window) if its server isn't up.
-    func launchPlainIfNeeded() {
+    /// The first, automatic try is hidden; Retry opens Plain's window so a stuck start
+    /// (a keychain prompt, an error) shows its reason instead of failing quietly.
+    func launchPlainIfNeeded(visible: Bool = false) {
         guard Self.readConnect() == nil else { return }
-        if let at = launchedAt, Date().timeIntervalSince(at) < 15 { return }
+        if !visible, let at = launchedAt, Date().timeIntervalSince(at) < 15 { return }
         launchedAt = Date()
         let open = Process()
         open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        open.arguments = ["-g", "-j", "-b", "local.rakazo.desktop"]
+        open.arguments = visible ? ["-b", "local.rakazo.desktop"] : ["-g", "-j", "-b", "local.rakazo.desktop"]
         try? open.run()
     }
 
     func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
         guard let url = urlSchemeTask.request.url else { return }
-        resolve(attempt: 0) { [weak self] connect in
+        let retry = url.query?.contains("plainretry=1") == true
+        resolve(attempt: 0, visible: retry) { [weak self] connect in
             guard let self else { return }
             guard let connect else {
                 let body = Data(Self.offlinePage.utf8)
@@ -84,6 +87,26 @@ final class PlainEmbedSchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDat
 
     private static var taskKey = 0
 
+    /// A call to Plain's own API (e.g. /api/code-sessions) for the Things page, with the token
+    /// added here. Answers {status, body}.
+    func callPlain(method: String, path: String, body: Data?, done: @escaping (Int, Any?) -> Void) {
+        resolve(attempt: 0) { connect in
+            guard let connect, let url = URL(string: path, relativeTo: connect.origin) else {
+                done(503, ["error": "Plain isn't running."]); return
+            }
+            var request = URLRequest(url: url, timeoutInterval: 30)
+            request.httpMethod = method
+            request.httpBody = body
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.setValue(connect.token, forHTTPHeaderField: "x-nod-desktop-token")
+            URLSession.shared.dataTask(with: request) { data, response, error in
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 502
+                let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0, options: [.fragmentsAllowed]) }
+                DispatchQueue.main.async { done(error == nil ? status : 502, json ?? ["error": error?.localizedDescription ?? "No answer from Plain."]) }
+            }.resume()
+        }
+    }
+
     /// fetch() bodies arrive as a stream.
     private static func read(_ stream: InputStream?) -> Data? {
         guard let stream else { return nil }
@@ -98,11 +121,11 @@ final class PlainEmbedSchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDat
     }
 
     /// Waits up to about 10 seconds for Plain's server, starting Plain if needed.
-    private func resolve(attempt: Int, _ done: @escaping (Connect?) -> Void) {
+    private func resolve(attempt: Int, visible: Bool = false, _ done: @escaping (Connect?) -> Void) {
         if let connect = Self.readConnect() { done(connect); return }
-        if attempt == 0 { launchPlainIfNeeded() }
+        if attempt == 0 { launchPlainIfNeeded(visible: visible) }
         guard attempt < 40 else { done(nil); return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.resolve(attempt: attempt + 1, done) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.resolve(attempt: attempt + 1, visible: visible, done) }
     }
 
     // MARK: - Streaming the answer back
@@ -125,6 +148,8 @@ final class PlainEmbedSchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDat
             }
             headers[key] = value
         }
+        // The Things page calls Plain's /api/code-sessions directly; let it read the answer.
+        if url.path.hasPrefix("/api/") { headers["Access-Control-Allow-Origin"] = "*" }
         let forwarded = HTTPURLResponse(url: url, statusCode: http.statusCode, httpVersion: "HTTP/1.1", headerFields: headers)!
         schemeTask.didReceive(forwarded)
         completionHandler(.allow)
@@ -142,6 +167,6 @@ final class PlainEmbedSchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDat
     private static let offlinePage = """
     <!doctype html><meta charset="utf-8"><style>body{font:14px -apple-system,sans-serif;color:#787774;display:grid;place-items:center;height:96vh;margin:0;text-align:center}
     @media (prefers-color-scheme:dark){body{color:#9b9b9b;background:#191919}}button{font:inherit;margin-top:10px;padding:5px 12px;border-radius:6px;border:1px solid #ccc;background:none;color:inherit;cursor:pointer}</style>
-    <div><b style="color:inherit">Plain isn't running.</b><br>Its chat appears here once Plain is open.<br><button onclick="location.reload()">Retry</button></div>
+    <div><b style="color:inherit">Plain isn't running.</b><br>Its chat appears here once Plain is open.<br><button onclick="var u=new URL(location.href);u.searchParams.set('plainretry','1');location.replace(u.toString())">Retry</button></div>
     """
 }

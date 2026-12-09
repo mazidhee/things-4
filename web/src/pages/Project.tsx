@@ -11,6 +11,7 @@ import * as L from '../lib/lists'
 import type { Task } from '../lib/types'
 import { Face, Who } from '../components/Face'
 import { projectSession } from '../lib/agents'
+import { sameRepo, useCodeSessions } from '../components/SendToCode'
 import { Icon } from '../components/Icon'
 import { FlowPill } from '../components/Peek'
 import { Checkbox, Empty, PriorityMark, Ring, TagPill, TaskList } from '../components/TaskRow'
@@ -167,12 +168,26 @@ export function IconPicker({ id, icon }: { id: string; icon: string }) {
 
 /** The project's coding session, one line under the title: which tool, what it's doing, what it needs. */
 function SessionStrip({ projectID }: { projectID: string }) {
-  const { state, openPeek, nav } = useWS()
+  const { state, openPeek, nav, refresh } = useWS()
   const s = projectSession(state, projectID)
-  if (!s.used) return null
+  const repo = state.tasks.find(t => t.id === projectID)?.repo
+  const sessions = useCodeSessions(!!repo)
+  const tab = repo && sessions ? sessions.find(x => sameRepo(x.repo, repo)) : undefined
+  const setRepo = async () => {
+    const v = prompt('The folder this project’s code lives in (its Claude Code session runs there):', repo ?? '~/Documents/code/')
+    if (v !== null) { await api('PATCH', `/tasks/${projectID}`, { repo: v }); refresh() }
+  }
+  if (!s.used && !repo) return (
+    <div className="xsess" style={{ background: 'transparent', paddingLeft: 0 }}>
+      <button className="xlinkb" onClick={setRepo}>＋ Link a code folder for this project’s Claude Code session</button>
+    </div>
+  )
   return (
     <div className="xsess">
-      <Face who={s.engine!} size="s" /><b>{s.engine} session</b>
+      <Face who={s.engine ?? 'Claude Code'} size="s" /><b>{s.engine ?? 'Claude Code'} session</b>
+      {repo && <button className="xbl2" title="Change the folder" onClick={setRepo} style={{ fontFamily: 'var(--mono)', fontSize: 12.5 }}>{repo}</button>}
+      {repo && sessions !== null && <span className={tab?.state === 'working' ? 't-orange' : 'muted'}>{tab ? (tab.state === 'working' ? '◑ working in Ghostty' : '✳ idle in Ghostty') : 'no tab open'}</span>}
+      {!repo && <button className="xlinkb" onClick={setRepo}>Link code folder</button>}
       {s.working ? <>· working on <button className="xbl2" onClick={() => openPeek(s.working!.id)}>{s.working.title}</button></>
         : s.lastDone ? <>· idle · last finished <button className="xbl2" onClick={() => openPeek(s.lastDone!.id)}>{s.lastDone.title}</button></> : <>· idle</>}
       {s.asks > 0 && <>· <span className="due late">{s.asks} waiting on you</span></>}

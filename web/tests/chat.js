@@ -30,6 +30,26 @@
     check(!!$('.xc-tab-frame .xc-frame'), 'Plain’s page opens on its Chat tab')
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', metaKey: true, bubbles: true })); await sleep(300)
     check(!$('.xc.on'), '⌘J closes the panel again')
+    // Claude Code sessions (read-only here: nothing is sent to a real terminal).
+    const answer = await window.__thingsAPI('GET', '/plain/api/code-sessions')
+    const sessions = Array.isArray(answer) ? answer : answer?.sessions
+    check(Array.isArray(sessions), `Things can list Claude Code sessions through Plain (${Array.isArray(sessions) ? sessions.length : 'none'})`)
+    const st = await window.__thingsAPI('GET', '/ui/state')
+    const proj = st.tasks.find(t => t.type === 'project' && t.status === 'open' && st.tasks.some(c => c['project-id'] === t.id && c.status === 'open'))
+    await window.__thingsAPI('PATCH', `/tasks/${proj.id}`, { repo: '~/Documents/code/things-4/things4' })
+    location.hash = 'project:' + proj.id; await sleep(900)
+    check(document.body.textContent.includes('~/Documents/code/things-4/things4'), 'the project page shows its code folder')
+    await sleep(1500)
+    check(/in Ghostty|no tab open/.test(document.body.textContent), 'and whether its Claude Code tab is working or idle')
+    const child = (await window.__thingsAPI('GET', '/ui/state')).tasks.find(t => t['project-id'] === proj.id && t.status === 'open' && t.type === 'to-do')
+    check(child.repo === '~/Documents/code/things-4/things4', 'its to-dos carry the folder for agents')
+    window.__thingsOpenPeek(child.id); await sleep(500)
+    $('.xsendcc')?.click(); await sleep(300)
+    const box = $('.tmodal textarea')
+    check(!!box && box.value.includes(child.title) && box.value.includes(child.id), 'Send to Claude Code shows the exact text first')
+    check(document.body.textContent.includes('never types into a plain terminal'), 'and says where it goes and how')
+    $$('.tmodal .tbtn').find(b => b.textContent === 'Cancel').click(); await sleep(200)
+    check(!$('.tmodal textarea'), 'Cancel sends nothing')
   } catch (e) {
     log('FAIL script error: ' + (e && e.stack ? e.stack : e)); failures++
   }
