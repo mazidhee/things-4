@@ -102,6 +102,7 @@ final class WorkspaceViewController: NSViewController, WKScriptMessageHandler, W
             // The top bar is web content, so the page asks for the window drag itself.
             if let web = webView as? WorkspaceWebView, let down = web.lastMouseDown { view.window?.performDrag(with: down) }
         case "zoom": view.window?.performZoom(nil)
+        case "fullscreen": view.window?.toggleFullScreen(nil)
         case "planDay": PlanDayWindowController.shared.show()
         case "shutdown": ShutdownController.shared.show()
         case "review": WeeklyReviewController.shared.show()

@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { nativeAction } from '../lib/api'
+import { useEffect, useState } from 'react'
+import { api, nativeAction } from '../lib/api'
+import { BriefBody } from './More'
 import { agentNews, todaysEvents, top3 } from '../lib/brief'
 import { useWS } from '../lib/context'
 import { addDays, ago, dayString, MO, MONTHS, minutesText, startOfToday, timeOf, WD, WEEKDAYS } from '../lib/dates'
@@ -33,14 +34,44 @@ export function visible(list: Task[], justDone: Set<string>, all: Task[]) {
   return [...list, ...kept]
 }
 
-export function BriefTeaser() {
-  const { state, nav } = useWS()
+/** Today's brief, at the top of Home. It opens by itself each morning, and again whenever
+ *  Plain sends a new one; once you've read it, it folds to one line you can click to reopen. */
+export function BriefSection() {
+  const { state, refresh } = useWS()
+  const stamp = `${state.today}|${state.brief?.written ?? ''}`
+  const read = state.meta?.briefRead === stamp
+  const [open, setOpen] = useState<boolean | null>(null)
+  const expanded = open ?? !read
+  const markRead = async (value: boolean) => {
+    setOpen(value)
+    if (!value && !read) { await api('PATCH', '/ui/meta', { briefRead: stamp }); refresh() }
+  }
+  useEffect(() => {
+    const show = () => setOpen(true)
+    window.addEventListener('things:brief', show)
+    return () => window.removeEventListener('things:brief', show)
+  }, [])
+  if (!expanded) return <BriefTeaser onOpen={() => markRead(true)} />
+  return (
+    <div className="brief-open" id="brief">
+      <div className="brief-head">
+        <span className="xbi">📰</span><b>Today’s brief</b>
+        <span className="grow" />
+        <button className="xlinkb" onClick={() => markRead(false)}>Done reading</button>
+      </div>
+      <BriefBody />
+    </div>
+  )
+}
+
+export function BriefTeaser({ onOpen }: { onOpen: () => void }) {
+  const { state } = useWS()
   const top = top3(state)
   const news = agentNews(state)
   const asks = L.waitingOnYou(state).length
   const meetings = todaysEvents(state).length
   return (
-    <button className="xbrief" onClick={() => nav('brief')}>
+    <button className="xbrief" onClick={onOpen}>
       <span className="xbi">📰</span>
       <span className="xbt"><b>Today’s brief</b> · {top.length ? `start with “${top[0].t.title}”` : 'a clear day'} · {meetings} meeting{meetings === 1 ? '' : 's'} · {news.length ? `${news[0].agent} ${news[0].verb} ${news[0].done ? 'a task' : 'work'}` : 'agents quiet overnight'}{asks ? ` · ${asks} question${asks === 1 ? '' : 's'} for you` : ''}</span>
       <span className="xbgo">Read ›</span>
@@ -76,8 +107,7 @@ export function Home() {
   return (
     <div className="page nocover">
       <div className="page-head" style={{ paddingTop: 40 }}>
-        <BriefTeaser />
-        <div className="muted" style={{ fontSize: 14, fontWeight: 500, marginTop: 22 }}>{WEEKDAYS[now.getDay()]} {now.getDate()} {MONTHS[now.getMonth()]}</div>
+        <div className="muted" style={{ fontSize: 14, fontWeight: 500 }}>{WEEKDAYS[now.getDay()]} {now.getDate()} {MONTHS[now.getMonth()]}</div>
         <h1 className="title" style={{ marginTop: 2 }}>{greet}</h1>
         <div className="tsub">
           {open.length} to-do{open.length === 1 ? '' : 's'} today{est ? ` · ${minutesText(est)} planned` : ''}
@@ -90,6 +120,7 @@ export function Home() {
           <button className="tbtn ghost" title="⌥⌘R" onClick={() => nativeAction('review')}><Icon name="check" size={14} /> Weekly review</button>
         </div>
         <EventStrip events={todaysEvents(state)} />
+        <div style={{ marginTop: 18 }}><BriefSection /></div>
       </div>
       <TagBar tasks={all} tag={tag} onTag={setTag} />
       {secH('⭐', 'Today', <button className="ga" title="New to-do (⌘N)" onClick={() => setAddDay(n => n + 1)}><Icon name="plus" size={14} /></button>)}

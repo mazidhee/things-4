@@ -21,7 +21,8 @@
   const ds = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
   try {
-    await sleep(800)
+    for (let i = 0; i < 40 && !document.querySelector('.tr'); i++) await sleep(200)
+    if (window.__errs?.length) log('page errors: ' + JSON.stringify(window.__errs))
     check(/Good (morning|afternoon|evening)/.test(document.body.textContent), 'Home opens on today with a greeting')
     const rowsBefore = $$('.tr').length
     check(rowsBefore > 0, `Home lists today’s to-dos (${rowsBefore})`)
@@ -116,7 +117,16 @@
 
     // Other pages.
     await go('upcoming'); check(document.body.textContent.includes('Upcoming'), 'Upcoming opens')
-    await go('brief'); check(document.body.textContent.includes('brief') || document.body.textContent.includes('your day'), 'the brief opens')
+    // The brief is the top of Home: open until read, then one line.
+    await go('home')
+    check(!!$('.brief-open') && document.body.textContent.includes('The 3 things that matter most'), 'Home opens with today’s brief expanded')
+    byText('.brief-open .xlinkb', 'Done reading').click(); await sleep(700)
+    check(!$('.brief-open') && !!$('.xbrief'), 'Done reading folds it to one line')
+    s = await state()
+    check(String(s.meta.briefRead ?? '').startsWith(s.today), 'reading it is remembered for today')
+    $('.xbrief').click(); await sleep(250)
+    check(!!$('.brief-open'), 'clicking the line opens it again')
+    await go('brief'); check(location.hash !== '#brief' && !!$('.brief-open'), 'old brief links land on Home with the brief open')
     await go('ideas'); check(document.body.textContent.includes('Ideas'), 'Ideas opens')
     await go('agent:Codex'); check(document.body.textContent.includes(otherTitle), 'Codex’s page lists what it was handed')
 

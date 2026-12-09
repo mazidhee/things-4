@@ -13,6 +13,14 @@ export interface Workspace {
   justDone: Set<string>
   markDone: (id: string) => void
   toast: (text: string) => void
+  /** How a to-do opens: a side panel, a window in the middle, or the whole page (as in Notion). */
+  peekMode: 'side' | 'center' | 'full'
+  setPeekMode: (m: 'side' | 'center' | 'full') => void
+  /** Pages set to Full width. */
+  isWide: (page: string) => boolean
+  setWide: (page: string, wide: boolean) => void
+  sidebarHidden: boolean
+  toggleSidebar: () => void
   refresh: () => void
 }
 

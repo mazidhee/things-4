@@ -14,7 +14,7 @@ const AGENTS = ['Plain', 'Claude Code', 'Codex', 'Copilot', 'Gemini']
 // Favorites, Agents as a row of faces, Work, and Personal (Tasks, Scratchpad, Ideas, then
 // areas with their projects).
 export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolean }) {
-  const { state, page, nav, refresh } = useWS()
+  const { state, page, nav, refresh, toggleSidebar } = useWS()
   const [shut, setShut] = useState<Record<string, boolean>>({})
   const [newAnchor, openNew, closeNew] = usePop()
   const [wsAnchor, openWs, closeWs] = usePop()
@@ -83,12 +83,12 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
         <div className="sb-actions">
           <button className="ib" title="Search (⌘K)" onClick={onSearch}><Icon name="search" /></button>
           <button className={`ib ${page === 'home' ? 'on' : ''}`} title="Home · Today" onClick={() => nav('home')}><Icon name="home" /></button>
-          <button className={`ib ${page === 'brief' ? 'on' : ''}`} title="Today’s brief" onClick={() => nav('brief')}><Icon name="doc" /></button>
           <button className={`ib ${page === 'inbox' ? 'on' : ''}`} title="Inbox" onClick={() => nav('inbox')}>
             <Icon name="inbox" />{unread > 0 && <span className="dot">{unread}</span>}
           </button>
           <span style={{ flex: 1 }} />
           <button className="ib" title="Settings" onClick={() => nativeAction('settings')}><Icon name="dots" /></button>
+          <button className="ib" title="Hide sidebar (⌘\\)" onClick={toggleSidebar}><span style={{ display: 'inline-flex', transform: 'scaleX(-1)' }}><Icon name="dbl" /></span></button>
         </div>
       </div>
       <div className="sb-scroll">

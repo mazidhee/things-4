@@ -21,3 +21,14 @@
 /* Below 760px the sidebar hides; leave room for the window's traffic lights. */
 @media (max-width: 760px){ .native .top{padding-left:76px} }
 .native .sb.on .sb-top{padding-top:34px}
+/* Today's brief, opened at the top of Home */
+.brief-open{border-radius:8px;box-shadow:0 0 0 1px var(--line2);padding:12px 18px 14px;background:var(--bg)}
+.brief-head{display:flex;align-items:center;gap:10px;font-size:14px;padding-bottom:4px}
+.brief-head .grow{flex:1}
+.brief-open .blocks{margin:0}
+.brief-open .t-h2 .body{margin-top:14px}
+.brief-open .t-h2 .body{font-size:1.12em!important;margin-top:10px}
+.brief-open .callout{margin-bottom:2px}
+/* ⌘\ hides the sidebar, like Notion */
+.app.sb-hidden .sb{margin-left:-241px}
+.native.sb-hidden .top{padding-left:76px}

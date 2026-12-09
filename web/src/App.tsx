@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { isNative, nativeAction } from './lib/api'
+import { api, isNative, nativeAction } from './lib/api'
 import { WorkspaceContext, type PageID, type Workspace } from './lib/context'
 import { useWorkspace } from './lib/store'
 import { Peek } from './components/Peek'
@@ -8,13 +8,14 @@ import { Sidebar } from './components/Sidebar'
 import { TopBar } from './components/TopBar'
 import { Home } from './pages/Home'
 import { Inbox, TagPage, Tasks, Upcoming } from './pages/Lists'
-import { Agent, Brief, Ideas, Scratchpad } from './pages/More'
+import { Agent, Ideas, Scratchpad } from './pages/More'
 import { Area, Project } from './pages/Project'
 
 function readPage(): PageID {
   const h = decodeURIComponent(location.hash.slice(1))
-  return h || 'home'
+  return !h || h === 'brief' ? 'home' : h
 }
+
 
 export default function App() {
   const { state, error, refresh } = useWorkspace()
@@ -25,16 +26,27 @@ export default function App() {
   const [searching, setSearching] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
-  const nav = useCallback((p: PageID) => {
+  const nav = useCallback((target: PageID) => {
+    const p = target === 'brief' ? 'home' : target
     setPage(p)
     setPeek(null)
     setSidebarOpen(false)
     setJustDone(new Set())
     try { history.replaceState(null, '', '#' + encodeURIComponent(p)) } catch { /* file:// */ }
+    if (target === 'brief') setTimeout(() => window.dispatchEvent(new Event('things:brief')), 60)
     document.querySelector('.scroll')?.scrollTo(0, 0)
   }, [])
   const toast = useCallback((t: string) => { setToast(t); setTimeout(() => setToast(null), 2600) }, [])
   const markDone = useCallback((id: string) => setJustDone(s => new Set(s).add(id)), [])
+  const [sidebarHidden, setSidebarHidden] = useState(false)
+  const toggleSidebar = useCallback(() => setSidebarHidden(h => !h), [])
+  const peekMode = ((state?.meta?.peekMode as string) ?? 'side') as 'side' | 'center' | 'full'
+  const setPeekMode = useCallback(async (m: 'side' | 'center' | 'full') => { await api('PATCH', '/ui/meta', { peekMode: m }); refresh() }, [refresh])
+  const wideList = (state?.meta?.fullWidth as string[] | undefined) ?? []
+  const isWide = useCallback((p: string) => wideList.includes(p), [wideList])
+  const setWide = useCallback(async (p: string, wide: boolean) => {
+    await api('PATCH', '/ui/meta', { fullWidth: wide ? [...wideList.filter(x => x !== p), p] : wideList.filter(x => x !== p) }); refresh()
+  }, [wideList, refresh])
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -46,13 +58,21 @@ export default function App() {
       else if (e.metaKey && e.key === '2') { e.preventDefault(); nav('home') }
       else if (e.metaKey && e.key === '3') { e.preventDefault(); nav('upcoming') }
       else if (e.metaKey && e.key === '4') { e.preventDefault(); nav('tasks') }
+      else if (e.metaKey && e.key === '\\') { e.preventDefault(); setSidebarHidden(h => !h) }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   }, [nav])
 
   useEffect(() => {
-    const onHash = () => { const p = readPage(); setPage(p); setPeek(null); setJustDone(new Set()) }
+    const onHash = () => {
+      const wasBrief = location.hash === '#brief'
+      const p = readPage(); setPage(p); setPeek(null); setJustDone(new Set())
+      if (wasBrief) {
+        try { history.replaceState(null, '', '#home') } catch { /* file:// */ }
+        setTimeout(() => window.dispatchEvent(new Event('things:brief')), 60)
+      }
+    }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
@@ -73,8 +93,9 @@ export default function App() {
   }, [state?.preferences.appearance])
 
   const ws = useMemo<Workspace | null>(() => state && {
-    state, page, nav, peek, openPeek: setPeek, justDone, markDone, toast, refresh
-  }, [state, page, nav, peek, justDone, markDone, toast, refresh])
+    state, page, nav, peek, openPeek: setPeek, justDone, markDone, toast, refresh,
+    peekMode, setPeekMode, isWide, setWide, sidebarHidden, toggleSidebar
+  }, [state, page, nav, peek, justDone, markDone, toast, refresh, peekMode, setPeekMode, isWide, setWide, sidebarHidden, toggleSidebar])
 
   if (!ws) {
     return error
@@ -84,7 +105,7 @@ export default function App() {
 
   let body
   if (page === 'home') body = <Home />
-  else if (page === 'brief') body = <Brief />
+
   else if (page === 'inbox') body = <Inbox />
   else if (page === 'tasks') body = <Tasks />
   else if (page === 'upcoming') body = <Upcoming />
@@ -98,10 +119,10 @@ export default function App() {
 
   return (
     <WorkspaceContext.Provider value={ws}>
-      <div className={`app ${isNative() ? 'native' : ''}`}>
+      <div className={`app ${isNative() ? 'native' : ''} ${sidebarHidden ? 'sb-hidden' : ''}`}>
         <Sidebar open={sidebarOpen} onSearch={() => setSearching(true)} />
         <div className={`scrim ${sidebarOpen ? 'on' : ''}`} onClick={() => setSidebarOpen(false)} />
-        <div className="main">
+        <div className={`main ${isWide(page) ? 'wide' : ''}`}>
           <TopBar onMenu={() => setSidebarOpen(o => !o)} />
           <div className="scroll" id="scroll">{body}</div>
           <Peek />

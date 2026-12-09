@@ -58,7 +58,8 @@ function TypeIn({ placeholder, initial = '', onSubmit }: { placeholder: string; 
 
 export function Peek() {
   const ws = useWS()
-  const { state, peek, openPeek, refresh, toast } = ws
+  const { state, peek, openPeek, refresh, toast, peekMode, setPeekMode } = ws
+  const [modeAnchor, openMode, closeMode] = usePop()
   const task = peek ? state.tasks.find(t => t.id === peek) : undefined
 
   useEffect(() => {
@@ -70,7 +71,7 @@ export function Peek() {
     return () => window.removeEventListener('keydown', key)
   }, [peek, openPeek])
 
-  if (!task) return <div className="peek" />
+  if (!task) return <div className={`peek ${peekMode}`} />
 
   const set = async (changes: Record<string, unknown>, close?: () => void) => {
     close?.()
@@ -82,9 +83,20 @@ export function Peek() {
   const where = project?.title ?? task.area?.title
 
   return (
-    <div className="peek on">
+    <>
+    {peekMode === 'center' && <div className="xpeekveil on" onClick={() => openPeek(null)} />}
+    <div className={`peek on ${peekMode}`}>
       <div className="ptop">
-        <button className="ib" title="Close (Esc)" onClick={() => openPeek(null)}><Icon name="dbl" /></button>
+        <button className="ib" title="Close (Esc)" onClick={() => openPeek(null)}><Icon name={peekMode === 'side' ? 'dbl' : 'close'} /></button>
+        <button className="ib" title="Open as: side peek, center peek or full page" onClick={e => openMode(e.currentTarget)}><Icon name="open" /></button>
+        {modeAnchor && (
+          <Popover anchor={modeAnchor} onClose={closeMode}>
+            <div className="ph">Open pages in</div>
+            <MenuItem checked={peekMode === 'side'} onClick={() => { closeMode(); setPeekMode('side') }}>▯ Side peek</MenuItem>
+            <MenuItem checked={peekMode === 'center'} onClick={() => { closeMode(); setPeekMode('center') }}>▢ Center peek</MenuItem>
+            <MenuItem checked={peekMode === 'full'} onClick={() => { closeMode(); setPeekMode('full') }}>⛶ Full page</MenuItem>
+          </Popover>
+        )}
         <span className="muted" style={{ fontSize: 13, marginLeft: 6 }}>🔒 Personal{where ? ` / ${where}` : ''}</span>
         <span style={{ flex: 1 }} />
         <button className="ib" title="Start a 25-minute focus" onClick={() => nativeAction('focus', { id: task.id })}><Icon name="sun" size={15} /></button>
@@ -196,6 +208,7 @@ export function Peek() {
         <Notes key={task.id} value={task.notes} onSave={notes => set({ notes })} />
       </div>
     </div>
+    </>
   )
 }
 

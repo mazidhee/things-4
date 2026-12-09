@@ -7,7 +7,7 @@ import { Icon } from './Icon'
 import { MenuItem, Popover, usePop } from './Popover'
 
 export function TopBar({ onMenu }: { onMenu: () => void }) {
-  const { state, page, nav, refresh } = useWS()
+  const { state, page, nav, refresh, isWide, setWide, sidebarHidden, toggleSidebar } = useWS()
   const [cal, openCal, closeCal] = usePop()
   const [more, openMore, closeMore] = usePop()
   const favs = favorites(state)
@@ -20,6 +20,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
       onMouseDown={e => { if (e.button === 0 && !(e.target as HTMLElement).closest('button')) nativeAction('drag') }}
       onDoubleClick={e => { if (!(e.target as HTMLElement).closest('button')) nativeAction('zoom') }}>
       <button className="ib menu-btn" aria-label="Open sidebar" onClick={onMenu}><Icon name="menu" /></button>
+      {sidebarHidden && <button className="ib" title="Show sidebar (⌘\\)" onClick={toggleSidebar}><Icon name="menu" /></button>}
       <div className="crumbs">
         {crumbs.map((c, i) => (
           <span key={i} style={{ display: 'contents' }}>
@@ -41,6 +42,10 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
       {more && (
         <Popover anchor={more} onClose={closeMore}>
           <MenuItem hint="⌘K" onClick={() => { closeMore(); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true })) }}>🔍 Search</MenuItem>
+          <MenuItem checked={isWide(page)} onClick={() => { closeMore(); setWide(page, !isWide(page)) }}>↔︎ Full width</MenuItem>
+          <MenuItem hint="⌘\\" onClick={() => { closeMore(); toggleSidebar() }}>{sidebarHidden ? '◧ Show sidebar' : '◧ Hide sidebar'}</MenuItem>
+          <MenuItem hint="⌃⌘F" onClick={() => { closeMore(); nativeAction('fullscreen') }}>⛶ Full screen</MenuItem>
+          <div className="mdiv" />
           <MenuItem onClick={() => { closeMore(); nativeAction('settings') }}>⚙️ Settings…</MenuItem>
           <MenuItem hint="⌘0" onClick={() => { closeMore(); nativeAction('classic') }}>↩︎ Classic design</MenuItem>
         </Popover>
@@ -90,7 +95,6 @@ type Crumb = { label: string; icon?: string; svg?: string; to?: string }
 function crumbsFor(page: string, state: ReturnType<typeof useWS>['state']): Crumb[] {
   const personal: Crumb = { label: 'Personal', icon: '🔒', to: 'tasks' }
   if (page === 'home') return [{ label: 'Home', svg: 'home' }]
-  if (page === 'brief') return [{ label: 'Home', svg: 'home', to: 'home' }, { label: 'Today’s brief', icon: '📰' }]
   if (page === 'inbox') return [{ label: 'Inbox', svg: 'inbox' }]
   if (page === 'tasks') return [personal, { label: 'Tasks', icon: '🗂️' }]
   if (page === 'upcoming') return [personal, { label: 'Upcoming', icon: '📅' }]

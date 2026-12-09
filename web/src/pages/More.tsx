@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, nativeAction } from '../lib/api'
 import { useWS } from '../lib/context'
-import { daysFromToday, MO, minutesText, relativeDay, timeOf, WD } from '../lib/dates'
+import { daysFromToday, minutesText, relativeDay, timeOf } from '../lib/dates'
 import { agentNews, todaysEvents, top3 } from '../lib/brief'
 import { Markdown } from '../components/Markdown'
 import { Checkbox } from '../components/TaskRow'
@@ -15,10 +15,8 @@ import { PageHead } from './Lists'
 
 /** The morning brief, as in the prototype. If Plain wrote one today it leads; the rest is
  *  written from to-dos, calendar and agent activity, and updates as things change. */
-export function Brief() {
-  const { state, openPeek, nav } = useWS()
-  const now = new Date(), h = now.getHours()
-  const greet = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
+export function BriefBody() {
+  const { state, openPeek } = useWS()
   const top = top3(state)
   const news = agentNews(state)
   const meetings = todaysEvents(state)
@@ -34,14 +32,6 @@ export function Brief() {
   const Lnk = ({ t }: { t: Task }) => <button className="xbl2" onClick={() => openPeek(t.id)}>{t.title}</button>
 
   return (
-    <div className="page nocover">
-      <div className="page-head" style={{ paddingTop: 56 }}>
-        <div className="icon-big" style={{ marginTop: 0 }}>📰</div>
-        <div className="muted" style={{ fontSize: 14, fontWeight: 500, marginTop: 8 }}>
-          {WD[now.getDay()]} {now.getDate()} {MO[now.getMonth()]} · {written ? `written by ${written.source || 'Plain'} at ${timeOf(written.written)}` : 'written for you just now'}
-        </div>
-        <h1 className="title">{greet}. Here’s your day.</h1>
-      </div>
       <div className="blocks">
         {written && <div className="blk"><div className="body"><Markdown text={written.markdown} /></div></div>}
         <div className="blk"><div className="callout c-blue" style={{ width: '100%' }}><span className="emo">☀️</span><div className="body" style={{ fontSize: 15 }}>
@@ -57,11 +47,6 @@ export function Brief() {
             <div className="body"><b>{i + 1}.</b> <Lnk t={x.t} /> {x.why && <span className="muted">— {x.why}</span>}</div></div>
         )) : <Li>Nothing urgent. Pick something you’ve been putting off.</Li>}
 
-        {H('🗓', 'Meetings')}
-        {meetings.length ? meetings.map(e => (
-          <Li key={e.id}><span className="muted" style={{ fontVariantNumeric: 'tabular-nums' }}>{e['all-day'] ? 'All day' : `${timeOf(e.start)}–${timeOf(e.end)}`}</span>  {e.title}</Li>
-        )) : <Li>No meetings. A good day for deep work.</Li>}
-
         {H('🤖', 'What your agents did since yesterday')}
         {news.length ? news.map(n => (
           <div key={n.task.id + n.at} className="blk"><div className="xbnews"><Face who={n.agent} size="m" /><div>
@@ -69,13 +54,6 @@ export function Brief() {
             {n.text && <div className="muted" style={{ fontSize: 14, marginTop: 2 }}>{n.text.length > 180 ? n.text.slice(0, 177) + '…' : n.text}</div>}
           </div></div></div>
         )) : <Li>Nothing new from your agents.</Li>}
-
-        {asks.length > 0 && (<>
-          {H('❓', `Waiting on you (${asks.length})`)}
-          {asks.map(({ task, question }) => (
-            <Li key={task.id}><Face who={question.author} /> <b>{question.author}</b> on <Lnk t={task} />: <span className="muted">“{question.text.length > 120 ? question.text.slice(0, 117) + '…' : question.text}”</span></Li>
-          ))}
-        </>)}
 
         {H('⚑', 'Overdue and due this week')}
         {dl.length ? dl.map(t => {
@@ -98,11 +76,11 @@ export function Brief() {
         </div>
         <div className="tbtns" style={{ marginTop: 12 }}>
           <button className="tbtn pri" onClick={() => nativeAction('planDay')}><Icon name="sun" size={14} /> Adjust in Plan My Day</button>
-          <button className="tbtn" onClick={() => nav('home')}>Go to Home</button>
         </div>
-        <div className="blk" style={{ marginTop: 20 }}><div className="body muted" style={{ fontSize: 13 }}>Written from your to-dos, calendar and agent activity. It updates as things change.</div></div>
+        <div className="blk" style={{ marginTop: 14 }}><div className="body muted" style={{ fontSize: 13 }}>
+          {written ? `Written by ${written.source || 'Plain'} at ${timeOf(written.written)}; the rest comes from your to-dos, calendar and agents.` : 'Written from your to-dos, calendar and agent activity. It updates as things change.'}
+        </div></div>
       </div>
-    </div>
   )
 }
 
