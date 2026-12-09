@@ -47,6 +47,15 @@ final class PlainEmbedSchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDat
 
     func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
         guard let url = urlSchemeTask.request.url else { return }
+        // The Things page calls Plain's /api directly (fetch, EventSource, uploads). Answer the
+        // browser's CORS check here; the token is still added only on the real request below.
+        if urlSchemeTask.request.httpMethod == "OPTIONS" {
+            urlSchemeTask.didReceive(HTTPURLResponse(url: url, statusCode: 204, httpVersion: "HTTP/1.1", headerFields: [
+                "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE",
+                "Access-Control-Allow-Headers": "Content-Type, Accept, Last-Event-ID", "Access-Control-Max-Age": "600"])!)
+            urlSchemeTask.didFinish()
+            return
+        }
         let retry = url.query?.contains("plainretry=1") == true
         resolve(attempt: 0, visible: retry) { [weak self] connect in
             guard let self else { return }
