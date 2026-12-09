@@ -101,7 +101,7 @@ export function Peek() {
         <span style={{ flex: 1 }} />
         <button className="ib" title="Start a 25-minute focus" onClick={() => nativeAction('focus', { id: task.id })}><Icon name="sun" size={15} /></button>
         <button className="ib" title="Break it down" onClick={() => nativeAction('breakDown', { id: task.id })}><Icon name="list" size={15} /></button>
-        <button className="ib" title="Move to Trash" onClick={async () => { await A.trash(task.id); openPeek(null); refresh(); toast('Moved to Trash') }}><Icon name="close" size={15} /></button>
+        <button className="ib" title="Move to Trash" onClick={async () => { await A.trash(task.id); openPeek(null); refresh(); toast('Moved to Trash') }}><Icon name="trash" size={15} /></button>
       </div>
       <div className="pscroll">
         <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>

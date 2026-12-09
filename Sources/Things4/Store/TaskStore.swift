@@ -200,6 +200,28 @@ final class TaskStore {
         );
         """)
         try? db.run("CREATE INDEX IF NOT EXISTS idx_comments_task ON comments(task_id);")
+        // Notion-style pages: nested documents with a block editor. `blocks` is the editor's
+        // JSON; `markdown` mirrors it for agents. When an agent writes Markdown, blocks are
+        // cleared and the editor rebuilds them from the Markdown next time the page opens.
+        try? db.run("""
+        CREATE TABLE IF NOT EXISTS docs (
+            id TEXT PRIMARY KEY,
+            parent_id TEXT,
+            section TEXT NOT NULL DEFAULT 'private',
+            title TEXT NOT NULL DEFAULT '',
+            icon TEXT,
+            cover TEXT,
+            blocks TEXT,
+            markdown TEXT NOT NULL DEFAULT '',
+            idx REAL NOT NULL DEFAULT 0,
+            created REAL NOT NULL,
+            modified REAL NOT NULL,
+            modified_by TEXT,
+            trashed INTEGER NOT NULL DEFAULT 0,
+            full_width INTEGER NOT NULL DEFAULT 0
+        );
+        """)
+        try? db.run("CREATE INDEX IF NOT EXISTS idx_docs_parent ON docs(parent_id);")
         try? db.run("""
         CREATE TABLE IF NOT EXISTS time_entries (
             id TEXT PRIMARY KEY,
@@ -945,6 +967,89 @@ final class TaskStore {
         guard task.link != value else { return }
         task.link = value
         commit(task, actionName: "Set Link")
+    }
+
+    // MARK: - Pages
+
+    struct Doc {
+        var id: String
+        var parentID: String?
+        var section: String
+        var title: String
+        var icon: String?
+        var cover: String?
+        var blocks: String?
+        var markdown: String
+        var index: Double
+        var created: Date
+        var modified: Date
+        var modifiedBy: String?
+        var trashed: Bool
+        var fullWidth: Bool
+    }
+
+    private static func doc(from row: [String: Any]) -> Doc? {
+        guard let id = row["id"] as? String else { return nil }
+        return Doc(id: id, parentID: row["parent_id"] as? String, section: row["section"] as? String ?? "private",
+                   title: row["title"] as? String ?? "", icon: row["icon"] as? String, cover: row["cover"] as? String,
+                   blocks: row["blocks"] as? String, markdown: row["markdown"] as? String ?? "",
+                   index: (row["idx"] as? Double) ?? Double(row["idx"] as? Int ?? 0),
+                   created: Date(timeIntervalSince1970: row["created"] as? Double ?? 0),
+                   modified: Date(timeIntervalSince1970: row["modified"] as? Double ?? 0),
+                   modifiedBy: row["modified_by"] as? String,
+                   trashed: (row["trashed"] as? Int ?? 0) == 1, fullWidth: (row["full_width"] as? Int ?? 0) == 1)
+    }
+
+    /// Every page without its content, for the sidebar and search.
+    func docs(includeTrashed: Bool = false) -> [Doc] {
+        ((try? db.query("SELECT id, parent_id, section, title, icon, cover, NULL AS blocks, '' AS markdown, idx, created, modified, modified_by, trashed, full_width FROM docs" + (includeTrashed ? "" : " WHERE trashed = 0") + " ORDER BY idx, created")) ?? []).compactMap(Self.doc)
+    }
+
+    func doc(_ id: String) -> Doc? {
+        (try? db.query("SELECT * FROM docs WHERE id = ?", [id]))?.first.flatMap(Self.doc)
+    }
+
+    @discardableResult
+    func createDoc(title: String, parentID: String?, section: String?, markdown: String = "", icon: String? = nil, by author: String? = nil) -> Doc {
+        let parent = parentID.flatMap { doc($0) }
+        let siblings = docs().filter { $0.parentID == parent?.id && (parent != nil || $0.section == (section ?? "private")) }
+        let now = Date()
+        let d = Doc(id: TaskItem.newID(), parentID: parent?.id, section: parent?.section ?? section ?? "private", title: title, icon: icon,
+                    cover: nil, blocks: nil, markdown: markdown, index: (siblings.map(\.index).max() ?? 0) + 1,
+                    created: now, modified: now, modifiedBy: author, trashed: false, fullWidth: false)
+        saveDoc(d)
+        notifyStoreChange()
+        return d
+    }
+
+    func saveDoc(_ d: Doc) {
+        try? db.run("""
+        INSERT INTO docs (id, parent_id, section, title, icon, cover, blocks, markdown, idx, created, modified, modified_by, trashed, full_width)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(id) DO UPDATE SET parent_id=excluded.parent_id, section=excluded.section, title=excluded.title, icon=excluded.icon,
+            cover=excluded.cover, blocks=excluded.blocks, markdown=excluded.markdown, idx=excluded.idx, modified=excluded.modified,
+            modified_by=excluded.modified_by, trashed=excluded.trashed, full_width=excluded.full_width
+        """, [d.id, d.parentID, d.section, d.title, d.icon, d.cover, d.blocks, d.markdown, d.index,
+              d.created.timeIntervalSince1970, d.modified.timeIntervalSince1970, d.modifiedBy, d.trashed ? 1 : 0, d.fullWidth ? 1 : 0])
+    }
+
+    /// Applies changes to a page. Content saves (`blocks`) skip the store notification so the
+    /// editor isn't reloaded under the person typing; structural changes notify.
+    func updateDoc(_ id: String, notify: Bool = true, _ change: (inout Doc) -> Void) {
+        guard var d = doc(id) else { return }
+        change(&d)
+        d.modified = Date()
+        saveDoc(d)
+        if notify { notifyStoreChange() }
+    }
+
+    /// Moves a page and everything under it to the Trash, or back.
+    func trashDoc(_ id: String, _ trashed: Bool = true) {
+        let all = docs(includeTrashed: true)
+        var ids = [id], i = 0
+        while i < ids.count { ids += all.filter { $0.parentID == ids[i] }.map(\.id); i += 1 }
+        for d in ids { try? db.run("UPDATE docs SET trashed = ?, modified = ? WHERE id = ?", [trashed ? 1 : 0, Date().timeIntervalSince1970, d]) }
+        notifyStoreChange()
     }
 
     // MARK: - Workspace look

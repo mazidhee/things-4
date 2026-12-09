@@ -1,5 +1,6 @@
 // Line icons (20×20, 1.5 stroke) from the approved prototype.
 export const P: Record<string, string> = {
+  trash:'<path d="M4.5 6h11M8 6V4.5h4V6M6 6l.7 9.5a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9L14 6"/>',
   home:'<path d="M3 9.5 10 4l7 5.5V16a1 1 0 0 1-1 1h-3.5v-4.5h-5V17H4a1 1 0 0 1-1-1z"/>',
   inbox:'<path d="M3 11.5 5 4.5h10l2 7V16a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M3 11.5h4l1 2h4l1-2h4"/>',
   search:'<circle cx="9" cy="9" r="5"/><path d="m13 13 4 4"/>',

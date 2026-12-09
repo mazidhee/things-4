@@ -47,7 +47,10 @@
     // Open another to-do in the side peek and edit it.
     const other = $$('.tr:not(.done)').filter(r => !r.querySelector('.qdot') && !r.querySelector('input')).map(r => r.querySelector('.tx'))[0]
     const otherTitle = other.textContent
-    other.closest('.tr').click(); await sleep(400)
+    await sleep(300)
+    for (let i = 0; i < 10 && !$('.peek.on'); i++) {
+      $$('.tr .tx').find(e => e.textContent === otherTitle)?.closest('.tr').click(); await sleep(250)
+    }
     check(!!$('.peek.on'), `clicking a to-do opens the side peek (${otherTitle.slice(0, 30)})`)
     const prop = label => $$('.peek .prop').find(p => p.querySelector('.k')?.textContent.trim() === label)
     prop('When').querySelector('.v').click(); await sleep(200)
@@ -87,8 +90,31 @@
       s = await state()
       check(!(s.comments[asked.id] ?? []).some(c => c.kind === 'question' && !c.answered), 'answering resolves the question')
     } else check(false, 'the test data has an open question')
+    // Side peek, center peek and full page, like Notion.
+    $$('.peek .ptop .ib')[1].click(); await sleep(200)
+    byText('.pop .mi', 'Center peek').click(); await sleep(700)
+    check(!!$('.peek.on.center') && !!$('.xpeekveil.on'), 'Center peek opens the to-do in the middle over a veil')
+    s = await state(); check(s.meta.peekMode === 'center', 'the peek mode is remembered')
+    $$('.peek .ptop .ib')[1].click(); await sleep(200)
+    byText('.pop .mi', 'Full page').click(); await sleep(700)
+    check(!!$('.peek.on.full'), 'Full page fills the page')
+    $$('.peek .ptop .ib')[1].click(); await sleep(200)
+    byText('.pop .mi', 'Side peek').click(); await sleep(700)
+    check(!!$('.peek.on.side'), 'Side peek goes back to the side panel')
     $('.peek .ptop .ib')?.click(); await sleep(300)
     check(!$('.peek.on'), 'the close button shuts the peek')
+
+    // Full width and hiding the sidebar.
+    $$('.top .ib').find(b => b.title === 'More').click(); await sleep(200)
+    byText('.pop .mi', 'Full width').click(); await sleep(700)
+    check(!!$('.main.wide'), 'Full width widens the page')
+    $$('.top .ib').find(b => b.title === 'More').click(); await sleep(200)
+    byText('.pop .mi', 'Full width').click(); await sleep(700)
+    check(!$('.main.wide'), 'and turns off again')
+    key(window, '\\', { metaKey: true }); await sleep(200)
+    check(!!$('.app.sb-hidden'), '⌘\\ hides the sidebar')
+    key(window, '\\', { metaKey: true }); await sleep(200)
+    check(!$('.app.sb-hidden'), '⌘\\ shows it again')
 
     // Inbox.
     await go('inbox')
