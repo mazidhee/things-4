@@ -626,6 +626,8 @@ enum ThingsAPI {
             "agents": Agents.builtin.map { ["name": $0.name, "symbol": $0.symbol] },
             "scratchpad": store.scratchpad,
             "meta": store.workspaceMeta,
+            "engine": ["installed": EngineSupervisor.shared.isInstalled, "full-disk-access": EngineSupervisor.shared.hasFullDiskAccess,
+                       "problem": EngineSupervisor.shared.lastProblem ?? ""],
             "pages": store.docs().map { encode($0) },
             "brief": store.brief(for: day(Date()) ?? "").map { ["markdown": $0.markdown, "source": $0.source ?? "", "written": timestamp($0.modified) ?? ""] } as Any,
             "preferences": ["appearance": Preferences.appearance.rawValue, "ai": Preferences.aiEnabled]

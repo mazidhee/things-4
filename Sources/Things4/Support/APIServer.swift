@@ -245,6 +245,11 @@ final class APIServer {
             case ("PATCH", "ui", 2) where parts[1] == "meta":
                 TaskStore.shared.updateWorkspaceMeta(object)
                 return .ok(TaskStore.shared.workspaceMeta)
+            case ("GET", "engine", 1):
+                return .ok(EngineSupervisor.shared.status)
+            case ("POST", "engine", 2) where parts[1] == "retry":
+                EngineSupervisor.shared.retry()
+                return .ok(EngineSupervisor.shared.status)
             case ("GET", "ui", 2) where parts[1] == "state":
                 return .ok(ThingsAPI.uiState())
             case ("GET", "agents", 1):

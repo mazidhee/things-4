@@ -26,7 +26,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         ReminderService.shared.start()
         if !CommandLine.arguments.contains(where: { $0.hasPrefix("--") }) { RemindersSync.shared.start() }
         // Plain's engine runs while Things 4 is open, so the brief, alerts and planning keep going.
-        if !CommandLine.arguments.contains(where: { $0.hasPrefix("--") }) { MainWindowController.shared.workspace.plainEmbed.launchPlainIfNeeded() }
+        if !CommandLine.arguments.contains(where: { $0.hasPrefix("--") }) {
+            MainWindowController.shared.workspace.plainEmbed.launchPlainIfNeeded()
+            // Plain's Mac engine runs as Things 4's child, so its privacy permissions are Things 4's.
+            EngineSupervisor.shared.start()
+        }
         if !CommandLine.arguments.contains(where: { $0.hasPrefix("--") }) || ProcessInfo.processInfo.environment["THINGS4_API_PORT"] != nil {
             APIServer.shared.refresh()
         }
@@ -120,6 +124,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         updateBadge()
         if CommandLine.arguments.contains("--uitest") { UITest.run() }
 
+        if CommandLine.arguments.contains("--engine-test") {
+            // Test hook: the engine supervisor, with THINGS4_ENGINE_PATH pointing at a stand-in.
+            let e = EngineSupervisor.shared
+            let plainBinary = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Things4/PlainEngine.app")
+            print("real rule accepts Plain Engine's signature: \(FileManager.default.fileExists(atPath: plainBinary.path) ? String(EngineSupervisor.signatureIsValid(plainBinary)) : "n/a")")
+            e.start()
+            print("started: running=\(e.isRunning) pid=\(e.pid.map(String.init) ?? "-") problem=\(e.lastProblem ?? "none")"); fflush(stdout)
+            guard let first = e.pid else { exit(0) }
+            kill(first, SIGKILL)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.5) {
+                print("after a crash: restarted=\(e.pid != nil && e.pid != first) pid=\(e.pid.map(String.init) ?? "-")"); fflush(stdout)
+                let second = e.pid
+                e.stop()
+                let gone = second.map { kill($0, 0) != 0 } ?? false
+                print("after stop: child gone=\(gone)"); fflush(stdout)
+                exit(0)
+            }
+            return
+        }
         if let index = CommandLine.arguments.firstIndex(of: "--webtest"), CommandLine.arguments.count > index + 1,
            let script = try? String(contentsOfFile: CommandLine.arguments[index + 1], encoding: .utf8) {
             // Drives the workspace design with a JavaScript test that clicks and types like a person.
@@ -311,6 +334,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// things4:///add?title=… and friends (see URLCommands).
     func application(_ application: NSApplication, open urls: [URL]) {
         urls.forEach(URLCommands.handle)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        EngineSupervisor.shared.stop()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {

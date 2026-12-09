@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { nativeAction } from '../lib/api'
+import { api, nativeAction } from '../lib/api'
 import { todaysEvents } from '../lib/brief'
 import { useWS } from '../lib/context'
 import { addDays, ago, dayString, MO, MONTHS, minutesText, startOfToday, timeOf, WD, WEEKDAYS } from '../lib/dates'
@@ -34,6 +34,23 @@ export function visible(list: Task[], justDone: Set<string>, all: Task[]) {
   const ids = new Set(list.map(t => t.id))
   const kept = all.filter(t => justDone.has(t.id) && !ids.has(t.id) && t.status !== 'open')
   return [...list, ...kept]
+}
+
+/** Plain's Mac engine runs inside Things 4: say so when it needs Full Disk Access or has stopped. */
+function EngineNotice() {
+  const { state, refresh } = useWS()
+  const e = state.engine
+  if (!e?.installed || (e['full-disk-access'] && !e.problem)) return null
+  return (
+    <div className="callout c-yellow" style={{ margin: '10px 0 4px' }}>
+      <span className="emo">🔐</span>
+      <div className="body" style={{ fontSize: 14 }}>
+        {e.problem ? <>{e.problem} </> : <>Plain needs <b>Full Disk Access</b> for Things 4 to read Mail, WhatsApp and notifications. </>}
+        {!e['full-disk-access'] && <button className="xlinkb" onClick={() => nativeAction('open', { url: 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles' })}>Open Privacy Settings</button>}
+        {e.problem && <> · <button className="xlinkb" onClick={async () => { await api('POST', '/engine/retry'); refresh() }}>Retry</button></>}
+      </div>
+    </div>
+  )
 }
 
 export function Home() {
@@ -82,6 +99,7 @@ export function Home() {
         </div>
         <EventStrip events={todaysEvents(state)} />
       </div>
+      <EngineNotice />
       {/* Today's brief, woven into the page: what matters and why, what agents did, what's due. */}
       <div id="brief" className="home-brief">
         {state.brief && <div className="blocks"><div className="blk"><div className="body muted" style={{ fontSize: 13 }}>📰 From {state.brief.source || 'Plain'}, {timeOf(state.brief.written)}</div></div><Markdown text={state.brief.markdown} /></div>}

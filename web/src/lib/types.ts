@@ -93,5 +93,6 @@ export interface UIState {
   scratchpad: string
   preferences: { appearance: 'system' | 'light' | 'dark'; ai: boolean }
   meta: Record<string, unknown>
+  engine?: { installed: boolean; 'full-disk-access': boolean; problem: string }
   brief?: { markdown: string; source: string; written: string } | null
 }
