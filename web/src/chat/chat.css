@@ -201,3 +201,59 @@ div.xc-tab-frame{height:auto;min-height:0;display:block;border-radius:0;box-shad
 /* Once it's settled, an approval is a quiet record (like an answered question), not a box. */
 .xm-ap.ok:not(.xm-draft){border:0;border-left:3px solid var(--line2);border-radius:0;padding:1px 0 1px 12px;gap:4px}
 .xm-ap.ok:not(.xm-draft) .aph{color:var(--fg2)}
+
+/* ---------- Context chips in the composer, the @ menu, Thought, result cards ---------- */
+.xcomp{position:relative}
+.xcomp .cr{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 6px -2px}
+.xcomp .cr .xc-chip b{color:var(--fg);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px}
+.xc-chip .x{display:inline-grid;place-items:center;width:14px;height:14px;margin-right:-3px;border-radius:3px;color:var(--fg3);cursor:pointer}
+.xc-chip .x:hover{background:var(--hover2);color:var(--fg)}
+.xcomp .tb.at{font-size:14px;font-weight:500}
+.xm-youwrap{align-self:flex-end;max-width:86%;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.xm-youwrap .xm-you{max-width:100%}
+.xm-sentctx{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
+.xm-sentctx .xc-chip{height:22px;font-size:12px}
+.xat{position:absolute;left:0;right:0;bottom:calc(100% + 6px);max-height:320px;overflow-y:auto;background:var(--menu,var(--bg));border-radius:10px;padding:6px;z-index:20;
+  box-shadow:0 0 0 1px var(--line2),0 3px 6px rgba(0,0,0,.15),0 9px 24px rgba(0,0,0,.25);animation:xatin .14s ease-out}
+@keyframes xatin{from{opacity:0;transform:translateY(4px)}}
+.xat .g{font-size:11.5px;color:var(--fg3);font-weight:500;padding:8px 8px 3px}
+.xat .o{display:flex;align-items:center;gap:9px;height:32px;padding:0 8px;border-radius:6px;font-size:14px;cursor:pointer;min-width:0}
+.xat .o.on,.xat .o:hover{background:var(--hover2)}
+.xat .o .e{width:18px;text-align:center;flex:none}
+.xat .o .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xat .o .m{font-size:12px;color:var(--fg3);flex:none;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xat .ft{border-top:1px solid var(--line);margin-top:4px;padding:7px 8px 3px;font-size:11.5px;color:var(--fg3)}
+.xat-none{padding:8px 10px;font-size:13px;color:var(--fg3)}
+.xm-thought{display:inline-flex;align-items:center;gap:4px;align-self:flex-start;border:0;background:none;padding:0;color:var(--fg3);font:13px var(--font);cursor:pointer}
+.xm-thought:hover{color:var(--fg2)}
+.xm-rc{border:1px solid var(--line2);border-radius:8px;overflow:hidden}
+.xm-rc .rh{display:flex;align-items:center;gap:8px;padding:9px 12px;font-size:13.5px;color:var(--fg2)}
+.xm-rc .rh b{font-weight:500;color:var(--fg)}
+.xm-rc .rl{border-top:1px solid var(--line);padding:8px;display:flex;flex-direction:column;gap:6px}
+.xm-rc .rl .it{font-size:13px;color:var(--fg2);padding:0 4px}
+.xm-rc .rf{border-top:1px solid var(--line);padding:6px 8px;display:flex;gap:4px}
+.xm-rc.undone{opacity:.6}
+
+/* ---------- Full-page agent chat: one calm column, composer pinned to the bottom ---------- */
+.xcp{width:100%;max-width:720px;margin:0 auto;min-height:calc(100vh - 150px)}
+.xcp>.xconv-page{flex:1;min-height:0}
+.xconv-page>.xmsgs{gap:22px;padding:24px 0 32px}
+.xcp-foot{position:sticky;bottom:0;z-index:5;padding:24px 0 18px;margin-top:auto;background:linear-gradient(to bottom,color-mix(in srgb,var(--bg) 0%,transparent),var(--bg) 22px)}
+/* Your message: a compact bubble on the right, never a full-width slab. */
+.xconv-page .xm-you,.xconv-page .xm-youwrap{max-width:min(520px,78%)}
+.xm-you{border-radius:18px;padding:8px 14px}
+/* New messages rise in, gently. */
+.xm-youwrap,.xm-ag{animation:xmrise .24s cubic-bezier(.2,.8,.2,1) both}
+@keyframes xmrise{from{opacity:0;transform:translateY(6px)}}
+/* Thinking: a soft spinning arc and the step in shimmering text (Notion's agent). */
+.xm-tool.live{gap:9px}
+.xm-tool.live .xspin{width:14px;height:14px;border:0;border-radius:50%;flex:none;
+  background:conic-gradient(from 0deg,transparent 0 30%,var(--fg2) 100%);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px));
+  mask:radial-gradient(farthest-side,transparent calc(100% - 2px),#000 calc(100% - 1.5px));animation:xspin .75s linear infinite}
+.xm-tool.live>span:last-child{background:linear-gradient(90deg,var(--fg3) 0%,var(--fg3) 35%,var(--fg) 50%,var(--fg3) 65%,var(--fg3) 100%);
+  background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:xshimmer 1.8s linear infinite}
+@keyframes xshimmer{from{background-position:100% 0}to{background-position:-150% 0}}
+@media (prefers-reduced-motion:reduce){.xm-youwrap,.xm-ag,.xm-tool.live .xspin,.xm-tool.live>span:last-child{animation:none}.xm-tool.live>span:last-child{color:var(--fg2)}}
+/* A chat page has no document tail: the composer sits on the window's bottom edge. */
+.page:has(.xcp){padding-bottom:0}

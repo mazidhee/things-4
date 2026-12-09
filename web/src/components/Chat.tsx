@@ -73,8 +73,14 @@ export function ChatFrame({ agent, context }: { agent: string; context: ChatCont
 
 /** ⌘J: the chat docked on the right, Notion AI style. The page narrows beside it. */
 export function ChatPanel({ open, agent, setAgent, onClose }: { open: boolean; agent: string; setAgent: (a: string) => void; onClose: () => void }) {
-  const { state, nav } = useWS()
+  const { state, nav, page } = useWS()
   const here = useChatContext()
+  // An agent's own page is already the chat with it: one conversation surface at a time.
+  useEffect(() => {
+    if (!open || !page.startsWith('agent:')) return
+    onClose()
+    requestAnimationFrame(() => (document.querySelector('.xcp-foot textarea') as HTMLTextAreaElement | null)?.focus())
+  }, [open, page]) // eslint-disable-line react-hooks/exhaustive-deps
   const [cleared, setCleared] = useState<string | null>(null)
   const context = here && cleared !== here.title + (here.pageId ?? '') ? here : null
   const [thread, setThread] = useState<string | null>(null)
@@ -124,13 +130,7 @@ export function ChatPanel({ open, agent, setAgent, onClose }: { open: boolean; a
             )
           })}
         </div>
-        {context && (
-          <div className="xc-ctx">
-            <span className="xc-chip" title="The agent can see what you're looking at">{context.icon} <b>{context.title}</b>
-              <span className="x" title="Don't share this page" onClick={() => setCleared(context.title + (context.pageId ?? ''))}><Icon name="close" size={11} /></span></span>
-          </div>
-        )}
-        <div className="xc-body">{open && <Conversation key={agent} agent={agent} context={context} where="panel" thread={thread} onThread={t => setTitle(t.title)} />}</div>
+        <div className="xc-body">{open && <Conversation key={agent} agent={agent} context={context} where="panel" thread={thread} onThread={t => setTitle(t.title)} onDropContext={() => here && setCleared(here.title + (here.pageId ?? ''))} />}</div>
       </div>
     </div>
   )

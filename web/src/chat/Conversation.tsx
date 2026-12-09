@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useWS } from '../lib/context'
-import { isEngine, PERSONA_ROLE, personaOf } from '../lib/agents'
+import { isEngine, PERSONA_ROLE, PERSONAS, personaOf } from '../lib/agents'
+import { api } from '../lib/api'
+import { iconFor } from '../lib/icons'
 import type { Task } from '../lib/types'
 import { Face } from '../components/Face'
 import { Icon } from '../components/Icon'
@@ -28,15 +30,28 @@ function when(iso: string) {
   const hm = d.toTimeString().slice(0, 5)
   return d >= today ? hm : `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${hm}`
 }
-const framed = (text: string, c: ChatContext | null) =>
-  c ? `[In Things 4, looking at: ${c.icon ? c.icon + ' ' : ''}${c.title}${c.kind || c.pageId ? ` (${[c.kind, c.pageId].filter(Boolean).join(' ')})` : ''}]\n${text}` : text
+/** The model gets what's attached in front of the owner's words: "[In Things 4: 🧾 recon (project id) | 📄 Spec (page id)]". */
+const ctxWords = (c: ChatContext) => `${c.icon ? c.icon + ' ' : ''}${c.title.replace(/[|\]]/g, ' ')}${c.kind || c.pageId ? ` (${[c.kind, c.pageId].filter(Boolean).join(' ')})` : ''}`
+const framed = (text: string, cs: ChatContext[]) => (cs.length ? `[In Things 4: ${cs.map(ctxWords).join(' | ')}]\n${text}` : text)
+const CTX = /^\[In Things 4[^\]]*\]\n?/
 /** What the owner sees of their own message: never the context line Things added. */
-const shownText = (m: Message) => m.displayText ?? m.text.replace(/^\[In Things 4, looking at: [^\]]*\]\n/, '')
+const shownText = (m: Message) => m.displayText ?? m.text.replace(CTX, '')
+/** The chips a sent message carried, read back from its context line (older ones said "looking at:"). */
+function sentContexts(m: Message): ChatContext[] {
+  const line = CTX.exec(m.text)?.[0]
+  if (!line) return []
+  return line.replace(/^\[In Things 4(?:, looking at)?:\s*/, '').replace(/\]\n?$/, '').split(' | ').map(item => {
+    const k = /\s\((\w+)(?:\s([^)]*))?\)\s*$/.exec(item)
+    const label = (k ? item.slice(0, k.index) : item).trim()
+    const icon = /^\p{Extended_Pictographic}\uFE0F?/u.exec(label)?.[0]
+    return { title: icon ? label.slice(icon.length).trim() : label, icon, kind: k?.[1], pageId: k?.[2] }
+  }).filter(c => c.title)
+}
 /** Older Plain relayed its own words back into the chat as the owner's ("Wren: …", "Plain: …"); they're the agent's. */
 const ECHO = /^(?:Wren|Plain):\s+/
 const echoed = (m: Message) => m.role === 'user' && ECHO.test(m.text)
 /** The chat's title: the owner's first real message. */
-export const chatTitle = (t: string) => t.replace(ECHO, '').replace(/^\[In Things 4, looking at: [^\]]*\]\s*/, '').split('\n')[0].trim()
+export const chatTitle = (t: string) => t.replace(ECHO, '').replace(/^\[In Things 4[^\]]*\]\s*/, '').split('\n')[0].trim()
 
 /* ---------- A small Markdown for replies (paragraphs, lists, quotes, tables, bold, italic, code, links) ---------- */
 /** Links inside Plain point at Plain's own pages ("/calendar"); in Things they go to the matching page, or stay words. */
@@ -148,9 +163,8 @@ function Steps({ steps }: { steps: TurnSteps | undefined }) {
   const words = [...new Set(steps.steps.map(stepText))]
   return (
     <div className="xm-steps">
-      <button className="xm-tool" onClick={() => setOpen(!open)}>
-        <span className="i"><Icon name="bolt" size={13} /></span>
-        <span className="xm-tool-t">{words.slice(0, 3).join(' · ')}{words.length > 3 ? ` · ${words.length - 3} more` : ''}{steps.ms ? ` · ${(steps.ms / 1000).toFixed(1)}s` : ''}</span>
+      <button className="xm-thought" onClick={() => setOpen(!open)} title={words.join(' · ')}>
+        <span>{steps.ms && steps.ms >= 1000 ? `Thought for ${steps.ms >= 60000 ? Math.round(steps.ms / 60000) + 'm' : Math.round(steps.ms / 1000) + 's'}` : 'Thought'}</span>
         <span className={`xm-chev ${open ? 'on' : ''}`}><Icon name="chev" size={11} /></span>
       </button>
       {open && <div className="xm-steplist">{steps.steps.map(s => <div key={s.id} className={`xm-step ${s.ok ? '' : 'bad'}`}>{stepText(s)}{s.site ? <span className="d"> · {s.site}</span> : null}</div>)}</div>}
@@ -169,6 +183,29 @@ function TaskCard({ task }: { task: Task }) {
       <span className="ck">{done && <Icon name="check" size={11} />}</span>
       <span className="tt"><b>{task.title}</b><span>{where}{task.agent ? ` · ${isEngine(task.agent) ? task.agent + ' session' : task.agent}` : ''}</span></span>
       <span className="st">{task.agent && <Face who={task.agent} size="s" />}<span className={`pill status c-${state[1]}`}>{state[0] === 'Working' && <span className="xspin" />}{state[0]}</span></span>
+    </div>
+  )
+}
+
+/** What a turn did to the owner's things, as one card (Notion's "Created … · Undo"). */
+function ResultCard({ tasks, worked }: { tasks: Task[]; worked: string[] }) {
+  const { refresh, toast } = useWS()
+  const [undone, setUndone] = useState(false)
+  if (!tasks.length && !worked.length) return null
+  const undo = async () => {
+    try { for (const t of tasks) await api('DELETE', `/tasks/${t.id}`); setUndone(true); refresh(); toast('Moved to Trash') } catch { toast('Couldn’t undo that') }
+  }
+  const head = tasks.length ? `Created ${tasks.length} to-do${tasks.length === 1 ? '' : 's'}` : worked[0]
+  return (
+    <div className={`xm-rc ${undone ? 'undone' : ''}`}>
+      <div className="rh"><Icon name="check" size={13} /><b>{undone ? 'Undone' : head}</b></div>
+      {!undone && (
+        <div className="rl">
+          {worked.length > 0 && tasks.length > 0 && worked.map(w => <div key={w} className="it">{w}</div>)}
+          {tasks.map(t => <TaskCard key={t.id} task={t} />)}
+        </div>
+      )}
+      {tasks.length > 0 && !undone && <div className="rf"><button className="tbtn ghost" onClick={() => void undo()}>↶ Undo</button></div>}
     </div>
   )
 }
@@ -220,11 +257,62 @@ function ApprovalCard({ m, onAnswer }: { m: Message; onAnswer: (approved: boolea
   )
 }
 
+/** Work done outside Things, in words for the card: code changed, a session asked, mail drafted. */
+function workedIn(steps: TurnSteps | undefined): string[] {
+  const tools = new Set((steps?.steps ?? []).map(s => (/^(MAC_[A-Z_]+)/.exec(s.detail ?? '')?.[1] ?? s.tool).toUpperCase()))
+  const out: string[] = []
+  if (['MAC_CODE_SEND', 'MAC_CODE_HANDOFF', 'EDIT', 'WRITE'].some(t => tools.has(t))) out.push('Worked on the code')
+  if (tools.has('MAC_PAGE_WRITE')) out.push('Updated the project page')
+  if (tools.has('MAC_PLAN_APPLY')) out.push('Put the plan on your calendar')
+  return out
+}
+
+/* ---------- @: point at a project, page, to-do or agent ---------- */
+type Pick = ChatContext & { group: string; sub?: string }
+function useMentionables(query: string): Pick[] {
+  const { state } = useWS()
+  return useMemo(() => {
+    const q = query.toLowerCase()
+    const hit = (t: string) => !q || t.toLowerCase().includes(q)
+    const projects = state.tasks.filter(t => t.type === 'project' && t.status === 'open' && hit(t.title)).slice(0, 4)
+      .map(t => ({ group: 'Projects', title: t.title, icon: iconFor(state, t.id, t.title, 'project'), kind: 'project', pageId: t.id, sub: t.area?.title }))
+    const pages = state.pages.filter(p => hit(p.title || 'Untitled')).slice(0, 3)
+      .map(p => ({ group: 'Pages', title: p.title || 'Untitled', icon: p.icon || '📄', kind: 'page', pageId: p.id, sub: state.pages.find(x => x.id === p.parent)?.title }))
+    const todos = q ? state.tasks.filter(t => t.type === 'to-do' && t.status === 'open' && hit(t.title)).slice(0, 3)
+      .map(t => ({ group: 'To-dos', title: t.title, icon: '☐', kind: 'todo', pageId: t.id, sub: t.project?.title ?? t.area?.title })) : []
+    const agents = PERSONAS.filter(hit).map(a => ({ group: 'Agents', title: a, icon: '@', kind: 'agent' }))
+    return [...projects, ...pages, ...todos, ...agents]
+  }, [state, query])
+}
+function MentionMenu({ items, at, choose }: { items: Pick[]; at: number; choose: (p: Pick) => void }) {
+  if (!items.length) return <div className="xat"><div className="xat-none">Nothing matches</div></div>
+  let last = ''
+  return (
+    <div className="xat" role="listbox">
+      {items.map((p, i) => {
+        const head = p.group !== last ? <div className="g">{p.group}</div> : null
+        last = p.group
+        return (
+          <div key={p.group + (p.pageId ?? p.title)}>
+            {head}
+            <div className={`o ${i === at ? 'on' : ''}`} role="option" aria-selected={i === at} onMouseDown={e => { e.preventDefault(); choose(p) }}>
+              {p.kind === 'agent' ? <Face who={p.title} size="s" /> : <span className="e">{p.icon}</span>}<span className="t">{p.title}</span>{p.sub && <span className="m">{p.sub}</span>}
+            </div>
+          </div>
+        )
+      })}
+      <div className="ft">↑↓ to move · ↵ to add · esc to close</div>
+    </div>
+  )
+}
+
 /* ---------- The conversation ---------- */
-export function Conversation({ agent, context, where, thread, onThread }: {
+export function Conversation({ agent, context, where, thread, onThread, onDropContext }: {
   agent: string
   context: ChatContext | null
   where: 'panel' | 'page'
+  /** The page's chip was removed (the panel stops attaching that page). */
+  onDropContext?: () => void
   /** A past chat to read instead of the current one. */
   thread?: string | null
   onThread?: (t: { id: string; title: string }) => void
@@ -240,6 +328,12 @@ export function Conversation({ agent, context, where, thread, onThread }: {
   const [draft, setDraft] = useState('')
   const [files, setFiles] = useState<Array<{ id: string; name: string }>>([])
   const [sending, setSending] = useState(false)
+  const [mentions, setMentions] = useState<ChatContext[]>([])
+  const [atQuery, setAtQuery] = useState<string | null>(null)
+  const [atIndex, setAtIndex] = useState(0)
+  const picks = useMentionables(atQuery ?? '')
+  const box = useRef<HTMLTextAreaElement>(null)
+  const attached = [...(context ? [context] : []), ...mentions.filter(m => !context || m.pageId !== context.pageId || m.title !== context.title)]
   const body = useRef<HTMLDivElement>(null)
   const nearBottom = useRef(true)
 
@@ -308,10 +402,25 @@ export function Conversation({ agent, context, where, thread, onThread }: {
     nearBottom.current = true
     try {
       const answer = Boolean(extra.questionAnswer || extra.approvalAnswer)
-      await plain.send({ agentId, threadId: chat.threadId, chatClearedAt: chat.chatClearedAt, text: answer ? text : framed(text, context), displayText: answer || !context ? undefined : text, ...extra })
+      await plain.send({ agentId, threadId: chat.threadId, chatClearedAt: chat.chatClearedAt, text: answer ? text : framed(text, attached), displayText: answer || !attached.length ? undefined : text, ...extra })
+      if (!answer) setMentions([])
       await load()
       return true
     } catch (e) { toast(e instanceof Error ? e.message : 'Couldn’t send that.'); return false } finally { setSending(false) }
+  }
+  /** "@re" before the caret opens the menu; picking turns it into a chip. */
+  const typed = (value: string, caret: number) => {
+    setDraft(value)
+    const m = /(?:^|\s)@([^\s@]{0,30})$/.exec(value.slice(0, caret))
+    setAtQuery(m ? m[1] : null); setAtIndex(0)
+  }
+  const choose = (p: Pick) => {
+    const el = box.current, caret = el?.selectionStart ?? draft.length
+    const before = draft.slice(0, caret).replace(/@[^\s@]*$/, ''), after = draft.slice(caret)
+    setDraft((before + after).replace(/\s{2,}/g, ' '))
+    setMentions(ms => (ms.some(x => x.kind === p.kind && (x.pageId ?? x.title) === (p.pageId ?? p.title)) ? ms : [...ms, { title: p.title, icon: p.kind === 'agent' ? '@' : p.icon, kind: p.kind, pageId: p.pageId }]))
+    setAtQuery(null)
+    requestAnimationFrame(() => el?.focus())
   }
   const submit = async () => {
     const text = draft.trim()
@@ -376,10 +485,14 @@ export function Conversation({ agent, context, where, thread, onThread }: {
           const mine = m.role === 'user' && !echoed(m)
           if (mine) {
             if (m.cardAnswer || m.cardChoice) return null
+            const sentWith = sentContexts(m)
             return (
-              <div key={m.id} className="xm-you">
+              <div key={m.id} className="xm-youwrap">
+                {sentWith.length > 0 && <div className="xm-sentctx">{sentWith.map((c, j) => <span key={j} className="xc-chip">{c.icon} <b>{c.title}</b></span>)}</div>}
+                <div className="xm-you">
                 <Said text={shownText(m)} />
                 {m.attachments?.length ? <div className="xm-files">{m.attachments.map(a => <span key={a.id} className="xc-chip">📎 <b>{a.name ?? 'File'}</b></span>)}</div> : null}
+                </div>
               </div>
             )
           }
@@ -404,7 +517,7 @@ export function Conversation({ agent, context, where, thread, onThread }: {
                 : <Text text={m.text} onPrompt={past ? undefined : t => void send(t)} />)}
               {m.answerChoices && !past && <Question m={m} onAnswer={(labels, ids) => void send(labels.join(', '), { replyToMessageId: m.id, questionAnswer: ids ? { choiceIds: ids } : { custom: true } })} />}
               {m.approval && !past && <ApprovalCard m={m} onAnswer={(approved, label) => void send(label, { replyToMessageId: m.id, approvalAnswer: { approvalId: m.approval!.id, approved } })} />}
-              {lastOfTurn && m.turnId && (tasksFor.get(m.turnId) ?? []).map(t => <TaskCard key={t.id} task={t} />)}
+              {lastOfTurn && m.turnId && <ResultCard tasks={tasksFor.get(m.turnId) ?? []} worked={workedIn(steps[m.turnId])} />}
             </div>
           )
         })}
@@ -424,13 +537,32 @@ export function Conversation({ agent, context, where, thread, onThread }: {
         <div className={where === 'page' ? 'xcp-foot' : 'xc-foot'}>
           {files.length > 0 && <div className="xc-ctx">{files.map(f => <span key={f.id} className="xc-chip">📎 <b>{f.name}</b><span className="x" onClick={() => setFiles(x => x.filter(y => y.id !== f.id))}><Icon name="close" size={10} /></span></span>)}</div>}
           <div className={`xcomp ${draft.trim() || files.length ? 'has' : ''}`}>
-            <textarea rows={1} value={draft} placeholder={agent === 'Plain' ? 'Ask Plain, or tell it what to do…' : `Message ${agent}…`}
-              onChange={e => { setDraft(e.target.value); e.target.style.height = 'auto'; e.target.style.height = Math.min(160, e.target.scrollHeight) + 'px' }}
-              onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit() } }} />
+            {atQuery !== null && <MentionMenu items={picks} at={Math.min(atIndex, picks.length - 1)} choose={choose} />}
+            {attached.length > 0 && (
+              <div className="cr">
+                {attached.map((c, i) => (
+                  <span key={(c.pageId ?? c.title) + i} className="xc-chip" title={c.kind === 'agent' ? `Brings ${c.title} in` : 'The agent can see this'}>
+                    {c.kind === 'agent' ? <Face who={c.title} size="s" /> : c.icon} <b>{c.title}</b>
+                    <span className="x" title="Remove" onClick={() => (context && i === 0 ? onDropContext?.() : setMentions(ms => ms.filter(x => x !== c)))}><Icon name="close" size={10} /></span>
+                  </span>
+                ))}
+              </div>
+            )}
+            <textarea ref={box} rows={1} value={draft} placeholder={`Ask ${agent}…`}
+              onChange={e => { typed(e.target.value, e.target.selectionStart); e.target.style.height = 'auto'; e.target.style.height = Math.min(160, e.target.scrollHeight) + 'px' }}
+              onKeyDown={e => {
+                if (atQuery !== null && picks.length) {
+                  if (e.key === 'ArrowDown') { e.preventDefault(); setAtIndex(i => (i + 1) % picks.length); return }
+                  if (e.key === 'ArrowUp') { e.preventDefault(); setAtIndex(i => (i - 1 + picks.length) % picks.length); return }
+                  if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); choose(picks[Math.min(atIndex, picks.length - 1)]); return }
+                }
+                if (e.key === 'Escape' && atQuery !== null) { e.preventDefault(); setAtQuery(null); return }
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void submit() }
+              }} />
             <div className="row">
               <button className="tb" title="Attach a file" onClick={attach}><Icon name="plus" size={15} /></button>
+              <button className="tb at" title="Mention a project, page, to-do or agent" onClick={() => { const el = box.current; const v = draft + (draft && !draft.endsWith(' ') ? ' @' : '@'); setDraft(v); setAtQuery(''); requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(v.length, v.length) }) }}>@</button>
               <span className="grow" />
-              <span className="to">{agent === 'Work' ? 'Hands coding to project sessions' : ''}</span>
               {working && !draft.trim()
                 ? <button className="go stop" title="Stop" onClick={() => void plain.stop(agentId ?? null).then(load)}><span className="sq" /></button>
                 : <button className="go" title="Send (Enter)" onClick={() => void submit()}><Icon name="up" size={14} /></button>}
