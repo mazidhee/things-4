@@ -44,9 +44,11 @@ export interface Task {
   'open-questions'?: number
   progress?: { done: number; total: number }
   stage?: 'raw' | 'researching' | 'ready'
+  'project-status'?: 'active' | 'ongoing' | 'paused'
+  icon?: string
 }
 
-export interface Area { id: string; title: string; index: number }
+export interface Area { id: string; title: string; index: number; section?: 'work' | 'personal'; icon?: string }
 
 export interface Comment {
   id: string

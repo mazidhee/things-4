@@ -131,9 +131,17 @@ function crumbsFor(page: string, state: ReturnType<typeof useWS>['state']): Crum
   if (page === 'ideas') return [personal, { label: 'Ideas', icon: '💡' }]
   if (page.startsWith('agent:')) return [{ label: 'Agents' }, { label: page.slice(6) }]
   if (page.startsWith('tag:')) return [personal, { label: page.slice(4), icon: '🏷️' }]
+  // Work › Rank › recon › its pages: groups and projects sit in their section.
+  const sectionCrumb = (areaID?: string): Crumb => state.areas.find(x => x.id === areaID)?.section === 'work' ? { label: 'Work' } : personal
+  const projectCrumbs = (id: string): Crumb[] => {
+    const p = state.tasks.find(x => x.id === id)
+    const a = p?.['area-id'] ? state.areas.find(x => x.id === p['area-id']) : undefined
+    return [sectionCrumb(a?.id), ...(a ? [{ label: a.title, icon: a.icon || iconFor(state, a.id, a.title, 'area'), to: 'area:' + a.id }] : []),
+      { label: p?.title ?? 'Project', icon: p ? iconFor(state, p.id, p.title, 'project') : '📄', to: 'project:' + id }]
+  }
   if (page.startsWith('area:')) {
     const a = state.areas.find(x => x.id === page.slice(5))
-    return [personal, { label: a?.title ?? 'Area', icon: a ? iconFor(state, a.id, a.title, 'area') : '📂' }]
+    return [sectionCrumb(a?.id), { label: a?.title ?? 'Area', icon: a ? iconFor(state, a.id, a.title, 'area') : '📂' }]
   }
   if (page.startsWith('page:')) {
     const chain: Crumb[] = []
@@ -141,13 +149,14 @@ function crumbsFor(page: string, state: ReturnType<typeof useWS>['state']): Crum
     const section = cur?.section
     while (cur && chain.length < 12) { chain.unshift({ label: cur.title || 'Untitled', icon: cur.icon || '📄', to: 'page:' + cur.id }); cur = cur.parent ? state.pages.find(x => x.id === cur!.parent) : undefined }
     if (chain.length) delete chain[chain.length - 1].to
+    const top = cur === undefined && chain.length ? state.pages.find(x => x.id === (chain[0].to ?? page).slice(5))?.parent : undefined
+    if (top && state.tasks.some(t => t.id === top && t.type === 'project')) return [...projectCrumbs(top), ...chain]
     return [section === 'work' ? { label: 'Work' } : { label: 'Private', icon: '🔒' }, ...chain]
   }
   if (page.startsWith('project:')) {
-    const p = state.tasks.find(x => x.id === page.slice(8))
-    const a = p?.['area-id'] ? state.areas.find(x => x.id === p['area-id']) : undefined
-    return [personal, ...(a ? [{ label: a.title, icon: iconFor(state, a.id, a.title, 'area'), to: 'area:' + a.id }] : []),
-      { label: p?.title ?? 'Project', icon: p ? iconFor(state, p.id, p.title, 'project') : '📄' }]
+    const cs = projectCrumbs(page.slice(8))
+    delete cs[cs.length - 1].to
+    return cs
   }
   return [{ label: 'Home' }]
 }

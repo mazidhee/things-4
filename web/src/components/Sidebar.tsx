@@ -6,7 +6,6 @@ import * as L from '../lib/lists'
 import { Face } from './Face'
 import { Icon } from './Icon'
 import { MenuItem, Popover, usePop } from './Popover'
-import { Ring } from './TaskRow'
 import { busy, PERSONAS, projectSession, waitingFor } from '../lib/agents'
 import { childPages } from '../pages/Page'
 
@@ -46,7 +45,9 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
     </div>
   )
 
-  const row = (id: string, icon: ReactNode, label: string, opts: { depth?: number; kids?: boolean; tail?: ReactNode; after?: ReactNode; pageID?: string } = {}) => {
+  const row = (id: string, icon: ReactNode, rawLabel: string, opts: { depth?: number; kids?: boolean; tail?: ReactNode; after?: ReactNode; pageID?: string } = {}) => {
+    // A title that already starts with its icon ("💼 Work") shows the icon once.
+    const label = typeof icon === 'string' && rawLabel.startsWith(icon + ' ') ? rawLabel.slice(icon.length + 1) : rawLabel
     const openKids = !shut[id]
     const pid = opts.pageID
     const zone = pid && drop?.id === pid ? drop.zone : null
@@ -135,14 +136,55 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
       )
     })
 
-  // A project's row shows its session: a red count when it's waiting on you, a spinner while it works.
+  // A project is a page: its row opens its home, its real sub-pages sit under it (one level;
+  // deeper pages open from their parent). Small trailing marks only: a dot when an agent is
+  // waiting on you, a spinner while one works, ∞ for ongoing work. Hover shows ··· and +.
   const projectRow = (p: (typeof state.tasks)[number], depth: number) => {
     const sess = projectSession(state, p.id)
-    const mark = sess.asks ? <span className="xmark" title={`${sess.asks} waiting on you`}>{sess.asks}</span>
-      : sess.working ? <span className="xspin" title={`${sess.engine} is working`} />
-      : <Ring ratio={L.progress(state, p.id).ratio} size={14} color="var(--fg3)" />
-    return row('project:' + p.id, iconFor(state, p.id, p.title, 'project'), p.title || 'New Project', { depth, after: mark })
+    const kids = state.pages.filter(c => c.parent === p.id).sort((a, b) => a.index - b.index)
+    const working = sess.working || state.tasks.some(t => t['project-id'] === p.id && t.status === 'open' && t.state === 'in-progress' && !!t.agent)
+    const mark = sess.asks ? <span className="xwait" title={`${sess.asks} waiting on you`} />
+      : working ? <span className="xspin" title="An agent is working on it" />
+      : p['project-status'] === 'ongoing' ? <span className="xongo" title="Ongoing">∞</span>
+      : p['project-status'] === 'paused' ? <span className="xongo" title="Paused">⏸</span> : null
+    const id = 'project:' + p.id
+    return (
+      <div key={p.id} className={`tree d${depth}`}>
+        {row(id, iconFor(state, p.id, p.title, 'project'), p.title || 'New Project', {
+          kids: kids.length > 0, after: <span className="xmk">{mark}</span>,
+          tail: <>
+            <span title="Rename, move, mark ongoing…" onClick={e => { e.stopPropagation(); setProjMenu({ el: e.currentTarget as HTMLElement, id: p.id }) }}><Icon name="dots" size={14} /></span>
+            <span title="Add a page inside" onClick={e => { e.stopPropagation(); newPage(sectionOfProject(p), p.id) }}><Icon name="plus" size={14} /></span>
+          </>
+        })}
+        {kids.length > 0 && !shut[id] && (
+          <div className={`tree d${depth + 1}`}>
+            {kids.map(c => row('page:' + c.id, c.icon || '📄', c.title || 'Untitled', { pageID: c.id,
+              tail: <span title="Add a page inside" onClick={e => { e.stopPropagation(); newPage(c.section, c.id) }}><Icon name="plus" size={14} /></span> }))}
+          </div>
+        )}
+      </div>
+    )
   }
+  const sectionOfProject = (p: (typeof state.tasks)[number]): 'work' | 'private' =>
+    state.areas.find(a => a.id === p['area-id'])?.section === 'work' ? 'work' : 'private'
+  const [projMenu, setProjMenu] = useState<{ el: HTMLElement; id: string } | null>(null)
+
+  /** A group (Rank, My projects): its projects underneath, the count when it's folded. */
+  const groupRows = (section: 'work' | 'personal') => state.areas.filter(a => (a.section ?? 'personal') === section).map(a => {
+    const ps = L.projects(state, a.id).filter(p => p.bucket !== 'someday')
+    const folded = shut['area:' + a.id] ?? false
+    return (
+      <div key={a.id}>
+        {row('area:' + a.id, a.icon || iconFor(state, a.id, a.title, 'area'), a.title, {
+          kids: ps.length > 0,
+          after: folded && ps.length > 0 ? <span className="cnt">{ps.length}</span> : null,
+          tail: <span title="New project" onClick={e => { e.stopPropagation(); newProject(a.id) }}><Icon name="plus" size={14} /></span>
+        })}
+        {!folded && ps.map(p => projectRow(p, 1))}
+      </div>
+    )
+  })
 
   const newProject = async (areaID?: string) => {
     const created = await api<{ id: string }[]>('POST', '/projects', { title: 'New Project', ...(areaID ? { area: areaID } : {}) })
@@ -193,6 +235,7 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
           </div>
         ))}
         {sec('work', 'Work', (<>
+          {groupRows('work')}
           {pageTree(null, 'work', 0)}
           <button className="si muted" onClick={() => newPage('work')}><span className="tg" /><span className="ic"><Icon name="plus" size={14} /></span><span className="lbl">Add new</span></button>
         </>))}
@@ -201,18 +244,7 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
           {row('scratchpad', '📝', 'Scratchpad', { after: scratch ? <span className="cnt">{scratch}</span> : null })}
           {row('ideas', '💡', 'Ideas')}
           <div className="si-gap" />
-          {state.areas.map(a => {
-            const ps = L.projects(state, a.id).filter(p => p.bucket !== 'someday')
-            return (
-              <div key={a.id}>
-                {row('area:' + a.id, iconFor(state, a.id, a.title, 'area'), a.title, {
-                  kids: ps.length > 0,
-                  tail: <span title="New project" onClick={e => { e.stopPropagation(); newProject(a.id) }}><Icon name="plus" size={14} /></span>
-                })}
-                {!shut['area:' + a.id] && ps.map(p => projectRow(p, 1))}
-              </div>
-            )
-          })}
+          {groupRows('personal')}
           {L.projects(state, null).filter(p => p.bucket !== 'someday').map(p => projectRow(p, 0))}
           {state.pages.some(p => p.section === 'private') && <div className="si-gap" />}
           {pageTree(null, 'private', 0)}
@@ -237,6 +269,26 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
           <MenuItem onClick={async () => { const id = pageMenu.id; setPageMenu(null); await api('DELETE', `/pages/${id}`); if (page === 'page:' + id) nav('home'); refresh() }}>🗑 Move to Trash</MenuItem>
         </Popover>
       )}
+      {projMenu && (() => {
+        const p = state.tasks.find(t => t.id === projMenu.id)
+        if (!p) return null
+        const close = () => setProjMenu(null)
+        const patch = async (body: Record<string, unknown>) => { close(); await api('PATCH', `/tasks/${p.id}`, body); refresh() }
+        const ongoing = p['project-status'] === 'ongoing'
+        return (
+          <Popover anchor={projMenu.el} onClose={close}>
+            <MenuItem onClick={() => { const t = prompt('Rename project', p.title); if (t && t.trim()) patch({ title: t.trim() }); else close() }}>✎ Rename</MenuItem>
+            <MenuItem onClick={() => patch({ status: ongoing ? 'active' : 'ongoing' })}>∞ {ongoing ? 'Mark active' : 'Mark ongoing'}</MenuItem>
+            <MenuItem onClick={() => patch({ status: p['project-status'] === 'paused' ? 'active' : 'paused' })}>⏸ {p['project-status'] === 'paused' ? 'Resume' : 'Pause'}</MenuItem>
+            <div className="mdiv" />
+            {state.areas.filter(a => a.id !== p['area-id']).map(a => (
+              <MenuItem key={a.id} onClick={() => patch({ 'list-id': a.id })}>↳ Move to {a.icon || iconFor(state, a.id, a.title, 'area')} {a.title}</MenuItem>
+            ))}
+            <div className="mdiv" />
+            <MenuItem onClick={async () => { close(); await api('DELETE', `/tasks/${p.id}`); if (page === 'project:' + p.id) nav('home'); refresh() }}>🗑 Delete</MenuItem>
+          </Popover>
+        )
+      })()}
       {trashAnchor && <TrashPanel anchor={trashAnchor} onClose={closeTrash} />}
       <div className="sb-bottom">
         <button className="si muted" onClick={e => openTrash(e.currentTarget)}><span className="tg" /><span className="ic">🗑</span><span className="lbl">Trash</span></button>

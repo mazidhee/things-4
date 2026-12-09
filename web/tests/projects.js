@@ -48,6 +48,16 @@
     check((await api('GET', `/projects/${recon.id}/meetings`)).length === 1, 'a meeting can be deleted')
     const st = await api('GET', '/ui/state')
     check(st.areas.find(a => a.id === rank.id)?.section === 'work', 'the interface sees groups with their section')
+    // The sidebar: Work › Rank › recon › its pages, with ∞ for ongoing.
+    location.hash = 'home'; await sleep(900)
+    const rows = [...document.querySelectorAll('.sb .si')]
+    const at = t => rows.findIndex(r => r.querySelector('.lbl')?.textContent === t)
+    const work = [...document.querySelectorAll('.sb .sec-h')].find(h => h.textContent.startsWith('Work'))
+    const workRows = work ? [...work.parentElement.querySelectorAll('.si')].map(r => r.querySelector('.lbl')?.textContent) : []
+    check(workRows.includes('Rank') && workRows.includes('recon test') && workRows.includes('Finance templates spec'), 'Work › Rank › recon › its sub-page in the sidebar')
+    check(at('Rank') < at('recon test') && at('recon test') < at('Finance templates spec'), 'in tree order')
+    check(rows[at('recon test')]?.querySelector('.xongo')?.textContent === '∞', 'an ongoing project shows ∞')
+    check(!!rows[at('recon test')]?.closest('.tree.d1') && !!rows[at('Finance templates spec')]?.closest('.tree.d2'), 'guide lines for each level')
     await sleep(10)
   } catch (e) {
     log('FAIL script error: ' + (e && e.message) + ' ' + (e && e.stack)); failures++

@@ -132,3 +132,52 @@ h1.title:empty::before{content:attr(data-ph);color:var(--fg3)}
 .home-brief .blocks{margin:0}
 .home-brief .callout{margin:4px 0 2px}
 .home-brief .t-h2 .body{font-size:1.12em!important;margin-top:12px}
+
+/* Sidebar tree: thin guide lines, as in the approved design (Section › Group › Project › pages). */
+.tree{position:relative}
+.tree.d1>.si,.tree.d1>div>.si{padding-left:16px}
+.tree.d2>.si{padding-left:28px}
+.tree.d1::before,.tree.d2::before{content:'';position:absolute;top:2px;bottom:2px;border-left:1px solid var(--line);pointer-events:none}
+.tree.d1::before{left:13px}
+.tree.d2::before{left:25px}
+.tree.d1 .tree.d2::before{left:25px}
+.si .xmk{display:flex;align-items:center}
+.si:hover .xmk{display:none}
+.si .xwait{width:7px;height:7px;border-radius:50%;background:var(--red)}
+.si .xongo{font-size:12px;color:var(--fg3)}
+
+/* Project home: Notion property rows, Priorities callout, Where it stands, sub-pages, meetings. */
+.xprops{display:flex;flex-direction:column;gap:2px;margin:6px 0 14px}
+.xprop{display:flex;align-items:center;min-height:32px;font-size:14px}
+.xprop .k{width:150px;flex:none;color:var(--fg3)}
+.xprop .v{display:inline-flex;align-items:center;gap:6px;padding:3px 6px;border-radius:4px;color:var(--fg);min-height:28px}
+.xprop button.v:hover{background:var(--hover)}
+.xprop .v.static{cursor:default}
+.xpill{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:11px;font-size:13px;background:var(--gray-bg)}
+.xpill.c-green{background:var(--green-bg,rgba(68,131,97,.18));color:var(--green,#448361)}
+.xpill.c-blue{background:var(--blue-bg,rgba(51,126,169,.18));color:var(--blue,#337ea9)}
+.xprio{margin:4px 0 14px}
+.xprio-h{font-weight:600;margin-bottom:4px}
+.xprio .blocks{font-size:15px}
+.xstand{margin:0 0 16px;font-size:15.5px;line-height:1.6}
+.xstand-cap{margin-top:4px;font-size:12.5px;color:var(--fg3)}
+.xsubpages{display:flex;flex-direction:column;margin:8px 0 18px}
+.xsubpage{display:flex;align-items:center;gap:8px;height:30px;padding:0 4px;border-radius:4px;text-align:left;font-size:15px;color:var(--fg)}
+.xsubpage:hover{background:var(--hover)}
+.xsubpage .u{text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px}
+.xsubpage.muted{color:var(--fg3)}
+.xcolh{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:4px;font-size:13px;background:var(--gray-bg);color:var(--fg2)}
+.xcolh.xc-agent{background:var(--blue-bg,rgba(51,126,169,.18));color:var(--blue,#337ea9)}
+.xcolh.xc-you{background:var(--orange-bg,rgba(217,115,13,.18));color:var(--orange,#d9730d)}
+.xcolh.xc-done{background:var(--green-bg,rgba(68,131,97,.18));color:var(--green,#448361)}
+.xmeet{margin-top:28px}
+.xmeet td.wrap{white-space:normal;max-width:360px}
+.xmeet tr.muted td{color:var(--fg3)}
+.xmeet .xbad{color:var(--red)}
+.xmeet .xrowdel button{opacity:0;color:var(--fg3);width:20px}
+.xmeet tr:hover .xrowdel button{opacity:1}
+.xmeet-add{display:flex;align-items:center;gap:8px;height:34px;padding:0 8px;color:var(--fg3);border-bottom:1px solid var(--line)}
+.xmeet-add input{flex:1;background:none;border:0;outline:0;color:var(--fg);font:inherit;font-size:14px}
+.xproj-tools{position:absolute;right:0;top:0;opacity:0;transition:opacity .12s}
+.page-head:hover .xproj-tools,.xproj-tools:focus-within{opacity:1}
+.page-head{position:relative}

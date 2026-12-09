@@ -10,12 +10,11 @@ import * as A from '../lib/actions'
 import { relativeDay, minutesText } from '../lib/dates'
 import * as L from '../lib/lists'
 import type { Task } from '../lib/types'
-import { Face, Who } from '../components/Face'
-import { projectSession } from '../lib/agents'
-import { sameRepo, useCodeSessions } from '../components/SendToCode'
+import { Who } from '../components/Face'
 import { Icon } from '../components/Icon'
 import { FlowPill } from '../components/Peek'
-import { Checkbox, Empty, PriorityMark, Ring, TagPill, TaskList } from '../components/TaskRow'
+import { Meetings, ProjectHomeTop, ProjectProps, SubPages, useProjectHome } from './ProjectHome'
+import { Checkbox, Empty, PriorityMark, TagPill, TaskList } from '../components/TaskRow'
 
 const COLUMNS = [['backlog', 'Backlog'], ['todo', 'To Do'], ['in-progress', 'In Progress'], ['waiting', 'Waiting'], ['done', 'Done']] as const
 
@@ -41,7 +40,8 @@ export function PageNotes({ task, placeholder = 'Write a brief: what this is, wh
 
 export function Project({ id }: { id: string }) {
   const { state, refresh, nav, justDone, openPeek } = useWS()
-  const [view, setView] = useState<'list' | 'board' | 'table'>('list')
+  const [view, setView] = useState<'list' | 'board' | 'table'>('board')
+  const { home, load } = useProjectHome(id)
   const [addTop, setAddTop] = useState(0)
   const [filter, setFilter] = useState<'all' | 'open' | 'high' | 'today' | 'deadline'>('all')
   const [group, setGroup] = useState<'headings' | 'status' | 'priority' | 'none'>('headings')
@@ -53,7 +53,6 @@ export function Project({ id }: { id: string }) {
   const cover = useCoverStore('project:' + id).value
   const p = state.tasks.find(t => t.id === id)
   if (!p) return <div className="page nocover"><Empty emoji="🔍" title="This project isn’t here any more." /></div>
-  const prog = L.progress(state, id)
   // As in the prototype: the list shows done to-dos too (ticked), unless a filter hides them.
   let kids = L.children(state, id).filter(t => t.status !== 'canceled' || justDone.has(t.id))
   if (filter === 'open') kids = kids.filter(t => t.status === 'open' || justDone.has(t.id))
@@ -64,6 +63,12 @@ export function Project({ id }: { id: string }) {
   const all = L.children(state, id)
   const heads = L.headings(state, id)
   const area = p['area-id'] ? state.areas.find(a => a.id === p['area-id']) : undefined
+  // The board, as in the design: To do / <Agent> is on it / Needs you / Done.
+  const asks = (t: Task) => (state.comments[t.id] ?? []).some(c => c.kind === 'question' && !c.answered)
+  const boardColumn = (t: Task) => t.status === 'completed' ? 'done' : asks(t) || (t.state === 'waiting' && !!t.agent) ? 'you'
+    : t.state === 'in-progress' && t.agent ? 'agent' : 'todo'
+  const boardColumns = [['todo', 'To do'], ['agent', `${p.agent ?? 'Agent'} is on it`], ['you', 'Needs you'], ['done', 'Done']] as const
+  const isWork = area?.section === 'work'
 
   return (
     <>
@@ -74,10 +79,7 @@ export function Project({ id }: { id: string }) {
         <div className="title-tools"><AddCoverButton coverKey={'project:' + id} /></div>
         <h1 className="title" contentEditable suppressContentEditableWarning spellCheck={false}
           onBlur={async e => { const v = e.currentTarget.textContent?.trim(); if (v && v !== p.title) { await A.update(id, { title: v }); refresh() } }}>{p.title}</h1>
-        <div className="tsub">
-          <Ring ratio={prog.ratio} size={16} /><span>{prog.done} of {prog.total} done</span>
-          {p.deadline && <span className="due">⚑ {relativeDay(p.deadline)}</span>}
-          {area && <button className="crumb" onClick={() => nav('area:' + area.id)}>{iconFor(state, area.id, area.title, 'area')} {area.title}</button>}
+        <div className="tsub xproj-tools">
           <span style={{ flex: 1 }} />
           <button className="tbtn" title="More" onClick={e => openPM(e.currentTarget)}><Icon name="dots" size={14} /></button>
           {p.status === 'open' && <button className="tbtn" onClick={async () => { await A.complete(id); refresh() }}><Icon name="check" size={14} /> Complete Project</button>}
@@ -91,11 +93,12 @@ export function Project({ id }: { id: string }) {
           )}
         </div>
       </div>
-      <SessionStrip projectID={id} />
-      <PageNotes key={p.id} task={p} />
+      <ProjectProps p={p} />
+      {home ? <ProjectHomeTop p={p} home={home} reload={load} /> : <PageNotes key={p.id} task={p} />}
+      {home && home.pages.length > 0 && <SubPages p={p} pages={home.pages} />}
       <TagBar tasks={L.children(state, id)} tag={tag} onTag={setTag} />
       <div className="db">
-        <div className="db-title">To-Dos</div>
+        <div className="db-title">Tasks</div>
         <div className="db-head">
           <div className="views">
             {(['list', 'board', 'table'] as const).map(v => (
@@ -157,13 +160,17 @@ export function Project({ id }: { id: string }) {
         </>)}
         {view === 'board' && (
           <div className="board">
-            {COLUMNS.map(([k]) => {
-              const rs = all.filter(t => (t.status === 'completed' ? 'done' : t.status === 'canceled' ? 'canceled' : t.state) === k)
+            {boardColumns.map(([k, label]) => {
+              const rs = all.filter(t => t.status !== 'canceled' && boardColumn(t) === k)
               return (
                 <div className="col" key={k}
                   onDragOver={e => e.preventDefault()}
-                  onDrop={async e => { const tid = e.dataTransfer.getData('text/plain'); if (tid) { await A.update(tid, k === 'done' ? { completed: true } : { state: k, completed: false }); refresh() } }}>
-                  <div className="col-h"><FlowPill flow={k} /><span className="muted">{rs.length}</span></div>
+                  onDrop={async e => {
+                    const tid = e.dataTransfer.getData('text/plain'); if (!tid) return
+                    await A.update(tid, k === 'done' ? { completed: true } : k === 'agent' ? { state: 'in-progress', agent: p.agent ?? 'Work', completed: false } : { state: 'todo', completed: false })
+                    refresh()
+                  }}>
+                  <div className="col-h"><span className={`xcolh xc-${k}`}>{label}</span><span className="muted">{rs.length}</span></div>
                   {rs.map(t => (
                     <div key={t.id} className="card" draggable onDragStart={e => e.dataTransfer.setData('text/plain', t.id)} onClick={() => openPeek(t.id)}>
                       <div className="ct">{t.title}</div>
@@ -199,6 +206,7 @@ export function Project({ id }: { id: string }) {
           </div>
         )}
       </div>
+      {home && isWork && <Meetings p={p} meetings={home.meetings} reload={load} />}
     </div>
     </>
   )
@@ -222,37 +230,6 @@ export function IconPicker({ id, icon }: { id: string; icon: string }) {
       </Popover>
     )}
   </>)
-}
-
-/** The project's coding session, one line under the title: which tool, what it's doing, what it needs. */
-function SessionStrip({ projectID }: { projectID: string }) {
-  const { state, openPeek, nav, refresh } = useWS()
-  const s = projectSession(state, projectID)
-  const repo = state.tasks.find(t => t.id === projectID)?.repo
-  const sessions = useCodeSessions(!!repo)
-  const tab = repo && sessions ? sessions.find(x => sameRepo(x.repo, repo)) : undefined
-  const setRepo = async () => {
-    const v = prompt('The folder this project’s code lives in (its Claude Code session runs there):', repo ?? '~/Documents/code/')
-    if (v !== null) { await api('PATCH', `/tasks/${projectID}`, { repo: v }); refresh() }
-  }
-  if (!s.used && !repo) return (
-    <div className="xsess" style={{ background: 'transparent', paddingLeft: 0 }}>
-      <button className="xlinkb" onClick={setRepo}>＋ Link a code folder for this project’s Claude Code session</button>
-    </div>
-  )
-  return (
-    <div className="xsess">
-      <Face who={s.engine ?? 'Claude Code'} size="s" /><b>{s.engine ?? 'Claude Code'} session</b>
-      {repo && <button className="xbl2" title="Change the folder" onClick={setRepo} style={{ fontFamily: 'var(--mono)', fontSize: 12.5 }}>{repo}</button>}
-      {repo && sessions !== null && <span className={tab?.state === 'working' ? 't-orange' : 'muted'}>{tab ? (tab.state === 'working' ? '◑ working in Ghostty' : '✳ idle in Ghostty') : 'no tab open'}</span>}
-      {!repo && <button className="xlinkb" onClick={setRepo}>Link code folder</button>}
-      {s.working ? <>· working on <button className="xbl2" onClick={() => openPeek(s.working!.id)}>{s.working.title}</button></>
-        : s.lastDone ? <>· idle · last finished <button className="xbl2" onClick={() => openPeek(s.lastDone!.id)}>{s.lastDone.title}</button></> : <>· idle</>}
-      {s.asks > 0 && <>· <span className="due late">{s.asks} waiting on you</span></>}
-      <span style={{ flex: 1 }} />
-      <button className="xlinkb" onClick={() => nav('agent:Work')}>Ask Work</button>
-    </div>
-  )
 }
 
 export function Area({ id }: { id: string }) {
