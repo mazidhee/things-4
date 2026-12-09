@@ -517,6 +517,11 @@ enum ThingsAPI {
             var cursor: String? = p
             while let c = cursor { if c == d.id { throw Failure("A page can't go inside itself.") }; cursor = store.doc(c)?.parentID }
         }
+        // Keep the page's previous content in its history before it changes.
+        if params["blocks"] != nil || params["markdown"] != nil || params["append-markdown"] != nil {
+            let agentEdit = params["blocks"] == nil
+            store.snapshotDoc(d, force: agentEdit)
+        }
         store.updateDoc(d.id, notify: !contentOnly) { doc in
             if let title = string(params, "title") { doc.title = title }
             if params["icon"] != nil { doc.icon = string(params, "icon").flatMap { $0.isEmpty ? nil : $0 } }
@@ -536,6 +541,23 @@ enum ThingsAPI {
             }
         }
         if let trashed = bool(params, "trashed") { store.trashDoc(d.id, trashed) }
+        return encode(store.doc(d.id)!, full: true)
+    }
+
+    static func pageVersions(_ id: String) throws -> [[String: Any]] {
+        let d = try page(id)
+        return store.docVersions(d.id).map { v in
+            var out: [String: Any] = ["id": v.id, "title": v.title, "markdown": v.markdown, "created": timestamp(v.created) ?? ""]
+            if let a = v.author { out["author"] = a }
+            return out
+        }
+    }
+
+    static func restoreVersion(_ id: String, _ versionID: String) throws -> [String: Any] {
+        let d = try page(id)
+        guard let v = store.docVersions(d.id).first(where: { $0.id == versionID }) else { throw Failure("No such version.", status: 404) }
+        store.snapshotDoc(d, force: true)
+        store.updateDoc(d.id) { doc in doc.title = v.title; doc.blocks = v.blocks; doc.markdown = v.markdown; doc.modifiedBy = nil }
         return encode(store.doc(d.id)!, full: true)
     }
 

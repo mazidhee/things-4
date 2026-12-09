@@ -1,4 +1,8 @@
+import { useState } from 'react'
 import { api, nativeAction } from '../lib/api'
+import { HistoryModal } from './History'
+
+export type PageStyle = { font?: 'default' | 'serif' | 'mono'; small?: boolean; locked?: boolean }
 import { favorites, iconFor } from '../lib/icons'
 import { useWS } from '../lib/context'
 import { addDays, dayString, MO, relativeDay, startOfToday, timeOf, WD } from '../lib/dates'
@@ -13,6 +17,14 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
   const favs = favorites(state)
   const favID = page.startsWith('project:') ? page.slice(8) : page.startsWith('area:') ? page.slice(5) : page.startsWith('page:') ? page.slice(5) : null
   const isFav = !!favID && favs.includes(favID)
+  const [history, setHistory] = useState(false)
+  const pageDoc = page.startsWith('page:') ? state.pages.find(p => p.id === page.slice(5)) : undefined
+  const styles = (state.meta?.pageStyle as Record<string, PageStyle> | undefined) ?? {}
+  const style: PageStyle = pageDoc ? styles[pageDoc.id] ?? {} : {}
+  const setStyle = async (change: PageStyle) => {
+    if (!pageDoc) return
+    await api('PATCH', '/ui/meta', { pageStyle: { ...styles, [pageDoc.id]: { ...style, ...change } } }); refresh()
+  }
   const crumbs = crumbsFor(page, state)
 
   return (
@@ -42,7 +54,21 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
       {more && (
         <Popover anchor={more} onClose={closeMore}>
           <MenuItem hint="⌘K" onClick={() => { closeMore(); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true })) }}>🔍 Search</MenuItem>
+          {pageDoc && <>
+            <div className="xfonts">
+              {(['default', 'serif', 'mono'] as const).map(f => (
+                <button key={f} className={(style.font ?? 'default') === f ? 'on' : ''} onClick={() => setStyle({ font: f })}>
+                  <span className={`ag f-${f}`}>Ag</span>{f === 'default' ? 'Default' : f === 'serif' ? 'Serif' : 'Mono'}
+                </button>
+              ))}
+            </div>
+            <MenuItem checked={!!style.small} onClick={() => setStyle({ small: !style.small })}>🔡 Small text</MenuItem>
+          </>}
           <MenuItem checked={isWide(page)} onClick={() => { closeMore(); setWide(page, !isWide(page)) }}>↔︎ Full width</MenuItem>
+          {pageDoc && <>
+            <MenuItem checked={!!style.locked} onClick={() => { closeMore(); setStyle({ locked: !style.locked }) }}>🔒 Lock page</MenuItem>
+            <MenuItem onClick={() => { closeMore(); setHistory(true) }}>🕘 Page history</MenuItem>
+          </>}
           <MenuItem hint="⌘\\" onClick={() => { closeMore(); toggleSidebar() }}>{sidebarHidden ? '◧ Show sidebar' : '◧ Hide sidebar'}</MenuItem>
           <MenuItem hint="⌃⌘F" onClick={() => { closeMore(); nativeAction('fullscreen') }}>⛶ Full screen</MenuItem>
           <div className="mdiv" />
@@ -50,6 +76,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
           <MenuItem hint="⌘0" onClick={() => { closeMore(); nativeAction('classic') }}>↩︎ Classic design</MenuItem>
         </Popover>
       )}
+      {history && pageDoc && <HistoryModal pageID={pageDoc.id} onClose={() => setHistory(false)} />}
       {cal && (
         <Popover anchor={cal} onClose={closeCal} width={360}>
           <div className="ph" style={{ display: 'flex', alignItems: 'center' }}>Upcoming<span style={{ flex: 1 }} /></div>

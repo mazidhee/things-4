@@ -6,6 +6,7 @@ import '@blocknote/core/fonts/inter.css'
 import '@blocknote/mantine/style.css'
 import { api } from '../lib/api'
 import { useWS } from '../lib/context'
+import type { PageStyle } from '../components/TopBar'
 import { ago } from '../lib/dates'
 import { EMOJI_CHOICES, iconFor } from '../lib/icons'
 import * as L from '../lib/lists'
@@ -89,6 +90,7 @@ export function Page({ id }: { id: string }) {
   const [full, setFull] = useState<PageFull | null>(null)
   const [missing, setMissing] = useState(false)
   const summary = state.pages.find(p => p.id === id)
+  const style = ((state.meta?.pageStyle as Record<string, PageStyle> | undefined) ?? {})[id] ?? {}
 
   useEffect(() => {
     let live = true
@@ -113,26 +115,26 @@ export function Page({ id }: { id: string }) {
   return (
     <>
       <Cover coverKey={'page:' + id} />
-      <div className={`page ${summary.cover ? '' : 'nocover'}`}>
+      <div className={`page ${summary.cover ? '' : 'nocover'} f-${style.font ?? 'default'} ${style.small ? 'small-text' : ''}`}>
         <div className="page-head">
           <PageIcon icon={summary.icon} onPick={icon => patch({ icon })} />
           <div className="title-tools">
             <AddCoverButton coverKey={'page:' + id} />
           </div>
-          <h1 className="title" contentEditable suppressContentEditableWarning spellCheck={false} data-ph="Untitled"
+          <h1 className="title" contentEditable={!style.locked} suppressContentEditableWarning spellCheck={false} data-ph="Untitled"
             onBlur={e => { const v = e.currentTarget.textContent?.trim() ?? ''; if (v !== summary.title) patch({ title: v }) }}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); (e.currentTarget as HTMLElement).blur(); document.querySelector<HTMLElement>('.bn-editor')?.focus() } }}>
             {summary.title}
           </h1>
-          <div className="muted" style={{ fontSize: 12.5, marginTop: 4 }}>Edited {ago(summary.modified)}{summary['modified-by'] ? ` by ${summary['modified-by']}` : ''}</div>
+          <div className="muted" style={{ fontSize: 12.5, marginTop: 4 }}>Edited {ago(summary.modified)}{summary['modified-by'] ? ` by ${summary['modified-by']}` : ''}{style.locked ? ' · 🔒 Locked' : ''}</div>
         </div>
-        <PageEditor key={id + ':' + full.modified} page={full} />
+        <PageEditor key={id + ':' + full.modified} page={full} locked={!!style.locked} />
       </div>
     </>
   )
 }
 
-function PageEditor({ page }: { page: PageFull }) {
+function PageEditor({ page, locked }: { page: PageFull; locked: boolean }) {
   const { state, refresh } = useWS()
   const dark = useDark(state.preferences.appearance)
   const timer = useRef<number | undefined>(undefined)
@@ -175,7 +177,7 @@ function PageEditor({ page }: { page: PageFull }) {
 
   return (
     <div className="page-editor">
-      <BlockNoteView editor={editor} theme={dark ? 'dark' : 'light'} slashMenu={false} onChange={save}>
+      <BlockNoteView editor={editor} editable={!locked} theme={dark ? 'dark' : 'light'} slashMenu={false} onChange={save}>
         <SuggestionMenuController triggerCharacter="/" getItems={async q => items(q)} />
       </BlockNoteView>
     </div>

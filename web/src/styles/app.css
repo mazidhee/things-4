@@ -60,3 +60,28 @@ h1.title:empty::before{content:attr(data-ph);color:var(--fg3)}
 .xcovgrid button:hover{box-shadow:0 0 0 2px var(--accent)}
 .cover.moving{cursor:ns-resize}
 .xcovhint{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(15,15,15,.6);color:#fff;font-size:13px;padding:5px 10px;border-radius:4px;pointer-events:none}
+/* Dragging pages in the sidebar */
+.si.drop-before{box-shadow:inset 0 2px 0 var(--accent)}
+.si.drop-after{box-shadow:inset 0 -2px 0 var(--accent)}
+.xtrash{cursor:default}
+.xtrash .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xtrash button{font-size:12px;color:var(--fg2);padding:2px 6px;border-radius:4px}
+.xtrash button:hover{background:var(--hover2);color:var(--fg)}
+/* Page history */
+.tmodal.xhist{width:min(1040px,calc(100vw - 40px));height:min(78vh,760px);flex-direction:row;max-height:none}
+.xhist-list{width:250px;border-right:1px solid var(--line);overflow:auto;padding:6px 0;flex:none}
+.xhist-list .mi.on{background:var(--hover2)}
+.xhist-view{flex:1;min-width:0;display:flex;flex-direction:column}
+.xhist-bar{display:flex;align-items:center;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line)}
+.xhist-doc{overflow:auto;padding:28px 48px 60px}
+/* Page fonts and small text, as in Notion's ••• menu */
+.xfonts{display:flex;gap:4px;padding:6px 10px 8px}
+.xfonts button{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;border-radius:6px;font-size:12px;color:var(--fg2)}
+.xfonts button:hover{background:var(--hover)}
+.xfonts button.on{color:var(--accent)}
+.xfonts .ag{font-size:22px;color:var(--fg)}
+.xfonts button.on .ag{color:var(--accent)}
+.f-serif,.f-serif .bn-editor,.f-serif h1.title,.ag.f-serif{font-family:Lyon-Text,Georgia,ui-serif,"New York",serif!important}
+.f-mono,.f-mono .bn-editor,.f-mono h1.title,.ag.f-mono{font-family:iawriter-mono,Nitti,Menlo,Courier,monospace!important}
+.small-text .bn-editor{font-size:14px}
+.small-text h1.title{font-size:34px}

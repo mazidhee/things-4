@@ -211,7 +211,20 @@ final class APIServer {
                 TaskStore.shared.setCoverImage(parts[1], nil)
                 return .ok(["ok": true])
             case ("GET", "pages", 1):
+                if (request.query["trashed"] as? String) == "1" {
+                    // The Trash: pages trashed on their own (not those inside a trashed page).
+                    let all = TaskStore.shared.docs(includeTrashed: true)
+                    let trashedIDs = Set(all.filter(\.trashed).map(\.id))
+                    return .ok(all.filter { $0.trashed && !trashedIDs.contains($0.parentID ?? "") }.sorted { $0.modified > $1.modified }.map { ThingsAPI.encode($0) })
+                }
                 return .ok(TaskStore.shared.docs().map { ThingsAPI.encode($0) })
+            case ("GET", "pages", 3) where parts[2] == "versions":
+                return .ok(try ThingsAPI.pageVersions(parts[1]))
+            case ("POST", "pages", 5) where parts[2] == "versions" && parts[4] == "restore":
+                return .ok(try ThingsAPI.restoreVersion(parts[1], parts[3]))
+            case ("POST", "pages", 3) where parts[2] == "duplicate":
+                guard let copy = TaskStore.shared.duplicateDoc(try ThingsAPI.page(parts[1]).id) else { throw ThingsAPI.Failure("Couldn't duplicate that page.") }
+                return HTTPResponse(status: 201, body: ThingsAPI.encode(copy))
             case ("GET", "pages", 2):
                 return .ok(ThingsAPI.encode(try ThingsAPI.page(parts[1]), full: true))
             case ("POST", "pages", 1):
@@ -219,6 +232,11 @@ final class APIServer {
             case ("PATCH", "pages", 2), ("PUT", "pages", 2):
                 return .ok(try ThingsAPI.updatePage(parts[1], object, source: source))
             case ("DELETE", "pages", 2):
+                if (request.query["forever"] as? String) == "1" {
+                    guard let d = TaskStore.shared.doc(parts[1]) else { throw ThingsAPI.Failure("No page with that id.", status: 404) }
+                    TaskStore.shared.deleteDocForever(d.id)
+                    return .ok(["ok": true])
+                }
                 return .ok(try ThingsAPI.updatePage(parts[1], ["trashed": true], source: source))
             case ("PUT", "brief", 1), ("POST", "brief", 1):
                 return .ok(try ThingsAPI.putBrief(object, source: source))

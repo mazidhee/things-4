@@ -223,6 +223,18 @@ final class TaskStore {
         """)
         try? db.run("CREATE INDEX IF NOT EXISTS idx_docs_parent ON docs(parent_id);")
         try? db.run("""
+        CREATE TABLE IF NOT EXISTS doc_versions (
+            id TEXT PRIMARY KEY,
+            doc_id TEXT NOT NULL,
+            title TEXT NOT NULL DEFAULT '',
+            blocks TEXT,
+            markdown TEXT NOT NULL DEFAULT '',
+            created REAL NOT NULL,
+            author TEXT
+        );
+        """)
+        try? db.run("CREATE INDEX IF NOT EXISTS idx_doc_versions ON doc_versions(doc_id, created);")
+        try? db.run("""
         CREATE TABLE IF NOT EXISTS time_entries (
             id TEXT PRIMARY KEY,
             task_id TEXT NOT NULL,
@@ -1050,6 +1062,66 @@ final class TaskStore {
         while i < ids.count { ids += all.filter { $0.parentID == ids[i] }.map(\.id); i += 1 }
         for d in ids { try? db.run("UPDATE docs SET trashed = ?, modified = ? WHERE id = ?", [trashed ? 1 : 0, Date().timeIntervalSince1970, d]) }
         notifyStoreChange()
+    }
+
+    /// Deletes a page and everything under it for good (from the Trash).
+    func deleteDocForever(_ id: String) {
+        let all = docs(includeTrashed: true)
+        var ids = [id], i = 0
+        while i < ids.count { ids += all.filter { $0.parentID == ids[i] }.map(\.id); i += 1 }
+        for d in ids { try? db.run("DELETE FROM docs WHERE id = ?", [d]); setCoverImage("page:" + d, nil) }
+        notifyStoreChange()
+    }
+
+    /// Copies a page and its sub-pages; the copy sits right after the original.
+    @discardableResult
+    func duplicateDoc(_ id: String, parent: String? = nil, top: Bool = true) -> Doc? {
+        guard let original = doc(id) else { return nil }
+        var copy = original
+        copy.id = TaskItem.newID()
+        copy.title = top ? (original.title.isEmpty ? "Untitled" : original.title) + " (copy)" : original.title
+        copy.parentID = top ? original.parentID : parent
+        copy.index = top ? original.index + 0.5 : original.index
+        copy.created = Date(); copy.modified = Date(); copy.modifiedBy = nil
+        // Links to the original's sub-pages are rewritten below, once the copies exist.
+        saveDoc(copy)
+        var mapping: [String: String] = [:]
+        for child in docs().filter({ $0.parentID == id }) {
+            if let c = duplicateDoc(child.id, parent: copy.id, top: false) { mapping[child.id] = c.id }
+        }
+        if var blocks = copy.blocks, !mapping.isEmpty {
+            for (old, new) in mapping { blocks = blocks.replacingOccurrences(of: old, with: new) }
+            copy.blocks = blocks
+            saveDoc(copy)
+        }
+        if top { notifyStoreChange() }
+        return copy
+    }
+
+    // MARK: - Page history
+
+    struct DocVersion { var id: String; var docID: String; var title: String; var blocks: String?; var markdown: String; var created: Date; var author: String? }
+
+    /// Keeps the page as it was before an edit: at most one version every ten minutes while
+    /// you type, and always before an agent changes it (or before a restore).
+    func snapshotDoc(_ d: Doc, force: Bool = false) {
+        guard !d.markdown.isEmpty || d.blocks != nil else { return }
+        let last = (try? db.query("SELECT created, author FROM doc_versions WHERE doc_id = ? ORDER BY created DESC LIMIT 1", [d.id]))?.first
+        let lastAt = (last?["created"] as? Double).map { Date(timeIntervalSince1970: $0) } ?? .distantPast
+        guard force || Date().timeIntervalSince(lastAt) > 600 || (last?["author"] as? String) != d.modifiedBy else { return }
+        try? db.run("INSERT INTO doc_versions (id, doc_id, title, blocks, markdown, created, author) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    [TaskItem.newID(), d.id, d.title, d.blocks, d.markdown, d.modified.timeIntervalSince1970, d.modifiedBy])
+        // A page keeps its last 100 versions.
+        try? db.run("DELETE FROM doc_versions WHERE doc_id = ? AND id NOT IN (SELECT id FROM doc_versions WHERE doc_id = ? ORDER BY created DESC LIMIT 100)", [d.id, d.id])
+    }
+
+    func docVersions(_ id: String) -> [DocVersion] {
+        ((try? db.query("SELECT * FROM doc_versions WHERE doc_id = ? ORDER BY created DESC", [id])) ?? []).compactMap { row in
+            guard let vid = row["id"] as? String else { return nil }
+            return DocVersion(id: vid, docID: id, title: row["title"] as? String ?? "", blocks: row["blocks"] as? String,
+                              markdown: row["markdown"] as? String ?? "", created: Date(timeIntervalSince1970: row["created"] as? Double ?? 0),
+                              author: row["author"] as? String)
+        }
     }
 
     // MARK: - Cover images
