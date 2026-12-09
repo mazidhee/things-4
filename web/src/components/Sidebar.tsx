@@ -167,7 +167,6 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
         <div className="sb-actions">
           <button className="ib" title="Search (⌘K)" onClick={onSearch}><Icon name="search" /></button>
           <button className={`ib ${page === 'home' ? 'on' : ''}`} title="Home · Today" onClick={() => nav('home')}><Icon name="home" /></button>
-          <button className={`ib ${page === 'brief' ? 'on' : ''}`} title="Today’s brief" onClick={() => nav('brief')}><Icon name="doc" /></button>
           <button className={`ib ${page === 'inbox' ? 'on' : ''}`} title="Inbox" onClick={() => nav('inbox')}>
             <Icon name="inbox" />{unread > 0 && <span className="dot">{unread}</span>}
           </button>

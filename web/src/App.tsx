@@ -8,14 +8,14 @@ import { Sidebar } from './components/Sidebar'
 import { TopBar } from './components/TopBar'
 import { Home } from './pages/Home'
 import { Inbox, TagPage, Tasks, Upcoming } from './pages/Lists'
-import { Agent, Brief, Ideas, Scratchpad } from './pages/More'
+import { Agent, Ideas, Scratchpad } from './pages/More'
 import { Area, Project } from './pages/Project'
 import { Page } from './pages/Page'
 import { ChatPanel, defaultAgent } from './components/Chat'
 
 function readPage(): PageID {
   const h = decodeURIComponent(location.hash.slice(1))
-  return h || 'home'
+  return !h || h === 'brief' ? 'home' : h
 }
 
 
@@ -29,12 +29,14 @@ export default function App() {
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   const nav = useCallback((target: PageID) => {
-    const p = target
+    // Today's brief is part of Home now: "brief" opens Home at the brief.
+    const p = target === 'brief' ? 'home' : target
     setPage(p)
     setPeek(null)
     setSidebarOpen(false)
     setJustDone(new Set())
     try { history.replaceState(null, '', '#' + encodeURIComponent(p)) } catch { /* file:// */ }
+    if (target === 'brief') setTimeout(() => document.getElementById('brief')?.scrollIntoView({ behavior: 'smooth' }), 80)
     document.querySelector('.scroll')?.scrollTo(0, 0)
   }, [])
   const toast = useCallback((t: string) => { setToast(t); setTimeout(() => setToast(null), 2600) }, [])
@@ -69,7 +71,14 @@ export default function App() {
   }, [nav])
 
   useEffect(() => {
-    const onHash = () => { const p = readPage(); setPage(p); setPeek(null); setJustDone(new Set()) }
+    const onHash = () => {
+      const wasBrief = location.hash === '#brief'
+      const p = readPage(); setPage(p); setPeek(null); setJustDone(new Set())
+      if (wasBrief) {
+        try { history.replaceState(null, '', '#home') } catch { /* file:// */ }
+        setTimeout(() => document.getElementById('brief')?.scrollIntoView({ behavior: 'smooth' }), 80)
+      }
+    }
     window.addEventListener('hashchange', onHash)
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
@@ -103,7 +112,7 @@ export default function App() {
   let body
   if (page === 'home') body = <Home />
 
-  else if (page === 'brief') body = <Brief />
+  else if (page === 'brief') body = <Home />
   else if (page === 'inbox') body = <Inbox />
   else if (page === 'tasks') body = <Tasks />
   else if (page === 'upcoming') body = <Upcoming />

@@ -82,7 +82,7 @@
     s = await state()
     check(s.tasks.find(t => t.id === edited.id)?.checklist[0]?.completed === true, 'ticking a step completes it')
 
-    prop('Agent').querySelector('.v').click(); await sleep(200)
+    prop('Assignee').querySelector('.v').click(); await sleep(200)
     await clickItem('Codex'); await sleep(600)
     s = await state()
     check(s.tasks.find(t => t.id === edited.id)?.agent === 'Codex', 'Agent › Codex hands it over')
@@ -157,17 +157,17 @@
 
     // Other pages.
     await go('upcoming'); check(document.body.textContent.includes('Upcoming'), 'Upcoming opens')
-    // Home shows the brief as one quiet line; Read › opens the Brief page (as in the prototype).
+    // Today and the brief are one page: the brief's sections sit under Home's head.
     await go('home')
-    check(!!$('.xbrief') && !document.body.textContent.includes('The 3 things that matter most'), 'Home shows the brief as one line')
-    $('.xbrief').click(); await sleep(500)
-    check(location.hash === '#brief' && document.body.textContent.includes('The 3 things that matter most'), 'Read › opens the full brief')
+    check(document.body.textContent.includes('The 3 things that matter most') && document.body.textContent.includes('Good '), 'Home and the brief are one page')
+    check(!$('.xbrief') && !$('.tline'), 'no separate brief line, and no time plan on Home')
+    await go('brief'); check(location.hash !== '#brief' && !!$('#brief'), 'old brief links open Home at the brief')
     await go('ideas'); check(document.body.textContent.includes('Ideas'), 'Ideas opens')
     await go('agent:Codex'); check(document.body.textContent.includes(otherTitle), 'Codex’s page lists what it was handed')
 
     await go('scratchpad')
-    const pad = $('textarea.scratch'); setInput(pad, (pad.value ? pad.value + '\n' : '') + 'web test scratch line'); await sleep(1400)
-    s = await state()
+    const pad = $('textarea.scratch'); setInput(pad, (pad.value ? pad.value + '\n' : '') + 'web test scratch line')
+    for (let i = 0; i < 30; i++) { s = await state(); if (s.scratchpad.includes('web test scratch line')) break; await sleep(200) }
     check(s.scratchpad.includes('web test scratch line'), 'typing in the scratchpad saves it')
 
     // Search.

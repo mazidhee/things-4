@@ -127,3 +127,8 @@ h1.title:empty::before{content:attr(data-ph);color:var(--fg3)}
 /* Notion shows the hide-sidebar button only while you're over the sidebar. */
 .sb .xhide{opacity:0;transition:opacity .15s}
 .sb:hover .xhide{opacity:1}
+/* Today's brief on Home: quiet blocks under the head, no box. */
+.home-brief{margin:6px 0 4px}
+.home-brief .blocks{margin:0}
+.home-brief .callout{margin:4px 0 2px}
+.home-brief .t-h2 .body{font-size:1.12em!important;margin-top:12px}

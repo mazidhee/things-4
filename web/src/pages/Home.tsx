@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { nativeAction } from '../lib/api'
-import { agentNews, todaysEvents, top3 } from '../lib/brief'
+import { todaysEvents } from '../lib/brief'
 import { useWS } from '../lib/context'
 import { addDays, ago, dayString, MO, MONTHS, minutesText, startOfToday, timeOf, WD, WEEKDAYS } from '../lib/dates'
 import { iconFor } from '../lib/icons'
@@ -11,6 +11,8 @@ import { AddCoverButton, Cover, useCoverStore } from '../components/Cover'
 import { Icon } from '../components/Icon'
 import { TagBar } from '../components/TagBar'
 import { Empty, TaskList } from '../components/TaskRow'
+import { Markdown } from '../components/Markdown'
+import { BriefBody } from './More'
 
 export function EventStrip({ events, style }: { events: CalendarEvent[]; style?: React.CSSProperties }) {
   if (!events.length) return null
@@ -32,21 +34,6 @@ export function visible(list: Task[], justDone: Set<string>, all: Task[]) {
   const ids = new Set(list.map(t => t.id))
   const kept = all.filter(t => justDone.has(t.id) && !ids.has(t.id) && t.status !== 'open')
   return [...list, ...kept]
-}
-
-export function BriefTeaser({ onOpen }: { onOpen: () => void }) {
-  const { state } = useWS()
-  const top = top3(state)
-  const news = agentNews(state)
-  const asks = L.waitingOnYou(state).length
-  const meetings = todaysEvents(state).length
-  return (
-    <button className="xbrief" onClick={onOpen}>
-      <span className="xbi">📰</span>
-      <span className="xbt"><b>Today’s brief</b> · {top.length ? `start with “${top[0].t.title}”` : 'a clear day'} · {meetings} meeting{meetings === 1 ? '' : 's'} · {news.length ? `${news[0].agent} ${news[0].verb} ${news[0].done ? 'a task' : 'work'}` : 'agents quiet overnight'}{asks ? ` · ${asks} question${asks === 1 ? '' : 's'} for you` : ''}</span>
-      <span className="xbgo">Read ›</span>
-    </button>
-  )
 }
 
 export function Home() {
@@ -81,8 +68,7 @@ export function Home() {
     <div className={`page ${cover ? '' : 'nocover'}`}>
       <div className="page-head" style={{ paddingTop: cover ? 24 : 40 }}>
         <div className="title-tools xfloat"><AddCoverButton coverKey="home" /></div>
-        <BriefTeaser onOpen={() => nav('brief')} />
-        <div className="muted" style={{ fontSize: 14, fontWeight: 500, marginTop: 22 }}>{WEEKDAYS[now.getDay()]} {now.getDate()} {MONTHS[now.getMonth()]}</div>
+        <div className="muted" style={{ fontSize: 14, fontWeight: 500, marginTop: 8 }}>{WEEKDAYS[now.getDay()]} {now.getDate()} {MONTHS[now.getMonth()]}</div>
         <h1 className="title" style={{ marginTop: 2 }}>{greet}</h1>
         <div className="tsub">
           {open.length} to-do{open.length === 1 ? '' : 's'} today{est ? ` · ${minutesText(est)} planned` : ''}
@@ -95,6 +81,11 @@ export function Home() {
           <button className="tbtn ghost" title="⌥⌘R" onClick={() => nativeAction('review')}><Icon name="check" size={14} /> Weekly review</button>
         </div>
         <EventStrip events={todaysEvents(state)} />
+      </div>
+      {/* Today's brief, woven into the page: what matters and why, what agents did, what's due. */}
+      <div id="brief" className="home-brief">
+        {state.brief && <div className="blocks"><div className="blk"><div className="body muted" style={{ fontSize: 13 }}>📰 From {state.brief.source || 'Plain'}, {timeOf(state.brief.written)}</div></div><Markdown text={state.brief.markdown} /></div>}
+        <BriefBody />
       </div>
       <TagBar tasks={all} tag={tag} onTag={setTag} />
       {secH('⭐', 'Today', <button className="ga" title="New to-do (⌘N)" onClick={() => setAddDay(n => n + 1)}><Icon name="plus" size={14} /></button>)}

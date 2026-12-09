@@ -9,12 +9,19 @@ import { Face, Who } from './Face'
 import { Icon } from './Icon'
 import { MenuItem, Popover, usePop } from './Popover'
 import { Checkbox, PriorityMark, TagPill } from './TaskRow'
+import { iconFor } from '../lib/icons'
 import { SendToCodeModal } from './SendToCode'
 
+// The prototype's statuses and colours.
 const FLOWS: [string, string, string][] = [
-  ['backlog', 'Backlog', 'gray'], ['todo', 'To Do', 'gray'], ['in-progress', 'In Progress', 'yellow'],
-  ['waiting', 'Waiting', 'purple'], ['done', 'Done', 'green'], ['canceled', 'Canceled', 'gray']
+  ['backlog', 'Backlog', 'gray'], ['todo', 'To do', 'blue'], ['in-progress', 'In progress', 'orange'],
+  ['waiting', 'Waiting', 'purple'], ['done', 'Done', 'green'], ['canceled', 'Canceled', 'red']
 ]
+const PRIO_PILL: Record<string, [string, string]> = { urgent: ['Urgent', 'red'], high: ['High', 'orange'], medium: ['Medium', 'yellow'], low: ['Low', 'gray'] }
+export function PriorityPill({ priority }: { priority?: string }) {
+  const p = PRIO_PILL[priority ?? 'none']
+  return p ? <span className={`pill c-${p[1]}`}>{p[0]}</span> : null
+}
 const PRIORITIES = ['none', 'low', 'medium', 'high', 'urgent']
 import { ENGINES, PERSONAS } from '../lib/agents'
 
@@ -62,6 +69,7 @@ export function Peek() {
   const { state, peek, openPeek, refresh, toast, peekMode, setPeekMode } = ws
   const [modeAnchor, openMode, closeMode] = usePop()
   const [sending, setSending] = useState(false)
+  const [moreAnchor, openMore, closeMore] = usePop()
   const task = peek ? state.tasks.find(t => t.id === peek) : undefined
 
   useEffect(() => {
@@ -82,7 +90,6 @@ export function Peek() {
   const qs = openQuestions(state, task.id)
   const comments = state.comments[task.id] ?? []
   const project = task.project
-  const where = project?.title ?? task.area?.title
 
   return (
     <>
@@ -100,12 +107,21 @@ export function Peek() {
             <MenuItem checked={peekMode === 'full'} onClick={() => { closeMode(); setPeekMode('full') }}>⛶ Full page</MenuItem>
           </Popover>
         )}
-        <span className="muted" style={{ fontSize: 13, marginLeft: 6 }}>🔒 Personal{where ? ` / ${where}` : ''}</span>
+        <span className="muted" style={{ fontSize: 13, marginLeft: 6 }}>🔒 Personal{project ? ` / ${iconFor(state, project.id, project.title, 'project')} ${project.title}` : task.area ? ` / ${iconFor(state, task.area.id, task.area.title, 'area')} ${task.area.title}` : ''}</span>
         <span style={{ flex: 1 }} />
-        <button className="ib" title="Start a 25-minute focus" onClick={() => nativeAction('focus', { id: task.id })}><Icon name="sun" size={15} /></button>
-        <button className="ib" title="Break it down" onClick={() => nativeAction('breakDown', { id: task.id })}><Icon name="list" size={15} /></button>
         {task.repo && task.status === 'open' && <button className="ib xsendcc" title={`Send to Claude Code in ${task.repo}`} onClick={() => setSending(true)}>✻</button>}
-        <button className="ib" title="Move to Trash" onClick={async () => { await A.trash(task.id); openPeek(null); refresh(); toast('Moved to Trash') }}><Icon name="trash" size={15} /></button>
+        <button className="ib" title="Start focus timer" onClick={() => nativeAction('focus', { id: task.id })}><Icon name="sun" size={15} /></button>
+        <button className="ib" title="More" onClick={e => openMore(e.currentTarget)}><Icon name="dots" /></button>
+        {moreAnchor && (
+          <Popover anchor={moreAnchor} onClose={closeMore}>
+            <MenuItem onClick={() => { closeMore(); nativeAction('focus', { id: task.id }) }}>☀️ Start a 25-minute focus</MenuItem>
+            <MenuItem onClick={() => { closeMore(); nativeAction('breakDown', { id: task.id }) }}>🪜 Break it down…</MenuItem>
+            {task.repo && <MenuItem onClick={() => { closeMore(); setSending(true) }}>✻ Send to Claude Code…</MenuItem>}
+            <MenuItem onClick={async () => { closeMore(); await A.update(task.id, { 'left-off': prompt('Where did you leave off?', task['left-off'] ?? '') ?? task['left-off'] ?? '' }); refresh() }}>🔖 Where I left off…</MenuItem>
+            <div className="mdiv" />
+            <MenuItem onClick={async () => { closeMore(); await A.trash(task.id); openPeek(null); refresh(); toast('Moved to Trash') }}>🗑 Move to Trash</MenuItem>
+          </Popover>
+        )}
       </div>
       <div className="pscroll">
         <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
@@ -114,6 +130,7 @@ export function Peek() {
         </div>
         {task['left-off'] && (
           <div className="leftoff">🔖<div className="lo"><b>Left off:</b> {task['left-off']} {task['left-off-at'] && <span className="muted">· {ago(task['left-off-at'])}</span>}</div>
+            <span className="x" onClick={() => { const v = prompt('Where did you leave off?', task['left-off'] ?? ''); if (v !== null) set({ 'left-off': v }) }}>Edit</span>
             <span className="x" onClick={() => set({ 'left-off': '' })}>Clear</span></div>
         )}
         <div className="props">
@@ -145,7 +162,7 @@ export function Peek() {
               <PriorityMark priority={p} /> {p === 'none' ? 'No priority' : p[0].toUpperCase() + p.slice(1)}
             </MenuItem>
           ))}>
-            {task.priority && task.priority !== 'none' ? <><PriorityMark priority={task.priority} /> {task.priority[0].toUpperCase() + task.priority.slice(1)}</> : ''}
+            {task.priority && task.priority !== 'none' ? <PriorityPill priority={task.priority} /> : ''}
           </Prop>
           <Prop icon="sort" label="Estimate" menu={close => (<>
             {[15, 30, 60, 120].map(m => <MenuItem key={m} onClick={() => set({ estimate: String(m) }, close)}>{minutesText(m)}</MenuItem>)}
@@ -172,13 +189,16 @@ export function Peek() {
               <MenuItem key={p.id} checked={task['project-id'] === p.id} onClick={() => set({ 'list-id': p.id }, close)}>◔ {p.title}</MenuItem>
             ))}
           </>)}>
-            {project ? project.title : task.area ? task.area.title : task.bucket === 'inbox' ? '📥 Inbox' : ''}
+            {project ? `${iconFor(state, project.id, project.title, 'project')} ${project.title}` : task.area ? `${iconFor(state, task.area.id, task.area.title, 'area')} ${task.area.title}` : task.bucket === 'inbox' ? '📥 Inbox' : ''}
           </Prop>
-          {task.repeat && <Prop icon="bolt" label="Repeat">{task.repeat}</Prop>}
+          <Prop icon="bolt" label="Repeat">{task.repeat ?? ''}</Prop>
           <Prop icon="person" label="For" menu={close => (
             <TypeIn placeholder="Who is this for?" initial={task.person ?? ''} onSubmit={v => set({ person: v }, close)} />
           )}>{task.person ?? ''}</Prop>
-          <Prop icon="agent" label="Agent" menu={close => (<>
+          <Prop icon="sun" label="Focus" menu={close => (<>
+            {[25, 50, 90].map(m => <MenuItem key={m} onClick={() => { close(); nativeAction('focus', { id: task.id, minutes: m }) }}>Start a {m}-minute focus</MenuItem>)}
+          </>)}>{task.tracked_minutes ? `${minutesText(task.tracked_minutes)} focused` : ''}</Prop>
+          <Prop icon="agent" label="Assignee" menu={close => (<>
             {PERSONAS.map(a => <MenuItem key={a} checked={task.agent === a} onClick={() => set({ agent: a }, close)}><Face who={a} /> {a}</MenuItem>)}
             <div className="ph">Project sessions</div>
             {ENGINES.map(a => <MenuItem key={a} checked={task.agent === a} onClick={() => set({ agent: a }, close)}><Face who={a} /> {a}</MenuItem>)}
@@ -186,12 +206,12 @@ export function Peek() {
           </>)}>
             {task.agent ? <Who name={task.agent} /> : ''}
           </Prop>
-          {task.tracked_minutes ? <Prop icon="sun" label="Focus">{minutesText(task.tracked_minutes)} focused</Prop> : null}
+
         </div>
 
         <Checklist task={task} />
 
-        {(task.agent || comments.length > 0) && (<>
+        {(<>
           <div className="hr" />
           <div style={{ fontSize: 14, fontWeight: 500, color: 'var(--fg2)', marginBottom: 2 }}>Comments</div>
           {comments.map(c => (
@@ -206,7 +226,7 @@ export function Peek() {
               </div>
             </div>
           ))}
-          <Composer key={task.id} placeholder={qs.length ? `Answer ${qs[qs.length - 1].author}…` : task.agent ? `Comment for ${task.agent}…` : 'Add a comment…'}
+          <Composer key={task.id} placeholder={qs.length ? `Answer ${qs[qs.length - 1].author}…` : task.agent ? `Comment for ${task.agent}… (type @ to mention)` : 'Add a comment… (@ an agent to ask it)'}
             onSend={async text => { await A.comment(task.id, text); refresh() }} />
         </>)}
 

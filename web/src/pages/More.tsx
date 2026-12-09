@@ -63,7 +63,7 @@ export function BriefBody({ full = false }: { full?: boolean }) {
   return (
       <div className="blocks">
         {written && <div className="blk"><div className="body"><Markdown text={written.markdown} /></div></div>}
-        <div className="blk"><div className="callout c-blue" style={{ width: '100%' }}><span className="emo">☀️</span><div className="body" style={{ fontSize: 15 }}>
+        <div className="blk"><div className={`callout ${full ? 'c-blue' : 'c-gray'}`} style={{ width: '100%' }}><span className="emo">☀️</span><div className="body" style={{ fontSize: 15 }}>
           {today.length} to-do{today.length === 1 ? '' : 's'} today{est ? ` (about ${minutesText(est)})` : ''} and {meetings.length} meeting{meetings.length === 1 ? '' : 's'}.{' '}
           {news.length ? `Your agents did ${news.length} thing${news.length === 1 ? '' : 's'} since yesterday` : 'Your agents were quiet overnight'}
           {asks.length ? `, and ${asks.length} question${asks.length === 1 ? ' is' : 's are'} waiting on you` : ''}.{' '}
@@ -82,13 +82,13 @@ export function BriefBody({ full = false }: { full?: boolean }) {
             <Li key={e.id}><span className="muted" style={{ fontVariantNumeric: 'tabular-nums' }}>{e['all-day'] ? 'All day' : `${timeOf(e.start)}–${timeOf(e.end)}`}</span>{'  '}{e.title}{prep(e.title)}</Li>
           )) : <Li>No meetings. A good day for deep work.</Li>}
         </>)}
-        {H('🤖', 'What your agents did since yesterday')}
+        {(full || news.length > 0) && H('🤖', 'What your agents did since yesterday')}
         {news.length ? news.map(n => (
           <div key={n.task.id + n.at} className="blk"><div className="xbnews"><Face who={n.agent} size="m" /><div>
             <b>{n.agent}</b> {n.verb} <Lnk t={n.task} />
             {n.text && <div className="muted" style={{ fontSize: 14, marginTop: 2 }}>{n.text.length > 180 ? n.text.slice(0, 177) + '…' : n.text}</div>}
           </div></div></div>
-        )) : <Li>Nothing new from your agents.</Li>}
+        )) : full ? <Li>Nothing new from your agents.</Li> : null}
 
         {full && asks.length > 0 && (<>
           {H('❓', `Waiting on you (${asks.length})`)}
@@ -96,29 +96,31 @@ export function BriefBody({ full = false }: { full?: boolean }) {
             <Li key={task.id}><Face who={question.author} /> <b>{question.author}</b> on <Lnk t={task} />: <span className="muted">“{question.text.length > 120 ? question.text.slice(0, 117) + '…' : question.text}”</span></Li>
           ))}
         </>)}
-        {H('⚑', 'Overdue and due this week')}
+        {(full || dl.length > 0) && H('⚑', 'Overdue and due this week')}
         {dl.length ? dl.map(t => {
           const n = daysFromToday(t.deadline!)
           return <Li key={t.id}><span className={n < 0 ? 'due late' : n <= 1 ? 't-orange' : 'muted'} style={{ display: 'inline-block', minWidth: 92 }}>{n < 0 ? `${-n}d overdue` : relativeDay(t.deadline!)}</span><Lnk t={t} />{t.agent && <> <Face who={t.agent} /></>}</Li>
-        }) : <Li>Nothing due this week.</Li>}
+        }) : full ? <Li>Nothing due this week.</Li> : null}
 
         {waits.length > 0 && (<>
           {H('⏳', 'Waiting on other people')}
           {waits.map(t => <Li key={t.id}><Lnk t={t} /> <span className="muted">— {t['waiting-on'] || 'someone'}, {t['waiting-days'] ?? 0} day{(t['waiting-days'] ?? 0) === 1 ? '' : 's'}</span></Li>)}
         </>)}
 
-        {H('🧭', 'A suggested plan')}
-        <div className="tline" style={{ marginTop: 8 }}>
-          {plan.map((slot, i) => (
-            <div key={i} className={`slot ${slot.k === 'lunch' ? 'free' : slot.k}`} onClick={() => slot.id && openPeek(slot.id)} style={slot.id ? { cursor: 'pointer' } : undefined}>
-              <span className="h">{hm(slot.h)}</span>{slot.l} <span className="muted">· {minutesText(slot.d)}</span>
-            </div>
-          ))}
-        </div>
-        <div className="tbtns" style={{ marginTop: 12 }}>
-          <button className="tbtn pri" onClick={() => nativeAction('planDay')}><Icon name="sun" size={14} /> Adjust in Plan My Day</button>
-          {full && <button className="tbtn" onClick={() => nav('home')}>Go to Home</button>}
-        </div>
+        {full && (<>
+          {H('🧭', 'A suggested plan')}
+          <div className="tline" style={{ marginTop: 8 }}>
+            {plan.map((slot, i) => (
+              <div key={i} className={`slot ${slot.k === 'lunch' ? 'free' : slot.k}`} onClick={() => slot.id && openPeek(slot.id)} style={slot.id ? { cursor: 'pointer' } : undefined}>
+                <span className="h">{hm(slot.h)}</span>{slot.l} <span className="muted">· {minutesText(slot.d)}</span>
+              </div>
+            ))}
+          </div>
+          <div className="tbtns" style={{ marginTop: 12 }}>
+            <button className="tbtn pri" onClick={() => nativeAction('planDay')}><Icon name="sun" size={14} /> Adjust in Plan My Day</button>
+            <button className="tbtn" onClick={() => nav('home')}>Go to Home</button>
+          </div>
+        </>)}
         <div className="blk" style={{ marginTop: 14 }}><div className="body muted" style={{ fontSize: 13 }}>
           {written ? `Written by ${written.source || 'Plain'} at ${timeOf(written.written)}; the rest comes from your to-dos, calendar and agents.` : 'Written from your to-dos, calendar and agent activity. It updates as things change.'}
         </div></div>

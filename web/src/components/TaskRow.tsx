@@ -95,7 +95,7 @@ export function TaskRow({ task, o = {}, selected, onSelect }: { task: Task; o?: 
   }
 
   return (
-    <div className={`tr ${selected ? 'sel' : ''} ${done ? 'done' : ''}`} data-trow={task.id}
+    <div className={`tr ${selected || ws.peek === task.id ? 'sel' : ''} ${done ? 'done' : ''}`} data-trow={task.id}
       onClick={e => (onSelect ? onSelect(task.id, e) : openPeek(task.id))}
       onDoubleClick={() => openPeek(task.id)}>
       <Checkbox task={task} />

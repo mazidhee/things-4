@@ -275,6 +275,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 : "location.hash = \(Self.jsString(parts[0])); window.dispatchEvent(new HashChangeEvent('hashchange'));"
             if parts.count > 1, parts[1] == "chat" {
                 script += "setTimeout(() => window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', metaKey: true})), 300);"
+            } else if parts.count > 1, parts[1].hasPrefix("row:") {
+                // Click the to-do row with that title (works in the prototype too).
+                script += "setTimeout(() => [...document.querySelectorAll('.tr')].find(r => r.textContent.includes(\(Self.jsString(String(parts[1].dropFirst(4))))))?.click(), 500);"
             } else if parts.count > 1 { script += "setTimeout(() => window.__thingsOpenPeek && window.__thingsOpenPeek(\(Self.jsString(parts[1]))), 300);" }
             web.evaluateJavaScript(script)
             DispatchQueue.main.asyncAfter(deadline: .now() + (parts.count > 1 && parts[1] == "chat" ? 6 : 1.4)) {
