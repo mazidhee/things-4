@@ -495,6 +495,8 @@ enum ThingsAPI {
 
     static func page(_ key: String) throws -> TaskStore.Doc {
         if let d = store.doc(key) { return d }
+        // A project is a page too: its body is made the first time something refers to it.
+        if let t = store.task(key), t.isProject { return store.projectBody(t) }
         if let d = store.docs().first(where: { $0.title.caseInsensitiveCompare(key) == .orderedSame }) { return store.doc(d.id)! }
         throw Failure("No page with the id or title “\(key)”.", status: 404)
     }
@@ -526,7 +528,7 @@ enum ThingsAPI {
             if let title = string(params, "title") { doc.title = title }
             if params["icon"] != nil { doc.icon = string(params, "icon").flatMap { $0.isEmpty ? nil : $0 } }
             if params["cover"] != nil { doc.cover = string(params, "cover").flatMap { $0.isEmpty ? nil : $0 } }
-            if let parent { doc.parentID = parent; if let p = parent.flatMap({ store.doc($0) }) { doc.section = p.section } }
+            if let parent { doc.parentID = parent; if let p = parent.flatMap({ store.doc($0) }) { doc.section = store.childSection(p) } }
             if let section = string(params, "section"), parent == nil || parent! == nil { doc.section = section }
             if let index = params["index"] as? Double ?? (params["index"] as? Int).map(Double.init) { doc.index = index }
             if let wide = bool(params, "full-width") { doc.fullWidth = wide }
@@ -619,7 +621,7 @@ enum ThingsAPI {
                 if let headingID = task.headingID { out["heading-id"] = headingID }
                 return out
             },
-            "areas": store.areas.sorted { $0.index < $1.index }.map { ["id": $0.id, "title": $0.title, "index": $0.index] },
+            "areas": store.areas.sorted { $0.index < $1.index }.map(areaInfo),
             "tags": store.allTags.map { ["name": $0, "color": store.tagColorMap[$0]?.rawValue ?? "none"] },
             "comments": comments,
             "events": events,
@@ -748,6 +750,10 @@ enum ThingsAPI {
             if let flow { store.setFlow(id, flow) }
             if params["person"] != nil { store.setPerson(id, string(params, "person")) }
             if params["agent"] != nil { store.setAgent(id, string(params, "agent")) }
+            if task.isProject, let status = string(params, "status") {
+                if ["active", "ongoing", "paused"].contains(status) { setMeta("projectStatus", id, status == "active" ? nil : status) }
+            }
+            if task.isProject, params["icon"] != nil { setMeta("icons", id, string(params, "icon")) }
             if params["repo"] != nil, task.isProject {
                 var repos = store.workspaceMeta["repos"] as? [String: String] ?? [:]
                 let value = string(params, "repo")?.trimmingCharacters(in: .whitespaces) ?? ""
@@ -815,6 +821,8 @@ enum ThingsAPI {
             throw Failure("A project is already called “\(title)”. Pick another name for the area.")
         }
         guard let id = try area(title, create: true) else { throw Failure("An area needs a title.") }
+        if let section = string(params, "section"), ["work", "personal"].contains(section) { setMeta("areaSections", id, section) }
+        if let icon = string(params, "icon") { setMeta("icons", id, icon) }
         return areas().first { ($0["id"] as? String) == id } ?? ["id": id, "title": title]
     }
 
@@ -1002,6 +1010,10 @@ enum ThingsAPI {
                 : !store.openQuestions(task.id).isEmpty ? "needs-you" : task.flow == .progress || task.flow == .waiting ? "working" : "queued"
         }
         if let link = task.link { out["link"] = link }
+        if task.isProject {
+            out["project-status"] = metaMap("projectStatus")[task.id] ?? "active"
+            if let icon = metaMap("icons")[task.id] { out["icon"] = icon }
+        }
         // The folder a project's coding session works in; a to-do carries its project's.
         if let repos = store.workspaceMeta["repos"] as? [String: String], let repo = repos[task.isProject ? task.id : (task.projectID ?? "")] {
             out["repo"] = repo
@@ -1034,9 +1046,84 @@ enum ThingsAPI {
 
     static func areas() -> [[String: Any]] {
         store.areas.sorted { $0.index < $1.index }.map { area in
-            ["id": area.id, "title": area.title, "projects": store.projects(inArea: area.id).filter(\.isOpen).map { ["id": $0.id, "title": $0.title] }]
+            var out = areaInfo(area)
+            out["projects"] = store.projects(inArea: area.id).filter(\.isOpen).map { ["id": $0.id, "title": $0.title] }
+            return out
         }
     }
+
+    // MARK: - Groups, project homes and meetings
+
+    private static func metaMap(_ key: String) -> [String: String] { store.workspaceMeta[key] as? [String: String] ?? [:] }
+
+    private static func setMeta(_ key: String, _ id: String, _ value: String?) {
+        var map = metaMap(key)
+        if let value, !value.isEmpty { map[id] = value } else { map.removeValue(forKey: id) }
+        store.updateWorkspaceMeta([key: map])
+    }
+
+    /// An area is a group (Rank, My projects) inside a section (Work or Personal).
+    static func areaInfo(_ area: Area) -> [String: Any] {
+        var out: [String: Any] = ["id": area.id, "title": area.title, "index": area.index, "section": metaMap("areaSections")[area.id] ?? "personal"]
+        if let icon = metaMap("icons")[area.id] { out["icon"] = icon }
+        return out
+    }
+
+    static func patchArea(_ id: String, _ raw: Params) throws -> [String: Any] {
+        let params = normalize(raw)
+        guard let area = store.area(id) ?? store.areas.first(where: { $0.title.caseInsensitiveCompare(id) == .orderedSame }) else { throw Failure("No area \(id).", status: 404) }
+        if let title = string(params, "title"), !title.isEmpty { store.renameArea(area.id, to: title) }
+        if let section = string(params, "section") {
+            guard ["work", "personal"].contains(section) else { throw Failure("section is work or personal.") }
+            setMeta("areaSections", area.id, section)
+        }
+        if params["icon"] != nil { setMeta("icons", area.id, string(params, "icon")) }
+        return areaInfo(store.area(area.id)!)
+    }
+
+    /// A project by id or (case-insensitive) title.
+    static func project(_ key: String) throws -> TaskItem {
+        if let t = store.task(key), t.isProject { return t }
+        if let t = store.tasks.first(where: { $0.isProject && $0.status != .trashed && $0.title.caseInsensitiveCompare(key) == .orderedSame }) { return t }
+        throw Failure("No project with the id or title “\(key)”.", status: 404)
+    }
+
+    static func projectHome(_ id: String) throws -> [String: Any] {
+        let p = try project(id)
+        guard p.isProject else { throw Failure("\(p.title) isn't a project.") }
+        var out = store.projectHome(p.id)
+        if let at = out["standing-at"] as? Double { out["standing-at"] = timestamp(Date(timeIntervalSince1970: at)) ?? "" }
+        let body = store.projectBody(p)
+        out["markdown"] = body.markdown
+        out["blocks"] = body.blocks.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } ?? NSNull()
+        out["project"] = encode(p)
+        out["pages"] = store.docs().filter { $0.parentID == p.id }.map { encode($0) }
+        out["meetings"] = store.meetings(p.id)
+        return out
+    }
+
+    static func updateProjectHome(_ id: String, _ raw: Params, source: String?) throws -> [String: Any] {
+        let params = normalize(raw)
+        let p = try project(id)
+        guard p.isProject else { throw Failure("\(p.title) isn't a project.") }
+        if params["priorities"] != nil || params["standing"] != nil {
+            store.setProjectHome(p.id, priorities: string(params, "priorities"), standing: string(params, "standing"),
+                                 by: Agents.canonical(string(params, "agent") ?? source))
+        }
+        if params["markdown"] != nil || params["append-markdown"] != nil || params["blocks"] != nil {
+            _ = store.projectBody(p)
+            _ = try updatePage(p.id, raw, source: source)
+        }
+        return try projectHome(p.id)
+    }
+
+    static func meetingFields(_ raw: Params) -> [String: String] {
+        var out: [String: String] = [:]
+        for key in ["title", "date", "url", "source", "summary", "status", "problem"] { if let v = string(normalize(raw), key) { out[key] = v } }
+        return out
+    }
+
+    // MARK: - Areas
 
     static func tags() -> [String] { store.allTags }
 

@@ -245,6 +245,23 @@ final class APIServer {
             case ("PATCH", "ui", 2) where parts[1] == "meta":
                 TaskStore.shared.updateWorkspaceMeta(object)
                 return .ok(TaskStore.shared.workspaceMeta)
+            case ("PATCH", "areas", 2), ("PUT", "areas", 2):
+                return .ok(try ThingsAPI.patchArea(parts[1], object))
+            case ("GET", "projects", 3) where parts[2] == "home":
+                return .ok(try ThingsAPI.projectHome(parts[1]))
+            case ("PATCH", "projects", 3) where parts[2] == "home", ("PUT", "projects", 3) where parts[2] == "home":
+                return .ok(try ThingsAPI.updateProjectHome(parts[1], object, source: source))
+            case ("GET", "projects", 3) where parts[2] == "meetings":
+                return .ok(TaskStore.shared.meetings(try ThingsAPI.project(parts[1]).id))
+            case ("POST", "projects", 3) where parts[2] == "meetings":
+                let project = try ThingsAPI.project(parts[1])
+                return HTTPResponse(status: 201, body: TaskStore.shared.addMeeting(project.id, fields: ThingsAPI.meetingFields(object)))
+            case ("PATCH", "meetings", 2):
+                guard let m = TaskStore.shared.updateMeeting(parts[1], fields: ThingsAPI.meetingFields(object)) else { throw ThingsAPI.Failure("No meeting \(parts[1]).", status: 404) }
+                return .ok(m)
+            case ("DELETE", "meetings", 2):
+                TaskStore.shared.deleteMeeting(parts[1])
+                return .ok(["ok": true])
             case ("GET", "engine", 1):
                 return .ok(EngineSupervisor.shared.status)
             case ("POST", "engine", 2) where parts[1] == "retry":

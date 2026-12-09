@@ -234,6 +234,18 @@ final class TaskStore {
         );
         """)
         try? db.run("CREATE INDEX IF NOT EXISTS idx_doc_versions ON doc_versions(doc_id, created);")
+        // A project's home: the owner's Priorities and the agent's "Where it stands". The body is
+        // the page (docs row) with the project's own id.
+        try? db.run("CREATE TABLE IF NOT EXISTS project_home (project_id TEXT PRIMARY KEY, priorities TEXT NOT NULL DEFAULT '', standing TEXT NOT NULL DEFAULT '', standing_by TEXT, standing_at REAL);")
+        // Meetings for work projects, from Wispr Flow links (an agent reads and fills them).
+        try? db.run("""
+        CREATE TABLE IF NOT EXISTS meetings (
+            id TEXT PRIMARY KEY, project_id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', date TEXT, url TEXT,
+            source TEXT, summary TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'ready', problem TEXT,
+            created REAL NOT NULL, modified REAL NOT NULL
+        );
+        """)
+        try? db.run("CREATE INDEX IF NOT EXISTS idx_meetings_project ON meetings(project_id);")
         try? db.run("""
         CREATE TABLE IF NOT EXISTS time_entries (
             id TEXT PRIMARY KEY,
@@ -1012,8 +1024,13 @@ final class TaskStore {
                    trashed: (row["trashed"] as? Int ?? 0) == 1, fullWidth: (row["full_width"] as? Int ?? 0) == 1)
     }
 
-    /// Every page without its content, for the sidebar and search.
+    /// Every page without its content, for the sidebar and search. Projects' own body pages
+    /// (section "project") aren't pages of their own.
     func docs(includeTrashed: Bool = false) -> [Doc] {
+        allDocs(includeTrashed: includeTrashed).filter { $0.section != "project" }
+    }
+
+    private func allDocs(includeTrashed: Bool) -> [Doc] {
         ((try? db.query("SELECT id, parent_id, section, title, icon, cover, NULL AS blocks, '' AS markdown, idx, created, modified, modified_by, trashed, full_width FROM docs" + (includeTrashed ? "" : " WHERE trashed = 0") + " ORDER BY idx, created")) ?? []).compactMap(Self.doc)
     }
 
@@ -1023,15 +1040,24 @@ final class TaskStore {
 
     @discardableResult
     func createDoc(title: String, parentID: String?, section: String?, markdown: String = "", icon: String? = nil, by author: String? = nil) -> Doc {
-        let parent = parentID.flatMap { doc($0) }
+        let parent = parentID.flatMap { doc($0) ?? (task($0)?.isProject == true ? projectBody(task($0)!) : nil) }
         let siblings = docs().filter { $0.parentID == parent?.id && (parent != nil || $0.section == (section ?? "private")) }
         let now = Date()
-        let d = Doc(id: TaskItem.newID(), parentID: parent?.id, section: parent?.section ?? section ?? "private", title: title, icon: icon,
+        let d = Doc(id: TaskItem.newID(), parentID: parent?.id, section: parent.map(childSection) ?? section ?? "private", title: title, icon: icon,
                     cover: nil, blocks: nil, markdown: markdown, index: (siblings.map(\.index).max() ?? 0) + 1,
                     created: now, modified: now, modifiedBy: author, trashed: false, fullWidth: false)
         saveDoc(d)
         notifyStoreChange()
         return d
+    }
+
+    /// The section a page inside `parent` belongs to. Inside a project, it's the project's
+    /// group's section (Work or Personal).
+    func childSection(_ parent: Doc) -> String {
+        guard parent.section == "project" else { return parent.section }
+        let areaID = task(parent.id)?.areaID ?? ""
+        let sections = workspaceMeta["areaSections"] as? [String: String] ?? [:]
+        return sections[areaID] == "work" ? "work" : "private"
     }
 
     func saveDoc(_ d: Doc) {
@@ -1122,6 +1148,85 @@ final class TaskStore {
                               markdown: row["markdown"] as? String ?? "", created: Date(timeIntervalSince1970: row["created"] as? Double ?? 0),
                               author: row["author"] as? String)
         }
+    }
+
+    // MARK: - Project homes and meetings
+
+    func projectHome(_ projectID: String) -> [String: Any] {
+        let row = (try? db.query("SELECT * FROM project_home WHERE project_id = ?", [projectID]))?.first
+        var out: [String: Any] = ["priorities": row?["priorities"] as? String ?? "", "standing": row?["standing"] as? String ?? ""]
+        if let by = row?["standing_by"] as? String { out["standing-by"] = by }
+        if let at = row?["standing_at"] as? Double { out["standing-at"] = at }
+        return out
+    }
+
+    func setProjectHome(_ projectID: String, priorities: String?, standing: String?, by: String?) {
+        let current = projectHome(projectID)
+        let p = priorities ?? current["priorities"] as? String ?? ""
+        let s = standing ?? current["standing"] as? String ?? ""
+        let standingBy = standing != nil ? by : current["standing-by"] as? String
+        let standingAt = standing != nil ? Date().timeIntervalSince1970 : current["standing-at"] as? Double
+        try? db.run("INSERT INTO project_home (project_id, priorities, standing, standing_by, standing_at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(project_id) DO UPDATE SET priorities=excluded.priorities, standing=excluded.standing, standing_by=excluded.standing_by, standing_at=excluded.standing_at",
+                    [projectID, p, s, standingBy, standingAt])
+        notifyStoreChange()
+    }
+
+    /// The page holding a project's body, made the first time it's needed.
+    func projectBody(_ project: TaskItem) -> Doc {
+        if let d = doc(project.id) { return d }
+        let now = Date()
+        let d = Doc(id: project.id, parentID: nil, section: "project", title: project.title, icon: nil, cover: nil, blocks: nil,
+                    markdown: project.notes, index: 0, created: now, modified: now, modifiedBy: nil, trashed: false, fullWidth: false)
+        saveDoc(d)
+        return d
+    }
+
+    func meetings(_ projectID: String) -> [[String: Any]] {
+        ((try? db.query("SELECT * FROM meetings WHERE project_id = ? ORDER BY COALESCE(date, '') DESC, created DESC", [projectID])) ?? []).map(Self.meeting)
+    }
+
+    func meeting(_ id: String) -> [String: Any]? {
+        (try? db.query("SELECT * FROM meetings WHERE id = ?", [id]))?.first.map(Self.meeting)
+    }
+
+    private static func meeting(_ row: [String: Any]) -> [String: Any] {
+        var out: [String: Any] = [:]
+        for key in ["id", "title", "date", "url", "source", "summary", "status", "problem"] { if let v = row[key] { out[key] = v } }
+        out["project-id"] = row["project_id"]
+        out["created"] = row["created"]
+        out["modified"] = row["modified"]
+        return out
+    }
+
+    /// A meeting row. The same link twice returns the row it already has. Fields: title, date,
+    /// url, source, summary, status (reading | ready | failed), problem.
+    func addMeeting(_ projectID: String, fields: [String: String]) -> [String: Any] {
+        if let url = fields["url"], !url.isEmpty,
+           let existing = (try? db.query("SELECT id FROM meetings WHERE project_id = ? AND url = ?", [projectID, url]))?.first?["id"] as? String {
+            return meeting(existing) ?? [:]
+        }
+        let id = TaskItem.newID(), now = Date().timeIntervalSince1970
+        let hasDetails = !(fields["summary"] ?? "").isEmpty || !(fields["title"] ?? "").isEmpty
+        let source = fields["source"] ?? ((fields["url"] ?? "").lowercased().contains("wispr") ? "Wispr Flow" : nil)
+        try? db.run("INSERT INTO meetings (id, project_id, title, date, url, source, summary, status, created, modified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [id, projectID, fields["title"] ?? "", fields["date"], fields["url"], source,
+                     fields["summary"] ?? "", fields["status"] ?? (hasDetails ? "ready" : "reading"), now, now])
+        notifyStoreChange()
+        return meeting(id) ?? [:]
+    }
+
+    func updateMeeting(_ id: String, fields: [String: String]) -> [String: Any]? {
+        guard meeting(id) != nil else { return nil }
+        for (key, value) in fields where ["title", "date", "url", "source", "summary", "status", "problem"].contains(key) {
+            try? db.run("UPDATE meetings SET \(key) = ?, modified = ? WHERE id = ?", [value.isEmpty && key != "summary" && key != "title" ? nil : value, Date().timeIntervalSince1970, id])
+        }
+        notifyStoreChange()
+        return meeting(id)
+    }
+
+    func deleteMeeting(_ id: String) {
+        try? db.run("DELETE FROM meetings WHERE id = ?", [id])
+        notifyStoreChange()
     }
 
     // MARK: - Cover images

@@ -1,0 +1,56 @@
+// Projects as pages: groups, project properties, the home (priorities, standing, body),
+// sub-pages and meetings. Run on a scratch database: Things4 --webtest web/tests/projects.js
+(async () => {
+  const native = m => window.webkit.messageHandlers.things.postMessage(m)
+  const log = text => native({ native: 'log', text })
+  let failures = 0
+  const check = (ok, label) => { log((ok ? 'ok   ' : 'FAIL ') + label); if (!ok) failures++ }
+  const api = (m, p, b) => window.__thingsAPI(m, p, b)
+  const sleep = ms => new Promise(r => setTimeout(r, ms))
+  try {
+    const rank = await api('POST', '/areas', { title: 'Rank', section: 'work', icon: '🏦' })
+    check(rank.section === 'work' && rank.icon === '🏦', 'an area is a group in a section, with an icon')
+    const again = await api('POST', '/areas', { title: 'Rank' })
+    check(again.id === rank.id, 'the same area title returns the existing group')
+    const moved = await api('PATCH', `/areas/${rank.id}`, { section: 'personal' })
+    check(moved.section === 'personal', 'a group can move between sections')
+    await api('PATCH', `/areas/${rank.id}`, { section: 'work' })
+
+    const recon = (await api('POST', '/projects', { title: 'recon test', area: rank.id }))[0]
+    const p = await api('PATCH', `/tasks/${recon.id}`, { status: 'ongoing', agent: 'Work', repo: '~/Documents/code/recon', icon: '🧾' })
+    check(p['project-status'] === 'ongoing' && p.agent === 'Work' && p.repo === '~/Documents/code/recon' && p.icon === '🧾', 'project status, agent, repo and icon')
+
+    let home = await api('GET', `/projects/${recon.id}/home`)
+    check(home.priorities === '' && home.standing === '' && Array.isArray(home.meetings), 'a new project has an empty home')
+    home = await api('PATCH', `/projects/${recon.id}/home`, { priorities: '1. Health check passing', standing: 'Live in production.', agent: 'Work', markdown: '## Notes\nFinance runs daily.' })
+    check(home.priorities.includes('Health check') && home.standing === 'Live in production.' && home['standing-by'] === 'Work' && !!home['standing-at'], 'priorities and Where it stands save, stamped with who and when')
+    check(home.markdown.includes('Finance runs daily'), 'the home body saves as Markdown')
+    const byTitle = await api('GET', '/projects/recon test/home')
+    check(byTitle.project.id === recon.id, 'a project home can be read by title')
+
+    const sub = await api('POST', '/pages', { title: 'Finance templates spec', parent: recon.id, markdown: 'Spec.' })
+    home = await api('GET', `/projects/${recon.id}/home`)
+    check(home.pages.some(x => x.id === sub.id), 'a page made with parent = project is a sub-page of it')
+    const pages = await api('GET', '/pages')
+    check(!pages.some(x => x.id === recon.id), 'the project’s own body isn’t listed as a separate page')
+
+    const m1 = await api('POST', `/projects/${recon.id}/meetings`, { url: 'https://wisprflow.ai/r/abc' })
+    check(m1.status === 'reading' && m1.source === 'Wispr Flow', 'a pasted Wispr Flow link makes a “reading” row')
+    const m2 = await api('POST', `/projects/${recon.id}/meetings`, { url: 'https://wisprflow.ai/r/abc' })
+    check(m2.id === m1.id, 'the same link twice opens the existing row')
+    const filled = await api('PATCH', `/meetings/${m1.id}`, { title: 'Alerts review', date: '2026-12-09', summary: 'Cut the message to 10 lines', status: 'ready' })
+    check(filled.title === 'Alerts review' && filled.status === 'ready', 'the agent fills a meeting in')
+    const failed = await api('POST', `/projects/${recon.id}/meetings`, { url: 'https://wisprflow.ai/r/private' })
+    await api('PATCH', `/meetings/${failed.id}`, { status: 'failed', problem: 'Couldn’t open the link' })
+    const list = await api('GET', `/projects/${recon.id}/meetings`)
+    check(list.length === 2 && list.some(x => x.problem === 'Couldn’t open the link'), 'meetings list with problems')
+    await api('DELETE', `/meetings/${failed.id}`)
+    check((await api('GET', `/projects/${recon.id}/meetings`)).length === 1, 'a meeting can be deleted')
+    const st = await api('GET', '/ui/state')
+    check(st.areas.find(a => a.id === rank.id)?.section === 'work', 'the interface sees groups with their section')
+    await sleep(10)
+  } catch (e) {
+    log('FAIL script error: ' + (e && e.message) + ' ' + (e && e.stack)); failures++
+  }
+  native({ native: 'done', failures })
+})()

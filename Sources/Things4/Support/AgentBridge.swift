@@ -141,6 +141,14 @@ enum AgentBridge {
                                     "section": ["type": "string", "enum": ["work", "private"]], "icon": ["type": "string", "description": "An emoji."]], required: ["title"])],
             ["name": "update_page", "description": "Change a page. Prefer append_markdown (adds a section at the end) so the user's writing stays intact; markdown replaces the whole page.",
              "inputSchema": schema(["page": ["type": "string"], "append_markdown": ["type": "string"], "markdown": ["type": "string"], "title": ["type": "string"]], required: ["page"])],
+            ["name": "project_home", "description": "A project's home page: the owner's Priorities (read these first), Where it stands, the page body (Markdown), its sub-pages and meetings, and the project's properties (status active/ongoing/paused, agent, repo).",
+             "inputSchema": schema(["project": ["type": "string", "description": "Project id or title."]], required: ["project"])],
+            ["name": "update_project_home", "description": "Keep a project's \"Where it stands\" current (2-4 plain sentences: what's live, what's blocked, what's next), or add to its body. Don't change Priorities unless the owner asks.",
+             "inputSchema": schema(["project": ["type": "string"], "standing": ["type": "string"], "append_markdown": ["type": "string"], "priorities": ["type": "string"]], required: ["project"])],
+            ["name": "add_meeting", "description": "Add a meeting to a work project, e.g. from a Wispr Flow link. With only url, the row shows as reading until you fill it with update_meeting. The same url twice returns the existing row.",
+             "inputSchema": schema(["project": ["type": "string"], "url": ["type": "string"], "title": ["type": "string"], "date": ["type": "string", "description": "YYYY-MM-DD"], "summary": ["type": "string"]], required: ["project"])],
+            ["name": "update_meeting", "description": "Fill in or fix a meeting row: title, date, summary, status (reading, ready, failed) and problem (why a link couldn't be read).",
+             "inputSchema": schema(["id": ["type": "string"], "title": ["type": "string"], "date": ["type": "string"], "summary": ["type": "string"], "status": ["type": "string", "enum": ["reading", "ready", "failed"]], "problem": ["type": "string"]], required: ["id"])],
             ["name": "write_brief", "description": "Write the user's daily brief (Markdown). It shows at the top of Home and on the Brief page in Things 4, replacing Things' own summary for that day.",
              "inputSchema": schema(["markdown": ["type": "string"], "date": ["type": "string", "description": "YYYY-MM-DD; today if omitted."]], required: ["markdown"])],
             ["name": "list_agents", "description": "Every agent with work in Things: what each is waiting on the user for, has in progress, has queued and finished this week.",
@@ -247,6 +255,13 @@ enum AgentBridge {
             return call("POST", "/tasks", body: body)
         case "list_agents": return call("GET", "/agents")
         case "write_brief": return call("PUT", "/brief", body: args)
+        case "project_home", "update_project_home", "add_meeting":
+            let key = (args["project"] as? String ?? "").addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+            let rest = args.filter { $0.key != "project" }
+            if name == "project_home" { return call("GET", "/projects/\(key)/home") }
+            if name == "update_project_home" { return call("PATCH", "/projects/\(key)/home", body: rest) }
+            return call("POST", "/projects/\(key)/meetings", body: rest)
+        case "update_meeting": return call("PATCH", "/meetings/\(id)", body: args.filter { $0.key != "id" })
         case "list_pages": return call("GET", "/pages")
         case "read_page":
             let key = (args["page"] as? String ?? "").addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
