@@ -257,3 +257,5 @@ div.xc-tab-frame{height:auto;min-height:0;display:block;border-radius:0;box-shad
 @media (prefers-reduced-motion:reduce){.xm-youwrap,.xm-ag,.xm-tool.live .xspin,.xm-tool.live>span:last-child{animation:none}.xm-tool.live>span:last-child{color:var(--fg2)}}
 /* A chat page has no document tail: the composer sits on the window's bottom edge. */
 .page:has(.xcp){padding-bottom:0}
+/* Full width (⋯ menu) means full width: the chat column follows the page. */
+.wide .xcp{max-width:none}
