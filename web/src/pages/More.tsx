@@ -1,84 +1,129 @@
 import { useEffect, useState } from 'react'
 import { api, nativeAction } from '../lib/api'
 import { useWS } from '../lib/context'
-import { ago, dayString, daysFromToday, MONTHS, timeOf, WEEKDAYS } from '../lib/dates'
+import { daysFromToday, MO, minutesText, relativeDay, timeOf, WD } from '../lib/dates'
+import { agentNews, todaysEvents, top3 } from '../lib/brief'
+import { Markdown } from '../components/Markdown'
+import { Checkbox } from '../components/TaskRow'
+import type { CalendarEvent } from '../lib/types'
 import * as L from '../lib/lists'
 import type { Task } from '../lib/types'
 import { Face } from '../components/Face'
 import { Icon } from '../components/Icon'
-import { PRIORITY_LEVEL, TaskList, TaskRow } from '../components/TaskRow'
+import { PRIORITY_LEVEL, TaskList } from '../components/TaskRow'
 import { PageHead } from './Lists'
 
-/** The morning brief, written from what's in Things: what matters today, meetings,
- *  what agents did, what's waiting on you, deadlines and waits. */
+/** The morning brief, as in the prototype. If Plain wrote one today it leads; the rest is
+ *  written from to-dos, calendar and agent activity, and updates as things change. */
 export function Brief() {
   const { state, openPeek, nav } = useWS()
-  const now = new Date()
-  const today = L.today(state)
-  const top = [...today].sort((a, b) => {
-    const score = (t: Task) => (t.deadline && daysFromToday(t.deadline) <= 0 ? 10 : 0) + (PRIORITY_LEVEL[t.priority ?? 'none'] ?? 0) * 2 + (t.state === 'in-progress' ? 3 : 0)
-    return score(b) - score(a)
-  }).slice(0, 3)
-  const why = (t: Task) => {
-    if (t.deadline && daysFromToday(t.deadline) < 0) return `overdue by ${-daysFromToday(t.deadline)} day${daysFromToday(t.deadline) === -1 ? '' : 's'}`
-    if (t.deadline && daysFromToday(t.deadline) === 0) return 'due today'
-    if (t.state === 'in-progress') return t['left-off'] ? `in progress — left off: ${t['left-off']}` : 'already in progress'
-    if (t.priority && t.priority !== 'none') return `${t.priority} priority`
-    return L.place(t) || 'on today’s list'
-  }
-  const meetings = state.events.filter(e => dayString(new Date(e.start)) === state.today && !e['all-day'])
-  const since = Date.now() - 24 * 3600_000
-  const agentDone = state.tasks.filter(t => t.agent && t.status === 'completed' && t['completed-at'] && new Date(t['completed-at']).getTime() > since)
+  const now = new Date(), h = now.getHours()
+  const greet = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
+  const top = top3(state)
+  const news = agentNews(state)
+  const meetings = todaysEvents(state)
   const asks = L.waitingOnYou(state)
-  const deadlines = L.todos(state).filter(t => t.status === 'open' && t.deadline && daysFromToday(t.deadline) <= 7).sort((a, b) => a.deadline!.localeCompare(b.deadline!))
+  const today = L.today(state)
+  const est = today.reduce((a, t) => a + (t.estimate_minutes ?? 0), 0)
+  const dl = L.todos(state).filter(t => t.status === 'open' && t.deadline && daysFromToday(t.deadline) <= 7).sort((a, b) => a.deadline!.localeCompare(b.deadline!))
   const waits = L.todos(state).filter(t => t.status === 'open' && t.state === 'waiting').sort((a, b) => (b['waiting-days'] ?? 0) - (a['waiting-days'] ?? 0))
-  const summary = (t: Task) => (state.comments[t.id] ?? []).filter(c => c.kind === 'update').slice(-1)[0]?.text
+  const plan = briefPlan(top.map(x => x.t), today, meetings)
+  const written = state.brief
+  const H = (e: string, t: string) => <div className="blk t-h2"><div className="body h2" style={{ fontSize: '1.3em' }}>{e} {t}</div></div>
+  const Li = ({ children }: { children: React.ReactNode }) => <div className="blk t-ul"><div className="mark"><span className="bul" /></div><div className="body">{children}</div></div>
+  const Lnk = ({ t }: { t: Task }) => <button className="xbl2" onClick={() => openPeek(t.id)}>{t.title}</button>
 
   return (
     <div className="page nocover">
-      <PageHead icon="📰" title="Today’s brief" sub={`${WEEKDAYS[now.getDay()]} ${now.getDate()} ${MONTHS[now.getMonth()]}`} />
-      <div className="callout c-gray"><span className="emo">☀️</span><div className="body" style={{ fontSize: 15 }}>
-        {today.length} to-do{today.length === 1 ? '' : 's'} today, {meetings.length} meeting{meetings.length === 1 ? '' : 's'}
-        {asks.length ? `, and ${asks.length} question${asks.length === 1 ? '' : 's'} from agents waiting on you` : ''}.
-        {deadlines.filter(t => daysFromToday(t.deadline!) < 0).length ? ` ${deadlines.filter(t => daysFromToday(t.deadline!) < 0).length} overdue.` : ''}
-      </div></div>
-
-      <h3 className="bh">The three that matter</h3>
-      {top.length ? <ol className="blist">{top.map(t => <li key={t.id}><button className="tlink" onClick={() => openPeek(t.id)}>{t.title}</button> <span className="muted">— {why(t)}</span></li>)}</ol>
-        : <p className="muted">Today is empty. Pick something from Anytime, or enjoy it.</p>}
-
-      {meetings.length > 0 && (<>
-        <h3 className="bh">Meetings</h3>
-        <ul className="blist">{meetings.map(e => <li key={e.id}><span className="muted" style={{ fontVariantNumeric: 'tabular-nums' }}>{timeOf(e.start)}–{timeOf(e.end)}</span> {e.title}</li>)}</ul>
-      </>)}
-
-      {(agentDone.length > 0 || asks.length > 0) && <h3 className="bh">From your agents</h3>}
-      {agentDone.map(t => (
-        <div key={t.id} className="cmt" onClick={() => openPeek(t.id)} style={{ cursor: 'pointer' }}>
-          <Face who={t.agent!} size="m" /><div className="cb"><div className="cm"><b>{t.agent}</b> finished <b>{t.title}</b><span className="t">{t['completed-at'] && ago(t['completed-at'])}</span></div>
-            {summary(t) && <div className="ctext">{summary(t)}</div>}</div>
+      <div className="page-head" style={{ paddingTop: 56 }}>
+        <div className="icon-big" style={{ marginTop: 0 }}>📰</div>
+        <div className="muted" style={{ fontSize: 14, fontWeight: 500, marginTop: 8 }}>
+          {WD[now.getDay()]} {now.getDate()} {MO[now.getMonth()]} · {written ? `written by ${written.source || 'Plain'} at ${timeOf(written.written)}` : 'written for you just now'}
         </div>
-      ))}
-      {asks.map(({ task, question }) => (
-        <div key={task.id} className="cmt" onClick={() => openPeek(task.id)} style={{ cursor: 'pointer' }}>
-          <Face who={question.author} size="m" /><div className="cb"><div className="cm"><b>{question.author}</b> asks about <b>{task.title}</b><span className="qtag">Question</span></div><div className="ctext">{question.text}</div></div>
+        <h1 className="title">{greet}. Here’s your day.</h1>
+      </div>
+      <div className="blocks">
+        {written && <div className="blk"><div className="body"><Markdown text={written.markdown} /></div></div>}
+        <div className="blk"><div className="callout c-blue" style={{ width: '100%' }}><span className="emo">☀️</span><div className="body" style={{ fontSize: 15 }}>
+          {today.length} to-do{today.length === 1 ? '' : 's'} today{est ? ` (about ${minutesText(est)})` : ''} and {meetings.length} meeting{meetings.length === 1 ? '' : 's'}.{' '}
+          {news.length ? `Your agents did ${news.length} thing${news.length === 1 ? '' : 's'} since yesterday` : 'Your agents were quiet overnight'}
+          {asks.length ? `, and ${asks.length} question${asks.length === 1 ? ' is' : 's are'} waiting on you` : ''}.{' '}
+          {dl.some(t => daysFromToday(t.deadline!) < 0) && <b>Something is overdue.</b>}
+        </div></div></div>
+
+        {H('🎯', 'The 3 things that matter most')}
+        {top.length ? top.map((x, i) => (
+          <div key={x.t.id} className="blk t-todo"><div className="mark"><span style={{ marginTop: 5, display: 'inline-flex' }}><Checkbox task={x.t} /></span></div>
+            <div className="body"><b>{i + 1}.</b> <Lnk t={x.t} /> {x.why && <span className="muted">— {x.why}</span>}</div></div>
+        )) : <Li>Nothing urgent. Pick something you’ve been putting off.</Li>}
+
+        {H('🗓', 'Meetings')}
+        {meetings.length ? meetings.map(e => (
+          <Li key={e.id}><span className="muted" style={{ fontVariantNumeric: 'tabular-nums' }}>{e['all-day'] ? 'All day' : `${timeOf(e.start)}–${timeOf(e.end)}`}</span>  {e.title}</Li>
+        )) : <Li>No meetings. A good day for deep work.</Li>}
+
+        {H('🤖', 'What your agents did since yesterday')}
+        {news.length ? news.map(n => (
+          <div key={n.task.id + n.at} className="blk"><div className="xbnews"><Face who={n.agent} size="m" /><div>
+            <b>{n.agent}</b> {n.verb} <Lnk t={n.task} />
+            {n.text && <div className="muted" style={{ fontSize: 14, marginTop: 2 }}>{n.text.length > 180 ? n.text.slice(0, 177) + '…' : n.text}</div>}
+          </div></div></div>
+        )) : <Li>Nothing new from your agents.</Li>}
+
+        {asks.length > 0 && (<>
+          {H('❓', `Waiting on you (${asks.length})`)}
+          {asks.map(({ task, question }) => (
+            <Li key={task.id}><Face who={question.author} /> <b>{question.author}</b> on <Lnk t={task} />: <span className="muted">“{question.text.length > 120 ? question.text.slice(0, 117) + '…' : question.text}”</span></Li>
+          ))}
+        </>)}
+
+        {H('⚑', 'Overdue and due this week')}
+        {dl.length ? dl.map(t => {
+          const n = daysFromToday(t.deadline!)
+          return <Li key={t.id}><span className={n < 0 ? 'due late' : n <= 1 ? 't-orange' : 'muted'} style={{ display: 'inline-block', minWidth: 92 }}>{n < 0 ? `${-n}d overdue` : relativeDay(t.deadline!)}</span><Lnk t={t} />{t.agent && <> <Face who={t.agent} /></>}</Li>
+        }) : <Li>Nothing due this week.</Li>}
+
+        {waits.length > 0 && (<>
+          {H('⏳', 'Waiting on other people')}
+          {waits.map(t => <Li key={t.id}><Lnk t={t} /> <span className="muted">— {t['waiting-on'] || 'someone'}, {t['waiting-days'] ?? 0} day{(t['waiting-days'] ?? 0) === 1 ? '' : 's'}</span></Li>)}
+        </>)}
+
+        {H('🧭', 'A suggested plan')}
+        <div className="tline" style={{ marginTop: 8 }}>
+          {plan.map((slot, i) => (
+            <div key={i} className={`slot ${slot.k === 'lunch' ? 'free' : slot.k}`} onClick={() => slot.id && openPeek(slot.id)} style={slot.id ? { cursor: 'pointer' } : undefined}>
+              <span className="h">{hm(slot.h)}</span>{slot.l} <span className="muted">· {minutesText(slot.d)}</span>
+            </div>
+          ))}
         </div>
-      ))}
-
-      {deadlines.length > 0 && (<>
-        <h3 className="bh">Deadlines this week</h3>
-        {deadlines.map(t => <TaskRow key={t.id} task={t} o={{ where: true }} />)}
-      </>)}
-
-      {waits.length > 0 && (<>
-        <h3 className="bh">Waiting on others</h3>
-        {waits.slice(0, 6).map(t => <TaskRow key={t.id} task={t} o={{ where: true }} />)}
-      </>)}
-
-      <h3 className="bh">Plan</h3>
-      <p>Block time for the three above first{meetings.length ? ', around your meetings' : ''}. <button className="tlink" onClick={() => nativeAction('planDay')}>Plan My Day</button> lays it out on your calendar, and <button className="tlink" onClick={() => nav('home')}>Home</button> has the full list.</p>
+        <div className="tbtns" style={{ marginTop: 12 }}>
+          <button className="tbtn pri" onClick={() => nativeAction('planDay')}><Icon name="sun" size={14} /> Adjust in Plan My Day</button>
+          <button className="tbtn" onClick={() => nav('home')}>Go to Home</button>
+        </div>
+        <div className="blk" style={{ marginTop: 20 }}><div className="body muted" style={{ fontSize: 13 }}>Written from your to-dos, calendar and agent activity. It updates as things change.</div></div>
+      </div>
     </div>
   )
+}
+
+const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+
+/** Lays the top three, then the rest of Today, into the gaps between meetings from 9:00. */
+function briefPlan(top: Task[], today: Task[], meetings: CalendarEvent[]) {
+  const mins = (iso: string) => { const d = new Date(iso); return d.getHours() * 60 + d.getMinutes() }
+  const evs = meetings.filter(e => !e['all-day']).map(e => ({ s: mins(e.start), e: mins(e.end), t: e.title }))
+  const todo = [...top, ...today.filter(t => t.status === 'open' && t.list !== 'evening' && !top.some(x => x.id === t.id))].slice(0, 6)
+  const slots: { h: number; l: string; k: string; d: number; id?: string }[] = []
+  let cur = Math.max(9 * 60, new Date().getHours() < 9 ? 0 : 9 * 60), i = 0
+  while (cur < 18 * 60 && i < todo.length) {
+    const m = todo[i].estimate_minutes || 30
+    const clash = evs.find(e => e.s < cur + m && e.e > cur)
+    if (clash) { slots.push({ h: clash.s, l: clash.t, k: 'ev', d: clash.e - clash.s }); cur = Math.max(cur, clash.e); evs.splice(evs.indexOf(clash), 1); continue }
+    slots.push({ h: cur, l: todo[i].title, k: 'tk', d: m, id: todo[i].id }); cur += m; i++
+    if (cur >= 12 * 60 + 30 && cur < 13 * 60 + 30 && !slots.some(s => s.k === 'lunch')) { slots.push({ h: cur, l: 'Lunch', k: 'lunch', d: 45 }); cur += 45 }
+  }
+  evs.forEach(e => slots.push({ h: e.s, l: e.t, k: 'ev', d: e.e - e.s }))
+  return slots.sort((a, b) => a.h - b.h)
 }
 
 export function Scratchpad() {

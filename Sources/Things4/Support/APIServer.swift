@@ -203,12 +203,20 @@ final class APIServer {
                 return .ok(try ThingsAPI.putBrief(object, source: source))
             case ("GET", "brief", 1):
                 return .ok(ThingsAPI.getBrief(request.query["date"] as? String))
+            case ("PATCH", "ui", 2) where parts[1] == "meta":
+                TaskStore.shared.updateWorkspaceMeta(object)
+                return .ok(TaskStore.shared.workspaceMeta)
             case ("GET", "ui", 2) where parts[1] == "state":
                 return .ok(ThingsAPI.uiState())
             case ("GET", "agents", 1):
                 return .ok(ThingsAPI.agents())
             case ("GET", "agents", 3) where parts[2] == "tasks":
                 return .ok(try ThingsAPI.agentTasks(parts[1], project: request.query["project"] as? String))
+            case ("POST", "projects", 3) where parts[2] == "headings":
+                let project = try ThingsAPI.item(parts[1])
+                guard let title = ThingsAPI.string(object, "title"), !title.isEmpty else { throw ThingsAPI.Failure("A heading needs a title.") }
+                let heading = TaskStore.shared.createHeading(title: title, projectID: project.id, areaID: nil)
+                return HTTPResponse(status: 201, body: ThingsAPI.encode(heading))
             case ("GET", "projects", 3) where parts[2] == "overview":
                 return .ok(try ThingsAPI.overview(parts[1]))
             case ("PATCH", "tasks", 2), ("PUT", "tasks", 2):

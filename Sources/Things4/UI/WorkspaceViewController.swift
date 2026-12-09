@@ -4,7 +4,7 @@ import WebKit
 /// The new workspace design: a web interface (things4/web) shown inside the Things window.
 /// It reads and writes through the same API routes as agents, in-process and without a
 /// token, so every change goes through TaskStore: one source of truth, with undo.
-final class WorkspaceViewController: NSViewController, WKScriptMessageHandler, WKNavigationDelegate {
+final class WorkspaceViewController: NSViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     private(set) var webView: WKWebView!
     private var changeTimer: Timer?
 
@@ -29,6 +29,7 @@ final class WorkspaceViewController: NSViewController, WKScriptMessageHandler, W
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
         let web = WorkspaceWebView(frame: NSRect(x: 0, y: 0, width: 1240, height: 800), configuration: config)
         web.navigationDelegate = self
+        web.uiDelegate = self
         web.setValue(false, forKey: "drawsBackground")
         web.allowsBackForwardNavigationGestures = false
         webView = web
@@ -123,6 +124,26 @@ final class WorkspaceViewController: NSViewController, WKScriptMessageHandler, W
             return
         }
         decisionHandler(.allow)
+    }
+
+    // alert(), confirm() and prompt() from the page become native sheets.
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.runModal()
+        completionHandler()
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = message
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        completionHandler(alert.runModal() == .alertFirstButtonReturn)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+        completionHandler(Prompt.text(title: prompt, message: "", placeholder: "", initial: defaultText ?? "", button: "OK"))
     }
 
     /// Avoids a retain cycle between the content controller and this view controller.

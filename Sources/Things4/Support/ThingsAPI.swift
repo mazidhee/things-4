@@ -527,6 +527,7 @@ enum ThingsAPI {
             "events": events,
             "agents": Agents.builtin.map { ["name": $0.name, "symbol": $0.symbol] },
             "scratchpad": store.scratchpad,
+            "meta": store.workspaceMeta,
             "brief": store.brief(for: day(Date()) ?? "").map { ["markdown": $0.markdown, "source": $0.source ?? "", "written": timestamp($0.modified) ?? ""] } as Any,
             "preferences": ["appearance": Preferences.appearance.rawValue, "ai": Preferences.aiEnabled]
         ]

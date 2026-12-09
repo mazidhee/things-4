@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react'
 import { useWS } from '../lib/context'
 import type { Task } from '../lib/types'
 import * as A from '../lib/actions'
@@ -122,9 +122,10 @@ export function TaskRow({ task, o = {}, selected, onSelect }: { task: Task; o?: 
 }
 
 /** A list of rows plus Things' "New To-Do" line that types straight into the list. */
-export function TaskList({ tasks, o, target, addLabel = 'New To-Do' }: { tasks: Task[]; o?: RowOptions; target?: A.Target; addLabel?: string }) {
+export function TaskList({ tasks, o, target, addLabel = 'New To-Do', startAdding, hideAddLine }: { tasks: Task[]; o?: RowOptions; target?: A.Target; addLabel?: string; startAdding?: number; hideAddLine?: boolean }) {
   const { refresh, toast } = useWS()
   const [adding, setAdding] = useState(false)
+  useEffect(() => { if (startAdding) setAdding(true) }, [startAdding])
   const [text, setText] = useState('')
 
   const commit = async (again: boolean) => {
@@ -157,7 +158,7 @@ export function TaskList({ tasks, o, target, addLabel = 'New To-Do' }: { tasks: 
           </div>
         )}
       </div>
-      {target && !adding && (
+      {target && !adding && !hideAddLine && (
         <button className="addline" onClick={() => setAdding(true)}><Icon name="plus" size={14} /> {addLabel}</button>
       )}
     </>

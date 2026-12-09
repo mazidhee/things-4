@@ -15,7 +15,7 @@ export function Face({ who, size = 's', title }: { who: string; size?: 's' | 'm'
   const label = title ?? who
   if (id && !broken) {
     return (
-      <span className={`av ${size} face`} title={label}>
+      <span className={`av ${size} face nf`} title={label}>
         <img src={`faces/${id}.png`} alt="" onError={() => setBroken(true)} />
       </span>
     )

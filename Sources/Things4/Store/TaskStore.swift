@@ -947,6 +947,26 @@ final class TaskStore {
         commit(task, actionName: "Set Link")
     }
 
+    // MARK: - Workspace look
+
+    /// The workspace design's own settings: emoji icons for areas and projects, favourites.
+    /// One JSON object, so the design can grow without a migration each time.
+    var workspaceMeta: [String: Any] {
+        guard let body = (try? db.query("SELECT body FROM pages WHERE id = 'workspace-meta'"))?.first?["body"] as? String,
+              let object = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any] else { return [:] }
+        return object
+    }
+
+    /// Merges keys into the workspace settings (a null value removes the key).
+    func updateWorkspaceMeta(_ changes: [String: Any]) {
+        var meta = workspaceMeta
+        for (key, value) in changes { if value is NSNull { meta.removeValue(forKey: key) } else { meta[key] = value } }
+        let body = (try? JSONSerialization.data(withJSONObject: meta)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+        try? db.run("INSERT INTO pages (id, body, modified) VALUES ('workspace-meta', ?, ?) ON CONFLICT(id) DO UPDATE SET body=excluded.body, modified=excluded.modified",
+                    [body, Date().timeIntervalSince1970])
+        notifyStoreChange()
+    }
+
     // MARK: - Daily brief
 
     /// A brief written by an agent (Plain) for a day, shown on Home and the Brief page.

@@ -1,17 +1,21 @@
+import { useState } from 'react'
 import { nativeAction } from '../lib/api'
+import { agentNews, todaysEvents, top3 } from '../lib/brief'
 import { useWS } from '../lib/context'
-import { addDays, dayString, MO, MONTHS, minutesText, startOfToday, timeOf, WD, WEEKDAYS, ago } from '../lib/dates'
+import { addDays, ago, dayString, MO, MONTHS, minutesText, startOfToday, timeOf, WD, WEEKDAYS } from '../lib/dates'
+import { iconFor } from '../lib/icons'
 import * as L from '../lib/lists'
 import type { CalendarEvent, Task } from '../lib/types'
 import { Face } from '../components/Face'
 import { Icon } from '../components/Icon'
+import { TagBar } from '../components/TagBar'
 import { Empty, TaskList } from '../components/TaskRow'
 
-export function EventStrip({ events }: { events: CalendarEvent[] }) {
+export function EventStrip({ events, style }: { events: CalendarEvent[]; style?: React.CSSProperties }) {
   if (!events.length) return null
   const now = new Date()
   return (
-    <div className="tev">
+    <div className="tev" style={style}>
       {events.map(e => (
         <div key={e.id} className={`e ${new Date(e.end) < now ? 'past' : ''}`}>
           <span className="b" style={{ background: e.color }} />
@@ -29,78 +33,129 @@ export function visible(list: Task[], justDone: Set<string>, all: Task[]) {
   return [...list, ...kept]
 }
 
+export function BriefTeaser() {
+  const { state, nav } = useWS()
+  const top = top3(state)
+  const news = agentNews(state)
+  const asks = L.waitingOnYou(state).length
+  const meetings = todaysEvents(state).length
+  return (
+    <button className="xbrief" onClick={() => nav('brief')}>
+      <span className="xbi">📰</span>
+      <span className="xbt"><b>Today’s brief</b> · {top.length ? `start with “${top[0].t.title}”` : 'a clear day'} · {meetings} meeting{meetings === 1 ? '' : 's'} · {news.length ? `${news[0].agent} ${news[0].verb} ${news[0].done ? 'a task' : 'work'}` : 'agents quiet overnight'}{asks ? ` · ${asks} question${asks === 1 ? '' : 's'} for you` : ''}</span>
+      <span className="xbgo">Read ›</span>
+    </button>
+  )
+}
+
 export function Home() {
   const { state, justDone, openPeek, nav } = useWS()
+  const [tag, setTag] = useState<string | null>(null)
+  const [addDay, setAddDay] = useState(0)
+  const [addEve, setAddEve] = useState(0)
   const now = new Date(), h = now.getHours()
   const greet = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
-  const today = L.today(state)
-  const shown = visible(today, justDone, state.tasks)
-  const day = shown.filter(t => t.list !== 'evening' && !(t.status !== 'open' && t.evening))
-  const eve = shown.filter(t => t.list === 'evening' || (t.status !== 'open' && t.evening))
-  const est = today.reduce((a, t) => a + (t.estimate_minutes ?? 0), 0)
+  const all = visible(L.today(state), justDone, state.tasks)
+  const shown = tag ? all.filter(t => t.tags.includes(tag)) : all
+  const isEve = (t: Task) => t.list === 'evening' || (t.status !== 'open' && !!t.evening)
+  const day = shown.filter(t => !isEve(t)), eve = shown.filter(isEve)
+  const open = shown.filter(t => t.status === 'open')
+  const est = open.reduce((a, t) => a + (t.estimate_minutes ?? 0), 0)
   const asks = L.waitingOnYou(state)
-  const todayEvents = state.events.filter(e => dayString(new Date(e.start)) === state.today)
+  const running = state.tasks.filter(t => t.status === 'open' && t.agent && t.state === 'in-progress')
   const next = [1, 2, 3].map(i => {
     const d = addDays(startOfToday(), i), key = dayString(d)
-    return { d, tasks: L.upcoming(state).filter(t => t['start-date'] === key), events: state.events.filter(e => dayString(new Date(e.start)) === key) }
+    return { i, d, tasks: L.upcoming(state).filter(t => t['start-date'] === key), events: state.events.filter(e => dayString(new Date(e.start)) === key) }
   }).filter(x => x.tasks.length || x.events.length)
-  const working = state.tasks.filter(t => t.status === 'open' && t.agent && t.state === 'in-progress')
+  const recent = [...state.tasks.filter(t => t.type === 'project' && t.status === 'open')]
+    .sort((a, b) => b.modified.localeCompare(a.modified)).slice(0, 6)
+  const secH = (icon: React.ReactNode, title: string, extra?: React.ReactNode, id?: string) => (
+    <div className="tg-h" id={id}>{icon} {title}<span className="grow" />{extra}</div>
+  )
 
   return (
     <div className="page nocover">
       <div className="page-head" style={{ paddingTop: 40 }}>
-        <button className="xbrief" onClick={() => nav('brief')} style={{ width: '100%', textAlign: 'left' }}>
-          <span>📰</span><span><b>Today’s brief</b> <span className="muted">· {today.length} to-do{today.length === 1 ? '' : 's'}, {todayEvents.length} meeting{todayEvents.length === 1 ? '' : 's'}{asks.length ? `, ${asks.length} question${asks.length === 1 ? '' : 's'} for you` : ''}</span></span>
-        </button>
+        <BriefTeaser />
         <div className="muted" style={{ fontSize: 14, fontWeight: 500, marginTop: 22 }}>{WEEKDAYS[now.getDay()]} {now.getDate()} {MONTHS[now.getMonth()]}</div>
         <h1 className="title" style={{ marginTop: 2 }}>{greet}</h1>
-        <div className="tsub">{today.length} to-do{today.length === 1 ? '' : 's'} today{est ? ` · ${minutesText(est)} planned` : ''}{asks.length ? ` · ${asks.length} waiting on you` : ''}</div>
+        <div className="tsub">
+          {open.length} to-do{open.length === 1 ? '' : 's'} today{est ? ` · ${minutesText(est)} planned` : ''}
+          {asks.length > 0 && <> · <button className="xlinkb" onClick={() => document.getElementById('home-asks')?.scrollIntoView({ behavior: 'smooth' })}>{asks.length} waiting on you</button></>}
+        </div>
         <div className="tbtns">
           <button className="tbtn pri" onClick={() => nativeAction('planDay')}><Icon name="sun" size={14} /> Plan My Day</button>
           <span style={{ flex: 1 }} />
           <button className="tbtn ghost" title="⌥⌘D" onClick={() => nativeAction('shutdown')}><Icon name="moon" size={14} /> Shut down</button>
           <button className="tbtn ghost" title="⌥⌘R" onClick={() => nativeAction('review')}><Icon name="check" size={14} /> Weekly review</button>
         </div>
-        <EventStrip events={todayEvents} />
+        <EventStrip events={todaysEvents(state)} />
       </div>
-
-      <div className="tg-h">⭐ Today</div>
-      {day.length || eve.length ? <TaskList tasks={day} o={{ where: true }} target={{ kind: 'list', list: 'today' }} />
-        : <><Empty emoji="☀️" title="Nothing left for today." text="Plan your day, or move a to-do here with When › Today." /><TaskList tasks={[]} target={{ kind: 'list', list: 'today' }} /></>}
+      <TagBar tasks={all} tag={tag} onTag={setTag} />
+      {secH('⭐', 'Today', <button className="ga" title="New to-do (⌘N)" onClick={() => setAddDay(n => n + 1)}><Icon name="plus" size={14} /></button>)}
+      {!day.length && !eve.length && <Empty emoji="☀️" title="Nothing left for today." text="Plan your day, or move a to-do here with ⌘T." />}
+      <TaskList tasks={day} o={{ where: true }} target={{ kind: 'list', list: 'today' }} startAdding={addDay} />
       {(eve.length > 0 || day.length > 0) && (<>
-        <div className="tg-h eve">☾ This Evening<span className="gc">{eve.length}</span></div>
-        <TaskList tasks={eve} o={{ where: true }} target={{ kind: 'list', list: 'evening' }} addLabel="New evening to-do" />
+        <div className="tg-h eve">☾ This Evening<span className="gc">{eve.length}</span><span className="grow" />
+          <button className="ga" title="New evening to-do" onClick={() => setAddEve(n => n + 1)}><Icon name="plus" size={14} /></button></div>
+        <TaskList tasks={eve} o={{ where: true }} target={{ kind: 'list', list: 'evening' }} startAdding={addEve} hideAddLine />
       </>)}
 
-      {asks.length > 0 && (<>
-        <div className="tg-h"><Icon name="comment" size={15} /> Waiting on you<span className="gc">{asks.length}</span></div>
-        <div className="panel">
-          {asks.map(({ task, question }) => (
-            <div key={task.id} className="it" onClick={() => openPeek(task.id)}>
-              <Face who={question.author} size="m" />
+      {asks.length > 0 && (
+        <div id="home-asks">
+          {secH(<Icon name="comment" size={15} />, 'Waiting on you', <span className="gc">{asks.length}</span>)}
+          <div className="panel">
+            {asks.map(({ task, question }) => (
+              <div key={task.id} className="it" onClick={() => openPeek(task.id)}>
+                <Face who={question.author} size="m" />
+                <div className="ib2">
+                  <div className="l1"><b>{question.author}</b> asked about <b>{task.title}</b></div>
+                  <div className="q ask">{question.text}</div>
+                  <div className="l2">{task.project ? `${iconFor(state, task.project.id, task.project.title, 'project')} ${task.project.title}` : '🔒 Personal'} · {ago(question.created)}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {running.length > 0 && (<>
+        {secH('▶', 'Working in the background')}
+        <div className="panel" style={{ padding: 4 }}>
+          {running.map(t => (
+            <div key={t.id} className="it" onClick={() => openPeek(t.id)}>
+              <Face who={t.agent!} size="m" />
               <div className="ib2">
-                <div className="l1"><b>{question.author}</b> asked about <b>{task.title}</b></div>
-                <div className="q ask">{question.text}</div>
-                <div className="l2">{L.place(task) || 'Personal'} · {ago(question.created)}</div>
+                <div className="l1"><b>{t.agent}</b> is working on <b>{t.title}</b></div>
+                <div className="l2">{(state.comments[t.id] ?? []).filter(c => c.kind === 'update').slice(-1)[0]?.text ?? 'Started'} · {ago(t.modified)}</div>
               </div>
             </div>
           ))}
         </div>
       </>)}
 
-      {working.length > 0 && (<>
-        <div className="tg-h">▶ Agents working</div>
-        <TaskList tasks={working} o={{ where: true }} />
-      </>)}
-
-      <div className="tg-h">📅 Next 3 days<span className="grow" /><button className="xlinkb" onClick={() => nav('upcoming')}>Open Upcoming</button></div>
-      {next.length ? next.map(({ d, tasks, events }) => (
-        <div key={d.toISOString()}>
-          <div className="tg-h sub">{d.getTime() === addDays(startOfToday(), 1).getTime() ? 'Tomorrow' : WD[d.getDay()]}<span className="gc">{d.getDate()} {MO[d.getMonth()]}</span></div>
-          <EventStrip events={events} />
+      {secH('📅', 'Next 3 days', <button className="xlinkb" onClick={() => nav('upcoming')}>Open Upcoming</button>)}
+      {next.length ? next.map(({ i, d, tasks, events }) => (
+        <div key={i}>
+          <div className="tg-h sub">{i === 1 ? 'Tomorrow' : WD[d.getDay()]}<span className="gc">{d.getDate()} {MO[d.getMonth()]}</span></div>
+          <EventStrip events={events} style={{ margin: '4px 0' }} />
           <TaskList tasks={tasks} o={{ where: true }} />
         </div>
       )) : <div className="muted" style={{ fontSize: 14, padding: '6px 0' }}>Nothing scheduled.</div>}
+
+      {recent.length > 0 && (<>
+        {secH('🕘', 'Recently visited')}
+        <div className="cards" style={{ marginTop: 8 }}>
+          {recent.map(p => (
+            <button key={p.id} className="rc" onClick={() => nav('project:' + p.id)}>
+              <div className="rcv" style={{ background: 'var(--hover)' }} />
+              <div className="rci">{iconFor(state, p.id, p.title, 'project')}</div>
+              <div className="rct">{p.title}</div>
+              <div className="rcm">{ago(p.modified)}</div>
+            </button>
+          ))}
+        </div>
+      </>)}
     </div>
   )
 }

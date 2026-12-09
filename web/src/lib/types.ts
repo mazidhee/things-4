@@ -68,4 +68,6 @@ export interface UIState {
   agents: { name: string; symbol: string }[]
   scratchpad: string
   preferences: { appearance: 'system' | 'light' | 'dark'; ai: boolean }
+  meta: Record<string, unknown>
+  brief?: { markdown: string; source: string; written: string } | null
 }

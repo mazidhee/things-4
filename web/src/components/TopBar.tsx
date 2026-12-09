@@ -1,4 +1,5 @@
-import { nativeAction } from '../lib/api'
+import { api, nativeAction } from '../lib/api'
+import { favorites, iconFor } from '../lib/icons'
 import { useWS } from '../lib/context'
 import { addDays, dayString, MO, relativeDay, startOfToday, timeOf, WD } from '../lib/dates'
 import * as L from '../lib/lists'
@@ -6,8 +7,12 @@ import { Icon } from './Icon'
 import { MenuItem, Popover, usePop } from './Popover'
 
 export function TopBar({ onMenu }: { onMenu: () => void }) {
-  const { state, page, nav } = useWS()
+  const { state, page, nav, refresh } = useWS()
   const [cal, openCal, closeCal] = usePop()
+  const [more, openMore, closeMore] = usePop()
+  const favs = favorites(state)
+  const favID = page.startsWith('project:') ? page.slice(8) : page.startsWith('area:') ? page.slice(5) : null
+  const isFav = !!favID && favs.includes(favID)
   const crumbs = crumbsFor(page, state)
 
   return (
@@ -19,13 +24,27 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
         {crumbs.map((c, i) => (
           <span key={i} style={{ display: 'contents' }}>
             {i > 0 && <span className="sep">/</span>}
-            {c.to ? <button className="crumb" onClick={() => nav(c.to!)}>{c.icon && <span className="e">{c.icon}</span>}{c.label}</button>
-              : <span className="crumb">{c.icon && <span className="e">{c.icon}</span>}{c.label}</span>}
+            {c.to ? <button className="crumb" onClick={() => nav(c.to!)}>{c.svg && <Icon name={c.svg} size={14} />}{c.icon && <span className="e">{c.icon}</span>}{c.svg ? ' ' : ''}{c.label}</button>
+              : <span className="crumb">{c.svg && <Icon name={c.svg} size={14} />}{c.icon && <span className="e">{c.icon}</span>}{c.svg ? ' ' : ''}{c.label}</span>}
           </span>
         ))}
       </div>
       <button className="ib" title="Upcoming" onClick={e => openCal(e.currentTarget)}><Icon name="cal" /></button>
       <button className="ib" title="Quick Entry (⌃Space)" onClick={() => nativeAction('quickEntry')}><Icon name="plus" /></button>
+      <span className="xtsep" />
+      {favID && (
+        <button className={`ib ${isFav ? 'on' : ''}`} title={isFav ? 'Remove from Favorites' : 'Add to Favorites'}
+          onClick={async () => { await api('PATCH', '/ui/meta', { favorites: isFav ? favs.filter(f => f !== favID) : [...favs, favID] }); refresh() }}>
+          <Icon name="star" /></button>
+      )}
+      <button className="ib" title="More" onClick={e => openMore(e.currentTarget)}><Icon name="dots" /></button>
+      {more && (
+        <Popover anchor={more} onClose={closeMore}>
+          <MenuItem hint="⌘K" onClick={() => { closeMore(); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true })) }}>🔍 Search</MenuItem>
+          <MenuItem onClick={() => { closeMore(); nativeAction('settings') }}>⚙️ Settings…</MenuItem>
+          <MenuItem hint="⌘0" onClick={() => { closeMore(); nativeAction('classic') }}>↩︎ Classic design</MenuItem>
+        </Popover>
+      )}
       {cal && (
         <Popover anchor={cal} onClose={closeCal} width={360}>
           <div className="ph" style={{ display: 'flex', alignItems: 'center' }}>Upcoming<span style={{ flex: 1 }} /></div>
@@ -66,13 +85,13 @@ function UpcomingItem({ id, title, close }: { id: string; title: string; close: 
   )
 }
 
-type Crumb = { label: string; icon?: string; to?: string }
+type Crumb = { label: string; icon?: string; svg?: string; to?: string }
 
 function crumbsFor(page: string, state: ReturnType<typeof useWS>['state']): Crumb[] {
   const personal: Crumb = { label: 'Personal', icon: '🔒', to: 'tasks' }
-  if (page === 'home') return [{ label: 'Home', icon: '🏠' }]
-  if (page === 'brief') return [{ label: 'Home', icon: '🏠', to: 'home' }, { label: 'Today’s brief', icon: '📰' }]
-  if (page === 'inbox') return [{ label: 'Inbox', icon: '📥' }]
+  if (page === 'home') return [{ label: 'Home', svg: 'home' }]
+  if (page === 'brief') return [{ label: 'Home', svg: 'home', to: 'home' }, { label: 'Today’s brief', icon: '📰' }]
+  if (page === 'inbox') return [{ label: 'Inbox', svg: 'inbox' }]
   if (page === 'tasks') return [personal, { label: 'Tasks', icon: '🗂️' }]
   if (page === 'upcoming') return [personal, { label: 'Upcoming', icon: '📅' }]
   if (page === 'scratchpad') return [personal, { label: 'Scratchpad', icon: '📝' }]
@@ -81,12 +100,13 @@ function crumbsFor(page: string, state: ReturnType<typeof useWS>['state']): Crum
   if (page.startsWith('tag:')) return [personal, { label: page.slice(4), icon: '🏷️' }]
   if (page.startsWith('area:')) {
     const a = state.areas.find(x => x.id === page.slice(5))
-    return [personal, { label: a?.title ?? 'Area', icon: '📂' }]
+    return [personal, { label: a?.title ?? 'Area', icon: a ? iconFor(state, a.id, a.title, 'area') : '📂' }]
   }
   if (page.startsWith('project:')) {
     const p = state.tasks.find(x => x.id === page.slice(8))
     const a = p?.['area-id'] ? state.areas.find(x => x.id === p['area-id']) : undefined
-    return [personal, ...(a ? [{ label: a.title, icon: '📂', to: 'area:' + a.id }] : []), { label: p?.title ?? 'Project', icon: '◔' }]
+    return [personal, ...(a ? [{ label: a.title, icon: iconFor(state, a.id, a.title, 'area'), to: 'area:' + a.id }] : []),
+      { label: p?.title ?? 'Project', icon: p ? iconFor(state, p.id, p.title, 'project') : '📄' }]
   }
   return [{ label: 'Home' }]
 }

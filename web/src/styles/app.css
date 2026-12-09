@@ -17,9 +17,6 @@
 .tlink{color:inherit;text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px}
 .tlink:hover{text-decoration-color:var(--fg2)}
 .search-res .mi.on{background:var(--hover)}
-/* Notion Faces exports have generous margins; zoom so the face fills the disc like Notion shows it. */
-.av.face{background:#fff}
-.av.face img{transform:scale(1.32)}
 .tprio{margin-right:4px}
 /* Below 760px the sidebar hides; leave room for the window's traffic lights. */
 @media (max-width: 760px){ .native .top{padding-left:76px} }

@@ -1,4 +1,8 @@
 import { useState } from 'react'
+import { api } from '../lib/api'
+import { EMOJI_CHOICES, iconFor } from '../lib/icons'
+import { Markdown } from '../components/Markdown'
+import { Popover, usePop } from '../components/Popover'
 import { useWS } from '../lib/context'
 import * as A from '../lib/actions'
 import { relativeDay, minutesText } from '../lib/dates'
@@ -11,20 +15,30 @@ import { Checkbox, Empty, PriorityMark, Ring, TagPill, TaskList } from '../compo
 
 const COLUMNS = [['backlog', 'Backlog'], ['todo', 'To Do'], ['in-progress', 'In Progress'], ['waiting', 'Waiting'], ['done', 'Done']] as const
 
-function PageNotes({ task }: { task: Task }) {
+/** A project's brief: shown formatted like a Notion page; click to edit the Markdown. */
+export function PageNotes({ task, placeholder = 'Write a brief: what this is, why, what done looks like…' }: { task: Task; placeholder?: string }) {
   const { refresh } = useWS()
   const [v, setV] = useState(task.notes)
+  const [editing, setEditing] = useState(false)
+  if (!editing) {
+    return (
+      <div className="blocks page-notes" onClick={() => setEditing(true)} style={{ cursor: 'text', minHeight: 28 }}>
+        {task.notes.trim() ? <Markdown text={task.notes} /> : <div className="blk t-p"><div className="body muted">{placeholder}</div></div>}
+      </div>
+    )
+  }
   return (
-    <textarea className="notes-area page-notes" value={v} placeholder="Write a brief: what this is, why, what done looks like…"
+    <textarea autoFocus className="notes-area page-notes" value={v} placeholder={placeholder}
       onChange={e => { setV(e.target.value); e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = e.currentTarget.scrollHeight + 'px' }}
       ref={el => { if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px' } }}
-      onBlur={async () => { if (v !== task.notes) { await A.update(task.id, { notes: v }); refresh() } }} />
+      onBlur={async () => { setEditing(false); if (v !== task.notes) { await A.update(task.id, { notes: v }); refresh() } }} />
   )
 }
 
 export function Project({ id }: { id: string }) {
   const { state, refresh, nav, justDone, openPeek } = useWS()
   const [view, setView] = useState<'list' | 'board' | 'table'>('list')
+  const [addTop, setAddTop] = useState(0)
   const p = state.tasks.find(t => t.id === id)
   if (!p) return <div className="page nocover"><Empty emoji="🔍" title="This project isn’t here any more." /></div>
   const prog = L.progress(state, id)
@@ -36,13 +50,13 @@ export function Project({ id }: { id: string }) {
   return (
     <div className="page nocover">
       <div className="page-head">
-        <div className="icon-big"><Ring ratio={prog.ratio} size={64} /></div>
+        <IconPicker id={id} icon={iconFor(state, id, p.title, 'project')} />
         <h1 className="title" contentEditable suppressContentEditableWarning spellCheck={false}
           onBlur={async e => { const v = e.currentTarget.textContent?.trim(); if (v && v !== p.title) { await A.update(id, { title: v }); refresh() } }}>{p.title}</h1>
         <div className="tsub">
-          <span>{prog.done} of {prog.total} done</span>
+          <Ring ratio={prog.ratio} size={16} /><span>{prog.done} of {prog.total} done</span>
           {p.deadline && <span className="due">⚑ {relativeDay(p.deadline, true)}</span>}
-          {area && <button className="crumb" onClick={() => nav('area:' + area.id)}>▢ {area.title}</button>}
+          {area && <button className="crumb" onClick={() => nav('area:' + area.id)}>{iconFor(state, area.id, area.title, 'area')} {area.title}</button>}
           <span style={{ flex: 1 }} />
           {p.status === 'open' && <button className="tbtn" onClick={async () => { await A.complete(id); refresh() }}><Icon name="check" size={14} /> Complete Project</button>}
         </div>
@@ -56,9 +70,15 @@ export function Project({ id }: { id: string }) {
               <button key={v} className={`vt ${view === v ? 'on' : ''}`} onClick={() => setView(v)}><Icon name={v} size={15} />{v[0].toUpperCase() + v.slice(1)}</button>
             ))}
           </div>
+          <div className="tools">
+            <button className="ib" title="New heading" onClick={async () => {
+              const title = prompt('Heading name'); if (title) { await api('POST', `/projects/${id}/headings`, { title }); refresh() }
+            }}><Icon name="text" /></button>
+            <span className="newbtn"><button onClick={() => { setView('list'); setAddTop(n => n + 1) }}>New</button></span>
+          </div>
         </div>
         {view === 'list' && (<>
-          <TaskList tasks={kids.filter(t => !t['heading-id'])} target={{ kind: 'project', id }} />
+          <TaskList tasks={kids.filter(t => !t['heading-id'])} target={{ kind: 'project', id }} startAdding={addTop} />
           {heads.map(h => {
             const ks = kids.filter(t => t['heading-id'] === h.id)
             return (
@@ -117,6 +137,26 @@ export function Project({ id }: { id: string }) {
   )
 }
 
+/** The page icon: click for a choice of emoji, like Notion. */
+export function IconPicker({ id, icon }: { id: string; icon: string }) {
+  const { state, refresh } = useWS()
+  const [anchor, open, close] = usePop()
+  const icons = (state.meta?.icons as Record<string, string> | undefined) ?? {}
+  return (<>
+    <div className="icon-big" title="Change icon" onClick={e => open(e.currentTarget)} style={{ cursor: 'pointer' }}>{icon}</div>
+    {anchor && (
+      <Popover anchor={anchor} onClose={close} width={292}>
+        <div className="ph">Choose an icon</div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: 2, padding: '2px 8px 6px' }}>
+          {EMOJI_CHOICES.map(e => (
+            <button key={e} className="ib" style={{ fontSize: 20, height: 32 }} onClick={async () => { close(); await api('PATCH', '/ui/meta', { icons: { ...icons, [id]: e } }); refresh() }}>{e}</button>
+          ))}
+        </div>
+      </Popover>
+    )}
+  </>)
+}
+
 export function Area({ id }: { id: string }) {
   const { state, nav } = useWS()
   const a = state.areas.find(x => x.id === id)
@@ -125,12 +165,13 @@ export function Area({ id }: { id: string }) {
   const loose = L.areaTodos(state, id)
   return (
     <div className="page nocover">
-      <div className="page-head"><div className="icon-big">📂</div><h1 className="title">{a.title}</h1></div>
+      <div className="page-head"><IconPicker id={a.id} icon={iconFor(state, a.id, a.title, 'area')} /><h1 className="title">{a.title}</h1>
+        <div className="tsub">{ps.length} project{ps.length === 1 ? '' : 's'} · {loose.length} to-do{loose.length === 1 ? '' : 's'}</div></div>
       {ps.length > 0 && <div className="tg-h">Projects<span className="gc">{ps.length}</span></div>}
       <div className="tl">
         {ps.map(p => (
           <div key={p.id} className="tr" onClick={() => nav('project:' + p.id)}>
-            <Ring ratio={L.progress(state, p.id).ratio} size={18} />
+            <span style={{ width: 18, textAlign: 'center' }}>{iconFor(state, p.id, p.title, 'project')}</span>
             <span className="tt"><span className="tx">{p.title}</span></span>
             <span className="tm"><span className="muted" style={{ fontSize: 12.5 }}>{L.progress(state, p.id).done}/{L.progress(state, p.id).total}</span></span>
           </div>
