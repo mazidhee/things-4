@@ -14,6 +14,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var appearanceItems: [AppearanceMode: NSMenuItem] = [:]
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Use the bundle's icon for the Dock directly, so a stale macOS icon cache can't show an old one.
+        if let url = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"), let icon = NSImage(contentsOf: url) {
+            NSApp.applicationIconImage = icon
+        }
         buildMenu()
         MainWindowController.shared.showWindow(nil)
         MainWindowController.shared.window?.makeKeyAndOrderFront(nil)

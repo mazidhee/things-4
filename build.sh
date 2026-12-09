@@ -91,6 +91,9 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
+# A new build number every build, so macOS refreshes its cached icon and metadata.
+/usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(date +%Y%m%d%H%M)" "$APP_BUNDLE/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${THINGS4_VERSION:-1.8}" "$APP_BUNDLE/Contents/Info.plist"
 
 echo "==> Signing (ad hoc)"
 # Pin the designated requirement to the bundle ID: the default ad-hoc requirement is the
