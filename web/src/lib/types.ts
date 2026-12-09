@@ -1,0 +1,71 @@
+export type ListName = 'inbox' | 'today' | 'evening' | 'upcoming' | 'anytime' | 'someday' | 'logbook' | 'trash' | 'ideas'
+export type Flow = 'backlog' | 'todo' | 'in-progress' | 'waiting' | 'done' | 'canceled'
+export type Priority = 'none' | 'low' | 'medium' | 'high' | 'urgent'
+
+export interface ChecklistItem { id: string; title: string; completed: boolean }
+
+export interface Task {
+  id: string
+  type: 'to-do' | 'project' | 'heading' | 'idea'
+  title: string
+  notes: string
+  status: 'open' | 'completed' | 'canceled' | 'trashed'
+  list: ListName
+  bucket: 'inbox' | 'anytime' | 'someday' | 'scheduled'
+  index: number
+  evening?: boolean
+  tags: string[]
+  checklist: ChecklistItem[]
+  created: string
+  modified: string
+  'start-date'?: string
+  deadline?: string
+  reminder?: string
+  'completed-at'?: string
+  repeat?: string
+  'project-id'?: string
+  'area-id'?: string
+  'heading-id'?: string
+  project?: { id: string; title: string }
+  area?: { id: string; title: string }
+  state?: Flow
+  priority?: Priority
+  estimate_minutes?: number
+  'waiting-on'?: string
+  'waiting-days'?: number
+  person?: string
+  agent?: string
+  'left-off'?: string
+  'left-off-at'?: string
+  tracked_minutes?: number
+  'comment-count'?: number
+  'open-questions'?: number
+  progress?: { done: number; total: number }
+  stage?: 'raw' | 'researching' | 'ready'
+}
+
+export interface Area { id: string; title: string; index: number }
+
+export interface Comment {
+  id: string
+  author: string
+  'from-user': boolean
+  kind: 'comment' | 'question' | 'update'
+  text: string
+  created: string
+  answered?: boolean
+}
+
+export interface CalendarEvent { id: string; title: string; start: string; end: string; 'all-day': boolean; calendar: string; color: string }
+
+export interface UIState {
+  today: string
+  tasks: Task[]
+  areas: Area[]
+  tags: { name: string; color: string }[]
+  comments: Record<string, Comment[]>
+  events: CalendarEvent[]
+  agents: { name: string; symbol: string }[]
+  scratchpad: string
+  preferences: { appearance: 'system' | 'light' | 'dark'; ai: boolean }
+}

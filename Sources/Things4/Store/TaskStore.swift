@@ -184,6 +184,9 @@ final class TaskStore {
         if !columns.contains("agent") {
             try? db.run("ALTER TABLE tasks ADD COLUMN agent TEXT;")
         }
+        if !columns.contains("link") {
+            try? db.run("ALTER TABLE tasks ADD COLUMN link TEXT;")
+        }
         try? db.run("CREATE TABLE IF NOT EXISTS pages (id TEXT PRIMARY KEY, body TEXT NOT NULL DEFAULT '', modified REAL NOT NULL);")
         try? db.run("""
         CREATE TABLE IF NOT EXISTS comments (
@@ -291,7 +294,8 @@ final class TaskStore {
                 resumeNote: row["resume_note"] as? String,
                 resumeAt: (row["resume_at"] as? Double).map { Date(timeIntervalSince1970: $0) },
                 waitingSince: (row["waiting_since"] as? Double).map { Date(timeIntervalSince1970: $0) },
-                agent: row["agent"] as? String
+                agent: row["agent"] as? String,
+                link: row["link"] as? String
             )
         } ?? []
     }
@@ -304,8 +308,8 @@ final class TaskStore {
         INSERT INTO tasks (id, type, title, notes, status, bucket, start_date, deadline,
                            project_id, area_id, heading_id, idx, created, modified, completed_at,
                            evening, repeat_rule, reminder, stage, priority, estimate, waiting_on, blocked_by, idea_stage,
-                           person, resume_note, resume_at, waiting_since, agent)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                           person, resume_note, resume_at, waiting_since, agent, link)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
             type=excluded.type, title=excluded.title, notes=excluded.notes, status=excluded.status,
             bucket=excluded.bucket, start_date=excluded.start_date, deadline=excluded.deadline,
@@ -315,7 +319,7 @@ final class TaskStore {
             reminder=excluded.reminder, stage=excluded.stage, priority=excluded.priority,
             estimate=excluded.estimate, waiting_on=excluded.waiting_on, blocked_by=excluded.blocked_by,
             idea_stage=excluded.idea_stage, person=excluded.person, resume_note=excluded.resume_note,
-            resume_at=excluded.resume_at, waiting_since=excluded.waiting_since, agent=excluded.agent;
+            resume_at=excluded.resume_at, waiting_since=excluded.waiting_since, agent=excluded.agent, link=excluded.link;
         """, [
             task.id, task.type.rawValue, task.title, task.notes, task.status.rawValue,
             task.bucket.rawValue, task.startDate?.timeIntervalSince1970, task.deadline?.timeIntervalSince1970,
@@ -326,7 +330,7 @@ final class TaskStore {
             task.stage.rawValue, task.priority.rawValue, task.estimate, task.waitingOn, task.blockedBy,
             task.isIdea ? task.ideaStage.rawValue : nil,
             task.person, task.resumeNote, task.resumeAt?.timeIntervalSince1970, task.waitingSince?.timeIntervalSince1970,
-            task.agent
+            task.agent, task.link
             ])
         } catch {
             NSLog("Things 4 persist failed: \(error.localizedDescription)")
@@ -932,6 +936,34 @@ final class TaskStore {
         guard task.agent != value else { return }
         task.agent = value
         commit(task, actionName: value == nil ? "Unassign Agent" : "Assign to \(value!)")
+    }
+
+    func setLink(_ id: String, _ link: String?) {
+        guard var task = task(id) else { return }
+        let trimmed = link?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        guard task.link != value else { return }
+        task.link = value
+        commit(task, actionName: "Set Link")
+    }
+
+    // MARK: - Daily brief
+
+    /// A brief written by an agent (Plain) for a day, shown on Home and the Brief page.
+    func brief(for day: String) -> (markdown: String, source: String?, modified: Date)? {
+        guard let row = (try? db.query("SELECT body, modified FROM pages WHERE id = ?", ["brief:" + day]))?.first,
+              let body = row["body"] as? String, let data = body.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let markdown = object["markdown"] as? String else { return nil }
+        return (markdown, object["source"] as? String, Date(timeIntervalSince1970: row["modified"] as? Double ?? 0))
+    }
+
+    func setBrief(day: String, markdown: String, source: String?) {
+        let object: [String: Any] = ["markdown": markdown, "source": source ?? ""]
+        let body = (try? JSONSerialization.data(withJSONObject: object)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+        try? db.run("INSERT INTO pages (id, body, modified) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET body=excluded.body, modified=excluded.modified",
+                    ["brief:" + day, body, Date().timeIntervalSince1970])
+        notifyStoreChange()
     }
 
     private lazy var commentsByTask: [String: [TaskComment]] = {

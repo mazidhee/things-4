@@ -160,6 +160,12 @@ enum Preferences {
         set { defaults.set(newValue, forKey: "pref.askWhereLeftOff"); changed() }
     }
 
+    /// The new workspace design (the web interface) instead of the classic Things layout.
+    static var newDesign: Bool {
+        get { defaults.object(forKey: "pref.newDesign") as? Bool ?? false }
+        set { defaults.set(newValue, forKey: "pref.newDesign") }
+    }
+
     static var logImmediately: Bool {
         get { defaults.object(forKey: "pref.logImmediately") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "pref.logImmediately"); changed() }

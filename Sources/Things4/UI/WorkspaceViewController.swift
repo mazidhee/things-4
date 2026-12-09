@@ -1,0 +1,153 @@
+import AppKit
+import WebKit
+
+/// The new workspace design: a web interface (things4/web) shown inside the Things window.
+/// It reads and writes through the same API routes as agents, in-process and without a
+/// token, so every change goes through TaskStore: one source of truth, with undo.
+final class WorkspaceViewController: NSViewController, WKScriptMessageHandler, WKNavigationDelegate {
+    private(set) var webView: WKWebView!
+    private var changeTimer: Timer?
+
+    /// The built interface inside the app bundle, or a dev server from THINGS4_WEB_URL.
+    static var entryURL: URL? {
+        if let dev = ProcessInfo.processInfo.environment["THINGS4_WEB_URL"], let url = URL(string: dev) { return url }
+        return Bundle.main.resourceURL?.appendingPathComponent("web/index.html")
+    }
+
+    static var isAvailable: Bool {
+        guard let url = entryURL else { return false }
+        return !url.isFileURL || FileManager.default.fileExists(atPath: url.path)
+    }
+
+    override func loadView() {
+        let config = WKWebViewConfiguration()
+        let controller = WKUserContentController()
+        controller.add(WeakHandler(self), name: "things")
+        // The interface knows it's inside the app before any of its scripts run.
+        controller.addUserScript(WKUserScript(source: "window.__THINGS_NATIVE__ = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        config.userContentController = controller
+        config.preferences.setValue(true, forKey: "developerExtrasEnabled")
+        let web = WorkspaceWebView(frame: NSRect(x: 0, y: 0, width: 1240, height: 800), configuration: config)
+        web.navigationDelegate = self
+        web.setValue(false, forKey: "drawsBackground")
+        web.allowsBackForwardNavigationGestures = false
+        webView = web
+        view = web
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        NotificationCenter.default.addObserver(self, selector: #selector(storeChanged), name: .storeDidChange, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(storeChanged), name: .preferencesChanged, object: nil)
+        guard let url = Self.entryURL else { return }
+        if url.isFileURL {
+            webView.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
+        } else {
+            webView.load(URLRequest(url: url))
+        }
+    }
+
+    deinit { NotificationCenter.default.removeObserver(self) }
+
+    /// Tells the interface to refetch; several quick changes become one refresh.
+    @objc private func storeChanged() {
+        changeTimer?.invalidate()
+        changeTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: false) { [weak self] _ in
+            self?.webView.evaluateJavaScript("window.__thingsChanged && window.__thingsChanged()")
+        }
+    }
+
+    /// Messages: {id, method, path, body} → the API → window.__thingsReply(id, status, body).
+    /// {native: "…"} asks the app to do something only it can (Quick Entry, settings, the old design).
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let object = message.body as? [String: Any] else { return }
+        if let action = object["native"] as? String {
+            native(action, object)
+            return
+        }
+        guard let id = object["id"] as? Int, let method = object["method"] as? String, let path = object["path"] as? String else { return }
+        var bodyData = Data()
+        if let body = object["body"], !(body is NSNull) {
+            bodyData = (try? JSONSerialization.data(withJSONObject: body, options: [.fragmentsAllowed])) ?? Data()
+        }
+        var query: [String: Any] = [:]
+        var cleanPath = path
+        if let mark = path.firstIndex(of: "?") {
+            cleanPath = String(path[..<mark])
+            for pair in path[path.index(after: mark)...].split(separator: "&") {
+                let bits = pair.split(separator: "=", maxSplits: 1).map { String($0).removingPercentEncoding ?? String($0) }
+                if bits.count == 2 { query[bits[0]] = bits[1] }
+            }
+        }
+        let request = HTTPRequest(method: method.uppercased(), path: cleanPath, query: query, headers: [:], body: bodyData)
+        let response = APIServer.shared.respond(to: request, trusted: true)
+        let payload = response.body.flatMap { try? JSONSerialization.data(withJSONObject: $0, options: [.fragmentsAllowed, .withoutEscapingSlashes]) }
+            .flatMap { String(data: $0, encoding: .utf8) } ?? "null"
+        webView.evaluateJavaScript("window.__thingsReply(\(id), \(response.status), \(payload))")
+    }
+
+    private func native(_ action: String, _ object: [String: Any]) {
+        switch action {
+        case "quickEntry": QuickEntryWindowController.shared.toggle()
+        case "settings": SettingsWindowController.shared.showWindow(nil)
+        case "classic": MainWindowController.setDesign(newDesign: false)
+        case "log": print(object["text"] as? String ?? ""); fflush(stdout)
+        case "done":
+            let failures = object["failures"] as? Int ?? 1
+            print(failures == 0 ? "All web checks passed." : "\(failures) web check(s) failed.")
+            fflush(stdout)
+            exit(failures == 0 ? 0 : 1)
+        case "drag":
+            // The top bar is web content, so the page asks for the window drag itself.
+            if let web = webView as? WorkspaceWebView, let down = web.lastMouseDown { view.window?.performDrag(with: down) }
+        case "zoom": view.window?.performZoom(nil)
+        case "planDay": PlanDayWindowController.shared.show()
+        case "shutdown": ShutdownController.shared.show()
+        case "review": WeeklyReviewController.shared.show()
+        case "turnIntoTasks": ScratchpadReviewController.shared.show()
+        case "breakDown": if let id = object["id"] as? String { BreakDownController.shared.show(taskID: id) }
+        case "focus": if let id = object["id"] as? String { FocusTimer.shared.start(taskID: id, minutes: object["minutes"] as? Int ?? 25) }
+        case "undo": TaskStore.shared.undoManager.undo()
+        case "redo": TaskStore.shared.undoManager.redo()
+        case "open":
+            if let raw = object["url"] as? String, let url = URL(string: raw) { NSWorkspace.shared.open(url) }
+        default: NSLog("Things 4 web: unknown native action \(action)")
+        }
+    }
+
+    // Links to other sites open in the browser; the interface itself stays put.
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if navigationAction.navigationType == .linkActivated, let url = navigationAction.request.url, !url.isFileURL {
+            NSWorkspace.shared.open(url)
+            decisionHandler(.cancel)
+            return
+        }
+        decisionHandler(.allow)
+    }
+
+    /// Avoids a retain cycle between the content controller and this view controller.
+    private final class WeakHandler: NSObject, WKScriptMessageHandler {
+        weak var target: WKScriptMessageHandler?
+        init(_ target: WKScriptMessageHandler) { self.target = target }
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            target?.userContentController(controller, didReceive: message)
+        }
+    }
+}
+
+/// Remembers the last mouse-down so a drag that starts on the web top bar can move the window.
+final class WorkspaceWebView: WKWebView {
+    private(set) var lastMouseDown: NSEvent?
+    override func mouseDown(with event: NSEvent) {
+        lastMouseDown = event
+        super.mouseDown(with: event)
+    }
+}
+
+extension NSColor {
+    /// "#RRGGBB" in sRGB, for the web interface.
+    var hexString: String {
+        guard let rgb = usingColorSpace(.sRGB) else { return "#888888" }
+        return String(format: "#%02X%02X%02X", Int(rgb.redComponent * 255), Int(rgb.greenComponent * 255), Int(rgb.blueComponent * 255))
+    }
+}

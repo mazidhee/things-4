@@ -1,0 +1,180 @@
+import { useState } from 'react'
+import { useWS } from '../lib/context'
+import { addDays, ago, dayString, MONTHS, parseDay, relativeDay, startOfToday, WD } from '../lib/dates'
+import * as L from '../lib/lists'
+import type { Task } from '../lib/types'
+import { Face } from '../components/Face'
+import { Empty, TaskList, TaskRow } from '../components/TaskRow'
+import { EventStrip, visible } from './Home'
+
+export function PageHead({ icon, title, sub, children }: { icon: string; title: string; sub?: React.ReactNode; children?: React.ReactNode }) {
+  return (
+    <div className="page-head">
+      <div className="icon-big">{icon}</div>
+      <h1 className="title">{title}</h1>
+      {sub && <div className="tsub">{sub}</div>}
+      {children}
+    </div>
+  )
+}
+
+export function Inbox() {
+  const { state, justDone } = useWS()
+  const [tab, setTab] = useState<'captured' | 'updates'>('captured')
+  const captured = visible(L.inbox(state), justDone, state.tasks)
+  const updates = Object.entries(state.comments)
+    .flatMap(([id, cs]) => cs.filter(c => !c['from-user']).map(c => ({ c, task: state.tasks.find(t => t.id === id) })))
+    .filter(x => x.task).sort((a, b) => b.c.created.localeCompare(a.c.created)).slice(0, 60)
+  const asks = L.waitingOnYou(state).length
+  return (
+    <div className="page nocover">
+      <div className="page-head" style={{ paddingTop: 56 }}>
+        <h1 className="title">Inbox</h1>
+        <div className="views" style={{ margin: '10px 0 4px', borderBottom: '1px solid var(--line)', paddingBottom: 8 }}>
+          <button className={`vt ${tab === 'captured' ? 'on' : ''}`} onClick={() => setTab('captured')}>📥 Captured {captured.length > 0 && <span className="muted" style={{ fontWeight: 400 }}>{L.inbox(state).length}</span>}</button>
+          <button className={`vt ${tab === 'updates' ? 'on' : ''}`} onClick={() => setTab('updates')}>🔔 Updates {asks > 0 && <span className="xbadge">{asks}</span>}</button>
+        </div>
+      </div>
+      {tab === 'captured' ? (<>
+        <div className="muted" style={{ fontSize: 14, margin: '6px 0 2px' }}>To-dos you captured. Give each a When, move it to a project, or hand it to an agent.</div>
+        {captured.length ? <TaskList tasks={captured} target={{ kind: 'list', list: 'inbox' }} />
+          : <><Empty emoji="📥" title="Inbox zero." text="Add something below, or press ⌃Space from anywhere." /><TaskList tasks={[]} target={{ kind: 'list', list: 'inbox' }} /></>}
+      </>) : (
+        updates.length ? updates.map(({ c, task }) => <UpdateItem key={c.id} author={c.author} verb={c.kind === 'question' ? (c.answered ? 'asked' : 'asked you') : c.kind === 'update' ? 'posted an update on' : 'commented on'}
+          task={task!} text={c.text} when={c.created} ask={c.kind === 'question' && !c.answered} />)
+          : <div className="muted" style={{ padding: '20px 0' }}>You’re all caught up.</div>
+      )}
+    </div>
+  )
+}
+
+function UpdateItem({ author, verb, task, text, when, ask }: { author: string; verb: string; task: Task; text: string; when: string; ask: boolean }) {
+  const { openPeek } = useWS()
+  return (
+    <div className={`it ${ask ? 'unread' : ''}`} onClick={() => openPeek(task.id)}>
+      <Face who={author} size="l" />
+      <div className="ib2">
+        <div className="l1"><b>{author}</b> {verb} <b>{task.title}</b></div>
+        <div className={`q ${ask ? 'ask' : ''}`}>{text}</div>
+        <div className="l2">{L.place(task) || 'Personal'} · {ago(when)}</div>
+      </div>
+    </div>
+  )
+}
+
+const TASK_VIEWS = [['anytime', 'Anytime'], ['someday', 'Someday'], ['active', 'Active'], ['logbook', 'Logbook'], ['trash', 'Trash'], ['people', 'By person']] as const
+type TaskView = typeof TASK_VIEWS[number][0]
+
+export function Tasks() {
+  const { state, justDone } = useWS()
+  const [view, setView] = useState<TaskView>('anytime')
+  const [tag, setTag] = useState<string | null>(null)
+  let body: React.ReactNode
+  const filter = (ts: Task[]) => (tag ? ts.filter(t => t.tags.includes(tag)) : ts)
+  if (view === 'anytime' || view === 'someday') {
+    const list = filter(visible(view === 'anytime' ? L.anytime(state) : L.someday(state), justDone, state.tasks))
+    body = <Grouped tasks={list} view={view} />
+  } else if (view === 'active') {
+    const list = filter(L.active(state))
+    body = list.length ? <TaskList tasks={list} o={{ where: true }} /> : <Empty emoji="▶" title="Nothing in progress." text="Set a to-do’s Status to In Progress or Waiting and it shows here." />
+  } else if (view === 'logbook') {
+    const list = filter(L.logbook(state)).slice(0, 300)
+    const byDay = new Map<string, Task[]>()
+    list.forEach(t => { const k = t['completed-at']?.slice(0, 10) ?? ''; byDay.set(k, [...(byDay.get(k) ?? []), t]) })
+    body = list.length ? [...byDay.entries()].map(([d, ts]) => (
+      <div key={d}><div className="tg-h sub">{d ? relativeDay(d, true) : 'Earlier'}<span className="gc">{ts.length}</span></div><TaskList tasks={ts} o={{ where: true }} /></div>
+    )) : <Empty emoji="📗" title="The Logbook is empty." text="Completed and canceled to-dos end up here." />
+  } else if (view === 'trash') {
+    const list = L.trashed(state)
+    body = list.length ? <TaskList tasks={list} /> : <Empty emoji="🗑️" title="Trash is empty." />
+  } else {
+    const people = new Map<string, Task[]>()
+    L.todos(state).filter(t => t.status === 'open').forEach(t => {
+      for (const who of [t.person, t.state === 'waiting' ? t['waiting-on'] : undefined]) if (who) people.set(who, [...(people.get(who) ?? []), t])
+    })
+    body = people.size ? [...people.entries()].sort((a, b) => b[1].length - a[1].length).map(([who, ts]) => (
+      <div key={who}><div className="tg-h">{who}<span className="gc">{ts.length}</span></div><TaskList tasks={filter(ts)} o={{ where: true }} /></div>
+    )) : <Empty emoji="👥" title="No one here yet." text="Set For or Waiting on a person and they appear here." />
+  }
+  const tags = [...new Set(L.todos(state).filter(t => t.status === 'open').flatMap(t => t.tags))].sort()
+  return (
+    <div className="page nocover">
+      <PageHead icon="🗂️" title="Tasks" />
+      <div className="views" style={{ margin: '0 0 6px', borderBottom: '1px solid var(--line)', paddingBottom: 8 }}>
+        {TASK_VIEWS.map(([k, l]) => <button key={k} className={`vt ${view === k ? 'on' : ''}`} onClick={() => setView(k)}>{l}</button>)}
+      </div>
+      {tags.length > 0 && view !== 'trash' && (
+        <div className="tbar">
+          <button className={`vt ${tag ? '' : 'on'}`} onClick={() => setTag(null)}>All</button>
+          {tags.map(t => <button key={t} className={`vt ${tag === t ? 'on' : ''}`} onClick={() => setTag(t)}>{t}</button>)}
+        </div>
+      )}
+      {body}
+    </div>
+  )
+}
+
+/** Anytime and Someday: loose to-dos first, then each area and project, like Things. */
+function Grouped({ tasks, view }: { tasks: Task[]; view: 'anytime' | 'someday' }) {
+  const { state, nav } = useWS()
+  const loose = tasks.filter(t => !t['project-id'] && !t['area-id'] && t.type === 'to-do')
+  const groups: { key: string; title: string; to?: string; tasks: Task[] }[] = []
+  for (const a of state.areas) {
+    const ts = tasks.filter(t => t['area-id'] === a.id && !t['project-id'])
+    if (ts.length) groups.push({ key: a.id, title: a.title, to: 'area:' + a.id, tasks: ts })
+  }
+  for (const p of state.tasks.filter(t => t.type === 'project')) {
+    const ts = tasks.filter(t => t['project-id'] === p.id)
+    if (ts.length) groups.push({ key: p.id, title: p.title, to: 'project:' + p.id, tasks: ts })
+  }
+  if (!tasks.length) return <Empty emoji={view === 'anytime' ? '🗂️' : '📦'} title={view === 'anytime' ? 'Nothing here.' : 'Someday is empty.'} />
+  return (<>
+    <TaskList tasks={loose} target={{ kind: 'list', list: view }} />
+    {groups.map(g => (
+      <div key={g.key}>
+        <div className="tg-h"><button onClick={() => g.to && nav(g.to)}>{g.title}</button><span className="gc">{g.tasks.length}</span></div>
+        <TaskList tasks={g.tasks} />
+      </div>
+    ))}
+  </>)
+}
+
+export function Upcoming() {
+  const { state } = useWS()
+  const list = L.upcoming(state)
+  const days = Array.from({ length: 7 }, (_, i) => addDays(startOfToday(), i + 1))
+  const later = list.filter(t => t['start-date'] && parseDay(t['start-date']) > days[6])
+  const months = new Map<string, Task[]>()
+  later.forEach(t => { const d = parseDay(t['start-date']!); const k = `${MONTHS[d.getMonth()]} ${d.getFullYear()}`; months.set(k, [...(months.get(k) ?? []), t]) })
+  return (
+    <div className="page nocover">
+      <PageHead icon="📅" title="Upcoming" sub="Scheduled to-dos and events, by the day they start." />
+      {days.map((d, i) => {
+        const key = dayString(d)
+        const ts = list.filter(t => t['start-date'] === key)
+        const evs = state.events.filter(e => dayString(new Date(e.start)) === key)
+        return (
+          <div key={key}>
+            <div className="tg-h"><span className="num">{d.getDate()}</span>{i === 0 ? 'Tomorrow' : WD[d.getDay()]}</div>
+            <EventStrip events={evs} />
+            <TaskList tasks={ts} target={{ kind: 'date', day: key }} addLabel="New" />
+          </div>
+        )
+      })}
+      {[...months.entries()].map(([m, ts]) => (
+        <div key={m}><div className="tg-h">{m}<span className="gc">{ts.length}</span></div>{ts.map(t => <TaskRow key={t.id} task={t} o={{ date: true }} />)}</div>
+      ))}
+    </div>
+  )
+}
+
+export function TagPage({ tag }: { tag: string }) {
+  const { state } = useWS()
+  const list = L.todos(state).filter(t => t.status === 'open' && t.tags.includes(tag))
+  return (
+    <div className="page nocover">
+      <PageHead icon="🏷️" title={tag} sub={`${list.length} open`} />
+      <TaskList tasks={list} o={{ where: true }} />
+    </div>
+  )
+}

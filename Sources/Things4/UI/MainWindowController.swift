@@ -44,9 +44,26 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
         window.center()
 
         self.init(window: window, state: state)
-        window.contentViewController = root
+        window.contentViewController = Preferences.newDesign && WorkspaceViewController.isAvailable ? workspace : root
         window.delegate = self
         if state === AppState.primary { window.setFrameAutosaveName("Things4.MainWindow") }
+    }
+
+    /// The new design for this window, made the first time it's shown.
+    private(set) lazy var workspace = WorkspaceViewController()
+
+    var showsWorkspace: Bool { window?.contentViewController === workspace }
+
+    /// Switches every window between the workspace design and the classic layout.
+    static func setDesign(newDesign: Bool) {
+        let useNew = newDesign && WorkspaceViewController.isAvailable
+        Preferences.newDesign = useNew
+        for controller in [shared] + extra {
+            guard let window = controller.window else { continue }
+            let frame = window.frame
+            window.contentViewController = useNew ? controller.workspace : controller.root
+            window.setFrame(frame, display: true)
+        }
     }
 
     func windowWillClose(_ notification: Notification) {

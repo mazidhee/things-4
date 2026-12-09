@@ -114,8 +114,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         updateBadge()
         if CommandLine.arguments.contains("--uitest") { UITest.run() }
 
+        if let index = CommandLine.arguments.firstIndex(of: "--webtest"), CommandLine.arguments.count > index + 1,
+           let script = try? String(contentsOfFile: CommandLine.arguments[index + 1], encoding: .utf8) {
+            // Drives the workspace design with a JavaScript test that clicks and types like a person.
+            MainWindowController.setDesign(newDesign: true)
+            MainWindowController.shared.showWindow(nil)
+            print("webtest: loading \(WorkspaceViewController.entryURL?.absoluteString ?? "nothing")"); fflush(stdout)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                // Wrapped so the script's promise isn't returned to WebKit (it can't pass one back).
+                MainWindowController.shared.workspace.webView.evaluateJavaScript(script + "\n;0") { _, error in
+                    if let error { print("webtest script error: \(error)"); fflush(stdout); exit(1) }
+                }
+            }
+            return
+        }
         if let index = CommandLine.arguments.firstIndex(of: "--snapshot") {
             let path = CommandLine.arguments.count > index + 1 ? CommandLine.arguments[index + 1] : "snapshot.png"
+            if let web = CommandLine.arguments.firstIndex(of: "--snapshot-web") {
+                // The workspace design: open a page (and optionally a to-do's peek), then capture the web view.
+                let pageID = CommandLine.arguments.count > web + 1 ? CommandLine.arguments[web + 1] : "home"
+                snapshotWorkspace(page: pageID, path: path)
+                return
+            }
             if CommandLine.arguments.contains("--snapshot-ai") {
                 NotificationCenter.default.post(name: .aiPanelToggle, object: nil)
             }
@@ -231,6 +251,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         view.cacheDisplay(in: view.bounds, to: rep)
         guard let data = rep.representation(using: .png, properties: [:]) else { return }
         try? data.write(to: URL(fileURLWithPath: path))
+    }
+
+    private func snapshotWorkspace(page: String, path: String) {
+        let controller = MainWindowController.shared
+        MainWindowController.setDesign(newDesign: true)
+        controller.showWindow(nil)
+        let env = ProcessInfo.processInfo.environment
+        let size = NSSize(width: Double(env["THINGS4_SNAP_W"] ?? "") ?? 1240, height: Double(env["THINGS4_SNAP_H"] ?? "") ?? 800)
+        controller.window?.setContentSize(size)
+        let web = controller.workspace.webView!
+        let parts = page.split(separator: "|", maxSplits: 1).map(String.init)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            var script = "location.hash = \(Self.jsString(parts[0])); window.dispatchEvent(new HashChangeEvent('hashchange'));"
+            if parts.count > 1 { script += "setTimeout(() => window.__thingsOpenPeek && window.__thingsOpenPeek(\(Self.jsString(parts[1]))), 300);" }
+            web.evaluateJavaScript(script)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+                web.takeSnapshot(with: nil) { image, _ in
+                    if let image, let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
+                       let data = rep.representation(using: .png, properties: [:]) {
+                        try? data.write(to: URL(fileURLWithPath: path))
+                    }
+                    NSApp.terminate(nil)
+                }
+            }
+        }
+    }
+
+    private static func jsString(_ s: String) -> String {
+        let data = (try? JSONSerialization.data(withJSONObject: [s])) ?? Data("[\"\"]".utf8)
+        return String(String(data: data, encoding: .utf8)!.dropFirst().dropLast())
     }
 
     private func writeSettingsSnapshot(_ path: String) {
@@ -391,6 +441,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             viewMenu.addItem(entry)
         }
         viewMenu.addItem(.separator())
+        viewMenu.addItem(item("Workspace Design", #selector(toggleDesign), "0", target: self))
         viewMenu.addItem(item("Quick Find", #selector(focusSearch), "f", target: self))
         viewMenu.addItem(.separator())
         viewMenu.addItem(item("Show/Hide Sidebar", #selector(toggleSidebar), "/", target: self))
@@ -573,6 +624,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
               let list = BuiltinList(rawValue: raw) else { return }
         showMainWindow()
         AppState.shared.selection = .builtin(list)
+    }
+
+    @objc func toggleDesign() {
+        MainWindowController.setDesign(newDesign: !(MainWindowController.active ?? .shared).showsWorkspace)
     }
 
     @objc private func focusSearch() {

@@ -1,0 +1,26 @@
+/* Additions for the real app on top of the prototype's stylesheet. */
+#root{height:100%}
+.composer textarea{flex:1;min-height:24px;padding:3px 0;font:inherit;font-size:14px;line-height:1.5;border:0;outline:0;resize:none;background:transparent;color:inherit}
+.composer textarea::placeholder{color:var(--fg3)}
+.send:not(:disabled){opacity:1}
+.notes-area{width:100%;min-height:120px;border:0;outline:0;resize:none;background:transparent;color:inherit;font:inherit;font-size:16px;line-height:1.5;padding:0;overflow:hidden}
+.notes-area::placeholder{color:var(--fg3)}
+.page-notes{margin:4px 0 18px}
+.loading{display:grid;place-items:center;height:100%;color:var(--fg3);font-size:14px}
+.err{max-width:520px;margin:20vh auto;color:var(--fg2);font-size:14px;line-height:1.5}
+/* The native title bar sits over the top 28px; keep the sidebar's first row clear of the traffic lights. */
+.native .sb-top{padding-top:34px}
+.native .top{padding-left:12px;-webkit-app-region:drag}
+.scratch{width:100%;min-height:60vh;border:0;outline:0;resize:none;background:transparent;color:inherit;font:inherit;font-size:16px;line-height:1.6;padding:0}
+.bh{font-size:1.25em;font-weight:600;margin:26px 0 6px}
+.blist{margin:4px 0 8px;padding-left:22px;font-size:16px;line-height:1.6}
+.tlink{color:inherit;text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px}
+.tlink:hover{text-decoration-color:var(--fg2)}
+.search-res .mi.on{background:var(--hover)}
+/* Notion Faces exports have generous margins; zoom so the face fills the disc like Notion shows it. */
+.av.face{background:#fff}
+.av.face img{transform:scale(1.32)}
+.tprio{margin-right:4px}
+/* Below 760px the sidebar hides; leave room for the window's traffic lights. */
+@media (max-width: 760px){ .native .top{padding-left:76px} }
+.native .sb.on .sb-top{padding-top:34px}

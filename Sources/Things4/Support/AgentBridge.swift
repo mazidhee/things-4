@@ -94,6 +94,7 @@ enum AgentBridge {
         "waiting_on": ["type": "string", "description": "Who or what it is waiting on, e.g. Henry. Sets the state to waiting."],
         "person": ["type": "string", "description": "Who it's for or with, e.g. Feyikemi. It shows under their name in People."],
         "agent": ["type": "string", "description": "The AI agent it's handed to: Claude Code, Codex, Copilot, Gemini, Plain, or another name. That agent finds it with my_tasks."],
+        "link": ["type": "string", "description": "Where the work lives, e.g. the chat it came from (nod://chats/…) or a PR URL. Shown on the to-do."],
         "kind": ["type": "string", "enum": ["task", "bug", "feature", "chore", "design", "copy", "research"], "description": "What sort of work it is; bug, feature, chore, design, copy and research add that tag."]
     ]
 
@@ -131,6 +132,8 @@ enum AgentBridge {
              "inputSchema": schema(["title": ["type": "string"], "project": ["type": "string", "description": "Project title or id."],
                                     "steps": ["type": "string", "description": "How to reproduce, expected and actual. Markdown."],
                                     "priority": todoFields["priority"]!, "agent": todoFields["agent"]!], required: ["title", "project"])],
+            ["name": "write_brief", "description": "Write the user's daily brief (Markdown). It shows at the top of Home and on the Brief page in Things 4, replacing Things' own summary for that day.",
+             "inputSchema": schema(["markdown": ["type": "string"], "date": ["type": "string", "description": "YYYY-MM-DD; today if omitted."]], required: ["markdown"])],
             ["name": "list_agents", "description": "Every agent with work in Things: what each is waiting on the user for, has in progress, has queued and finished this week.",
              "inputSchema": schema([:])],
             ["name": "add_todo", "description": "Create a to-do in Things 4. Returns it with its id. Set agent to hand it to an agent, kind for bug/feature/chore.",
@@ -234,6 +237,7 @@ enum AgentBridge {
             if let agent = args["agent"] { body["agent"] = agent }
             return call("POST", "/tasks", body: body)
         case "list_agents": return call("GET", "/agents")
+        case "write_brief": return call("PUT", "/brief", body: args)
         case "add_todo": return call("POST", "/tasks", body: args)
         case "add_todos": return call("POST", "/tasks", body: args["todos"] ?? [])
         case "add_project": return call("POST", "/projects", body: args)

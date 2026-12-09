@@ -236,6 +236,7 @@ enum ThingsAPI {
             if let on = string(params, "waiting-on"), !on.isEmpty { ids.forEach { store.setWaiting($0, on: on) } }
             if let person = string(params, "person"), !person.isEmpty { ids.forEach { store.setPerson($0, person) } }
             if let agent = string(params, "agent"), !agent.isEmpty { ids.forEach { store.setAgent($0, agent) } }
+            if let link = string(params, "link") ?? string(params, "source-url"), !link.isEmpty { ids.forEach { store.setLink($0, link) } }
             if let flow = string(params, "state").flatMap(Flow.named) { ids.forEach { store.setFlow($0, flow) } }
             if bool(params, "completed") == true { ids.forEach(store.toggleCompletion) }
             else if bool(params, "canceled") == true { ids.forEach(store.cancel) }
@@ -469,6 +470,68 @@ enum ThingsAPI {
         ]
     }
 
+    // MARK: - Daily brief
+
+    /// PUT /v1/brief {date?, markdown, source?}: an agent's brief for a day (today if no date).
+    static func putBrief(_ raw: Params, source: String?) throws -> [String: Any] {
+        let params = normalize(raw)
+        guard let markdown = string(params, "markdown") ?? string(params, "text"), !markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw Failure("A brief needs markdown.")
+        }
+        let date = try string(params, "date").map { raw -> String in
+            guard let d = dayFormatter().date(from: raw) else { throw Failure("date is YYYY-MM-DD.") }
+            return day(d)!
+        } ?? day(Date())!
+        store.setBrief(day: date, markdown: markdown, source: Self.source(params) ?? source)
+        return getBrief(date)
+    }
+
+    static func getBrief(_ date: String?) -> [String: Any] {
+        let key = date ?? day(Date())!
+        guard let brief = store.brief(for: key) else { return ["date": key, "markdown": NSNull()] }
+        return ["date": key, "markdown": brief.markdown, "source": brief.source ?? "", "written": timestamp(brief.modified) ?? ""]
+    }
+
+    // MARK: - In-app web interface
+
+    /// Everything the web interface needs to draw, in one call. It's small (hundreds of rows)
+    /// and the interface asks again whenever the store changes.
+    static func uiState() -> [String: Any] {
+        let items = store.tasks.filter { !$0.isHeading || $0.status != .trashed }
+        var comments: [String: [[String: Any]]] = [:]
+        for task in items where !store.comments(task.id).isEmpty { comments[task.id] = store.comments(task.id).map(encode) }
+        let calendar = CalendarService.shared
+        var events: [[String: Any]] = []
+        if Preferences.calendarsEnabled {
+            for offset in 0..<8 {
+                let date = Date().startOfDay.addingDays(offset)
+                for event in calendar.events(on: date) {
+                    events.append(["id": event.id, "title": event.title, "start": timestamp(event.start) ?? "", "end": timestamp(event.end) ?? "",
+                                   "all-day": event.isAllDay, "calendar": event.calendarTitle, "color": event.color.hexString])
+                }
+            }
+        }
+        return [
+            "today": day(Date()) ?? "",
+            "tasks": items.map { task -> [String: Any] in
+                var out = encode(task)
+                if task.isHeading { out["type"] = "heading" }
+                if let projectID = task.projectID { out["project-id"] = projectID }
+                if let areaID = task.areaID { out["area-id"] = areaID }
+                if let headingID = task.headingID { out["heading-id"] = headingID }
+                return out
+            },
+            "areas": store.areas.sorted { $0.index < $1.index }.map { ["id": $0.id, "title": $0.title, "index": $0.index] },
+            "tags": store.allTags.map { ["name": $0, "color": store.tagColorMap[$0]?.rawValue ?? "none"] },
+            "comments": comments,
+            "events": events,
+            "agents": Agents.builtin.map { ["name": $0.name, "symbol": $0.symbol] },
+            "scratchpad": store.scratchpad,
+            "brief": store.brief(for: day(Date()) ?? "").map { ["markdown": $0.markdown, "source": $0.source ?? "", "written": timestamp($0.modified) ?? ""] } as Any,
+            "preferences": ["appearance": Preferences.appearance.rawValue, "ai": Preferences.aiEnabled]
+        ]
+    }
+
     // MARK: - Ideas
 
     /// `add-idea`: a page in Ideas with optional notes, area and stage (raw, researching, ready).
@@ -557,6 +620,8 @@ enum ThingsAPI {
                 }
             }
             strings(params, "append-checklist-items")?.forEach { store.addChecklistItem(id, title: $0) }
+            if let item = string(params, "toggle-checklist-item") { store.toggleChecklistItem(id, itemID: item) }
+            if let item = string(params, "delete-checklist-item") { store.deleteChecklistItem(id, itemID: item) }
 
             if let target {
                 store.move(id, toProject: target.projectID, areaID: target.areaID)
@@ -581,6 +646,7 @@ enum ThingsAPI {
             if let flow { store.setFlow(id, flow) }
             if params["person"] != nil { store.setPerson(id, string(params, "person")) }
             if params["agent"] != nil { store.setAgent(id, string(params, "agent")) }
+            if params["link"] != nil || params["source-url"] != nil { store.setLink(id, string(params, "link") ?? string(params, "source-url")) }
             if params["left-off"] != nil { store.setResumeNote(id, string(params, "left-off")) }
             if params["waiting-on"] != nil || params["blocked-by"] != nil {
                 let on = string(params, "waiting-on")
@@ -799,6 +865,9 @@ enum ThingsAPI {
             "modified": timestamp(task.modifiedAt) ?? "",
             "url": "things4:///show?id=\(task.id)"
         ]
+        out["index"] = task.index
+        out["bucket"] = task.bucket.rawValue
+        if task.isEvening { out["evening"] = true }
         if let start = task.startDate { out["start-date"] = day(start) }
         if let deadline = task.deadline { out["deadline"] = day(deadline) }
         if let reminder = task.reminder { out["reminder"] = timestamp(reminder) }
@@ -818,7 +887,13 @@ enum ThingsAPI {
             }
         }
         if let person = task.person { out["person"] = person }
-        if let agent = task.agent { out["agent"] = agent }
+        if let agent = task.agent {
+            out["agent"] = agent
+            // One word for an agent's to-do: queued, working, needs-you (an open question) or done.
+            out["agent-state"] = !task.isOpen ? (task.status == .completed ? "done" : task.status.rawValue)
+                : !store.openQuestions(task.id).isEmpty ? "needs-you" : task.flow == .progress || task.flow == .waiting ? "working" : "queued"
+        }
+        if let link = task.link { out["link"] = link }
         let comments = store.comments(task.id)
         if !comments.isEmpty {
             out["comment-count"] = comments.count

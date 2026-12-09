@@ -247,6 +247,8 @@ struct TaskItem: Identifiable, Equatable {
     var waitingSince: Date? = nil
     /// The AI agent this to-do is handed to ("Claude Code", "Plain"…).
     var agent: String? = nil
+    /// Where the work behind this to-do lives: a chat (nod://chats/…), a PR, a doc.
+    var link: String? = nil
 
     var flow: Flow {
         switch status {

@@ -7,3 +7,9 @@ dist/
 
 # Cultured Code artwork copied from a locally installed Things 3 (personal use only, never commit)
 assets/
+
+# Web workspace
+web/node_modules/
+web/dist/
+# Faces made on Notion Faces (personal avatars), copied in by build.sh
+web/public/faces/

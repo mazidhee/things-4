@@ -1,0 +1,143 @@
+import { useState } from 'react'
+import { useWS } from '../lib/context'
+import * as A from '../lib/actions'
+import { relativeDay, minutesText } from '../lib/dates'
+import * as L from '../lib/lists'
+import type { Task } from '../lib/types'
+import { Who } from '../components/Face'
+import { Icon } from '../components/Icon'
+import { FlowPill } from '../components/Peek'
+import { Checkbox, Empty, PriorityMark, Ring, TagPill, TaskList } from '../components/TaskRow'
+
+const COLUMNS = [['backlog', 'Backlog'], ['todo', 'To Do'], ['in-progress', 'In Progress'], ['waiting', 'Waiting'], ['done', 'Done']] as const
+
+function PageNotes({ task }: { task: Task }) {
+  const { refresh } = useWS()
+  const [v, setV] = useState(task.notes)
+  return (
+    <textarea className="notes-area page-notes" value={v} placeholder="Write a brief: what this is, why, what done looks like…"
+      onChange={e => { setV(e.target.value); e.currentTarget.style.height = 'auto'; e.currentTarget.style.height = e.currentTarget.scrollHeight + 'px' }}
+      ref={el => { if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px' } }}
+      onBlur={async () => { if (v !== task.notes) { await A.update(task.id, { notes: v }); refresh() } }} />
+  )
+}
+
+export function Project({ id }: { id: string }) {
+  const { state, refresh, nav, justDone, openPeek } = useWS()
+  const [view, setView] = useState<'list' | 'board' | 'table'>('list')
+  const p = state.tasks.find(t => t.id === id)
+  if (!p) return <div className="page nocover"><Empty emoji="🔍" title="This project isn’t here any more." /></div>
+  const prog = L.progress(state, id)
+  const kids = L.children(state, id).filter(t => t.status === 'open' || justDone.has(t.id))
+  const all = L.children(state, id)
+  const heads = L.headings(state, id)
+  const area = p['area-id'] ? state.areas.find(a => a.id === p['area-id']) : undefined
+
+  return (
+    <div className="page nocover">
+      <div className="page-head">
+        <div className="icon-big"><Ring ratio={prog.ratio} size={64} /></div>
+        <h1 className="title" contentEditable suppressContentEditableWarning spellCheck={false}
+          onBlur={async e => { const v = e.currentTarget.textContent?.trim(); if (v && v !== p.title) { await A.update(id, { title: v }); refresh() } }}>{p.title}</h1>
+        <div className="tsub">
+          <span>{prog.done} of {prog.total} done</span>
+          {p.deadline && <span className="due">⚑ {relativeDay(p.deadline, true)}</span>}
+          {area && <button className="crumb" onClick={() => nav('area:' + area.id)}>▢ {area.title}</button>}
+          <span style={{ flex: 1 }} />
+          {p.status === 'open' && <button className="tbtn" onClick={async () => { await A.complete(id); refresh() }}><Icon name="check" size={14} /> Complete Project</button>}
+        </div>
+      </div>
+      <PageNotes key={p.id} task={p} />
+      <div className="db">
+        <div className="db-title">To-Dos</div>
+        <div className="db-head">
+          <div className="views">
+            {(['list', 'board', 'table'] as const).map(v => (
+              <button key={v} className={`vt ${view === v ? 'on' : ''}`} onClick={() => setView(v)}><Icon name={v} size={15} />{v[0].toUpperCase() + v.slice(1)}</button>
+            ))}
+          </div>
+        </div>
+        {view === 'list' && (<>
+          <TaskList tasks={kids.filter(t => !t['heading-id'])} target={{ kind: 'project', id }} />
+          {heads.map(h => {
+            const ks = kids.filter(t => t['heading-id'] === h.id)
+            return (
+              <div key={h.id}>
+                <div className="tg-h"><span>{h.title}</span><span className="gc">{ks.filter(t => t.status === 'open').length}</span></div>
+                <TaskList tasks={ks} target={{ kind: 'project', id, heading: h.id }} />
+              </div>
+            )
+          })}
+        </>)}
+        {view === 'board' && (
+          <div className="board">
+            {COLUMNS.map(([k]) => {
+              const rs = all.filter(t => (t.status === 'completed' ? 'done' : t.status === 'canceled' ? 'canceled' : t.state) === k)
+              return (
+                <div className="col" key={k}
+                  onDragOver={e => e.preventDefault()}
+                  onDrop={async e => { const tid = e.dataTransfer.getData('text/plain'); if (tid) { await A.update(tid, k === 'done' ? { completed: true } : { state: k, completed: false }); refresh() } }}>
+                  <div className="col-h"><FlowPill flow={k} /><span className="muted">{rs.length}</span></div>
+                  {rs.map(t => (
+                    <div key={t.id} className="card" draggable onDragStart={e => e.dataTransfer.setData('text/plain', t.id)} onClick={() => openPeek(t.id)}>
+                      <div className="ct">{t.title}</div>
+                      <div className="cp">{t.agent && <Who name={t.agent} />}<PriorityMark priority={t.priority} />{t.tags.slice(0, 2).map(x => <TagPill key={x} name={x} />)}
+                        {t.deadline && <span className="due">⚑ {relativeDay(t.deadline)}</span>}</div>
+                    </div>
+                  ))}
+                </div>
+              )
+            })}
+          </div>
+        )}
+        {view === 'table' && (
+          <div className="tbl-wrap">
+            <table className="tbl">
+              <thead><tr>{[['text', 'Name'], ['status', 'Status'], ['cal', 'When'], ['cal', 'Deadline'], ['select', 'Priority'], ['sort', 'Estimate'], ['select', 'Tags'], ['person', 'Agent']].map(([i, l]) => (
+                <th key={l}><span className="h"><Icon name={i} size={14} />{l}</span></th>))}</tr></thead>
+              <tbody>
+                {all.map(t => (
+                  <tr key={t.id}>
+                    <td className="t cell" onClick={() => openPeek(t.id)}><span className="tx"><Checkbox task={t} /> {t.title}</span></td>
+                    <td className="cell"><FlowPill flow={t.status === 'completed' ? 'done' : t.status === 'canceled' ? 'canceled' : t.state} /></td>
+                    <td className="cell">{t.list === 'evening' ? 'This Evening' : t['start-date'] ? relativeDay(t['start-date']) : t.bucket === 'someday' ? 'Someday' : ''}</td>
+                    <td className="cell">{t.deadline ? <span className="due">{relativeDay(t.deadline)}</span> : ''}</td>
+                    <td className="cell"><PriorityMark priority={t.priority} /></td>
+                    <td className="cell">{minutesText(t.estimate_minutes)}</td>
+                    <td className="cell">{t.tags.map(x => <TagPill key={x} name={x} />)}</td>
+                    <td className="cell">{t.agent ? <Who name={t.agent} /> : ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function Area({ id }: { id: string }) {
+  const { state, nav } = useWS()
+  const a = state.areas.find(x => x.id === id)
+  if (!a) return <div className="page nocover"><Empty emoji="🔍" title="This area isn’t here any more." /></div>
+  const ps = L.projects(state, id)
+  const loose = L.areaTodos(state, id)
+  return (
+    <div className="page nocover">
+      <div className="page-head"><div className="icon-big">📂</div><h1 className="title">{a.title}</h1></div>
+      {ps.length > 0 && <div className="tg-h">Projects<span className="gc">{ps.length}</span></div>}
+      <div className="tl">
+        {ps.map(p => (
+          <div key={p.id} className="tr" onClick={() => nav('project:' + p.id)}>
+            <Ring ratio={L.progress(state, p.id).ratio} size={18} />
+            <span className="tt"><span className="tx">{p.title}</span></span>
+            <span className="tm"><span className="muted" style={{ fontSize: 12.5 }}>{L.progress(state, p.id).done}/{L.progress(state, p.id).total}</span></span>
+          </div>
+        ))}
+      </div>
+      <div className="tg-h">To-Dos<span className="gc">{loose.length}</span></div>
+      <TaskList tasks={loose} target={{ kind: 'area', id }} />
+    </div>
+  )
+}

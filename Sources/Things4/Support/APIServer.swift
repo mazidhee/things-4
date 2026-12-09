@@ -148,7 +148,8 @@ final class APIServer {
 
     // MARK: - Routing
 
-    func respond(to request: HTTPRequest) -> HTTPResponse {
+    /// `trusted` is the in-app web interface: same routes, no token needed.
+    func respond(to request: HTTPRequest, trusted: Bool = false) -> HTTPResponse {
         var parts = request.path.split(separator: "/").map { $0.removingPercentEncoding ?? String($0) }
         if parts.first == "v1" { parts.removeFirst() }
         let method = request.method
@@ -157,7 +158,7 @@ final class APIServer {
         if parts == ["health"] || parts.isEmpty && method == "GET" && request.header("authorization") == nil {
             return HTTPResponse(status: 200, body: ["ok": true, "app": "Things 4", "version": ThingsAPI.version])
         }
-        guard authorized(request) else {
+        guard trusted || authorized(request) else {
             return HTTPResponse(status: 401, body: ["error": "Missing or wrong token. Send Authorization: Bearer <token> — the token is in \(APIConfig.fileURL.path) and Settings › API."])
         }
 
@@ -198,6 +199,12 @@ final class APIServer {
                 return .ok(try ThingsAPI.start(parts[1], object, source: source))
             case ("POST", "tasks", 3) where parts[2] == "finish":
                 return .ok(try ThingsAPI.finish(parts[1], object, source: source))
+            case ("PUT", "brief", 1), ("POST", "brief", 1):
+                return .ok(try ThingsAPI.putBrief(object, source: source))
+            case ("GET", "brief", 1):
+                return .ok(ThingsAPI.getBrief(request.query["date"] as? String))
+            case ("GET", "ui", 2) where parts[1] == "state":
+                return .ok(ThingsAPI.uiState())
             case ("GET", "agents", 1):
                 return .ok(ThingsAPI.agents())
             case ("GET", "agents", 3) where parts[2] == "tasks":
@@ -282,6 +289,8 @@ final class APIServer {
             "GET /v1/tasks?q=&status=open|completed|canceled|all&tags=&list=&completed-since=&modified-since=&limit=",
             "POST /v1/tasks  {title | titles, notes, when, deadline, reminder, tags, checklist-items, list, area, heading, source, completed}  (or an array)",
             "GET /v1/tasks/{id}  (with comments and the project's brief)",
+            "PUT /v1/brief {date?, markdown, source?} · GET /v1/brief?date=  (the day's brief, shown on Home and the Brief page)",
+            "GET /v1/tasks?status=all&modified-since=<ISO>  lists everything changed since then (poll it to follow ticks and edits)",
             "GET /v1/agents · GET /v1/agents/{name}/tasks?project= · GET /v1/projects/{id or title}/overview",
             "GET|POST /v1/tasks/{id}/comments {text, kind: comment|question|update, agent} · POST /v1/tasks/{id}/start {agent, note} · POST /v1/tasks/{id}/finish {summary, review}",
             "POST /v1/tasks also takes agent (who it's handed to) and kind: bug|feature|chore|design|copy|research",

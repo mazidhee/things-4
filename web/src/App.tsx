@@ -1,0 +1,114 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { isNative, nativeAction } from './lib/api'
+import { WorkspaceContext, type PageID, type Workspace } from './lib/context'
+import { useWorkspace } from './lib/store'
+import { Peek } from './components/Peek'
+import { Search } from './components/Search'
+import { Sidebar } from './components/Sidebar'
+import { TopBar } from './components/TopBar'
+import { Home } from './pages/Home'
+import { Inbox, TagPage, Tasks, Upcoming } from './pages/Lists'
+import { Agent, Brief, Ideas, Scratchpad } from './pages/More'
+import { Area, Project } from './pages/Project'
+
+function readPage(): PageID {
+  const h = decodeURIComponent(location.hash.slice(1))
+  return h || 'home'
+}
+
+export default function App() {
+  const { state, error, refresh } = useWorkspace()
+  const [page, setPage] = useState<PageID>(readPage)
+  const [peek, setPeek] = useState<string | null>(null)
+  const [justDone, setJustDone] = useState<Set<string>>(new Set())
+  const [toastText, setToast] = useState<string | null>(null)
+  const [searching, setSearching] = useState(false)
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+
+  const nav = useCallback((p: PageID) => {
+    setPage(p)
+    setPeek(null)
+    setSidebarOpen(false)
+    setJustDone(new Set())
+    try { history.replaceState(null, '', '#' + encodeURIComponent(p)) } catch { /* file:// */ }
+    document.querySelector('.scroll')?.scrollTo(0, 0)
+  }, [])
+  const toast = useCallback((t: string) => { setToast(t); setTimeout(() => setToast(null), 2600) }, [])
+  const markDone = useCallback((id: string) => setJustDone(s => new Set(s).add(id)), [])
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || (e.target as HTMLElement)?.isContentEditable
+      if (e.metaKey && (e.key === 'k' || e.key === 'p' || e.key === 'f')) { e.preventDefault(); setSearching(true) }
+      else if (e.metaKey && e.key === 'z' && !typing) { e.preventDefault(); nativeAction(e.shiftKey ? 'redo' : 'undo') }
+      else if (e.metaKey && e.key === 'n' && !e.shiftKey) { e.preventDefault(); nativeAction('quickEntry') }
+      else if (e.metaKey && e.key === '1') { e.preventDefault(); nav('inbox') }
+      else if (e.metaKey && e.key === '2') { e.preventDefault(); nav('home') }
+      else if (e.metaKey && e.key === '3') { e.preventDefault(); nav('upcoming') }
+      else if (e.metaKey && e.key === '4') { e.preventDefault(); nav('tasks') }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [nav])
+
+  useEffect(() => {
+    const onHash = () => { const p = readPage(); setPage(p); setPeek(null); setJustDone(new Set()) }
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
+  // Test hook: open a to-do's peek by id or title.
+  useEffect(() => {
+    (window as unknown as { __thingsOpenPeek?: (k: string) => void }).__thingsOpenPeek = (k: string) => {
+      const t = state?.tasks.find(x => x.id === k || x.title === k)
+      if (t) setPeek(t.id)
+    }
+  }, [state])
+
+  // Follow the app's appearance setting (System, Light or Dark).
+  useEffect(() => {
+    const mode = state?.preferences.appearance
+    if (mode === 'light' || mode === 'dark') document.documentElement.dataset.theme = mode
+    else delete document.documentElement.dataset.theme
+  }, [state?.preferences.appearance])
+
+  const ws = useMemo<Workspace | null>(() => state && {
+    state, page, nav, peek, openPeek: setPeek, justDone, markDone, toast, refresh
+  }, [state, page, nav, peek, justDone, markDone, toast, refresh])
+
+  if (!ws) {
+    return error
+      ? <div className="err"><b>Things 4 isn’t answering.</b><br />{error}<br /><br />Open Things 4, or check Settings › API.</div>
+      : <div className="loading">Loading…</div>
+  }
+
+  let body
+  if (page === 'home') body = <Home />
+  else if (page === 'brief') body = <Brief />
+  else if (page === 'inbox') body = <Inbox />
+  else if (page === 'tasks') body = <Tasks />
+  else if (page === 'upcoming') body = <Upcoming />
+  else if (page === 'scratchpad') body = <Scratchpad />
+  else if (page === 'ideas') body = <Ideas />
+  else if (page.startsWith('project:')) body = <Project key={page} id={page.slice(8)} />
+  else if (page.startsWith('area:')) body = <Area key={page} id={page.slice(5)} />
+  else if (page.startsWith('tag:')) body = <TagPage tag={page.slice(4)} />
+  else if (page.startsWith('agent:')) body = <Agent name={page.slice(6)} />
+  else body = <Home />
+
+  return (
+    <WorkspaceContext.Provider value={ws}>
+      <div className={`app ${isNative() ? 'native' : ''}`}>
+        <Sidebar open={sidebarOpen} onSearch={() => setSearching(true)} />
+        <div className={`scrim ${sidebarOpen ? 'on' : ''}`} onClick={() => setSidebarOpen(false)} />
+        <div className="main">
+          <TopBar onMenu={() => setSidebarOpen(o => !o)} />
+          <div className="scroll" id="scroll">{body}</div>
+          <Peek />
+        </div>
+      </div>
+      {searching && <Search onClose={() => setSearching(false)} />}
+      <div className={`toast ${toastText ? 'on' : ''}`}>{toastText}</div>
+    </WorkspaceContext.Provider>
+  )
+}

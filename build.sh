@@ -34,10 +34,23 @@ elif [ ! -f build/AppIcon.icns ]; then
   iconutil -c icns "$ICONSET" -o build/AppIcon.icns
 fi
 
+echo "==> Workspace design (web)"
+# Faces made on Notion Faces live in assets/faces (git-ignored); the web build ships them.
+if [ -d assets/faces ]; then mkdir -p web/public/faces && cp assets/faces/*.png web/public/faces/ 2>/dev/null || true; fi
+if command -v npm >/dev/null 2>&1; then
+  (cd web && { [ -d node_modules ] || npm ci --no-audit --no-fund; } && npm run build --silent)
+else
+  echo "   npm not found: the app builds without the workspace design"
+fi
+
 echo "==> Assembling ${APP_BUNDLE}"
 rm -rf "$APP_BUNDLE"
 mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
 cp "${BIN_DIR}/${BIN_NAME}" "$APP_BUNDLE/Contents/MacOS/${BIN_NAME}"
+if [ -f web/dist/index.html ]; then
+  mkdir -p "$APP_BUNDLE/Contents/Resources/web"
+  cp -R web/dist/. "$APP_BUNDLE/Contents/Resources/web/"
+fi
 cp build/AppIcon.icns "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
 # Things 3 list icons, if extracted locally into assets/ThingsIcons (see .gitignore).
 if [ -d assets/ThingsIcons ]; then

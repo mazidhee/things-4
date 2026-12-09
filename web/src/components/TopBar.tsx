@@ -1,0 +1,92 @@
+import { nativeAction } from '../lib/api'
+import { useWS } from '../lib/context'
+import { addDays, dayString, MO, relativeDay, startOfToday, timeOf, WD } from '../lib/dates'
+import * as L from '../lib/lists'
+import { Icon } from './Icon'
+import { MenuItem, Popover, usePop } from './Popover'
+
+export function TopBar({ onMenu }: { onMenu: () => void }) {
+  const { state, page, nav } = useWS()
+  const [cal, openCal, closeCal] = usePop()
+  const crumbs = crumbsFor(page, state)
+
+  return (
+    <div className="top" id="top"
+      onMouseDown={e => { if (e.button === 0 && !(e.target as HTMLElement).closest('button')) nativeAction('drag') }}
+      onDoubleClick={e => { if (!(e.target as HTMLElement).closest('button')) nativeAction('zoom') }}>
+      <button className="ib menu-btn" aria-label="Open sidebar" onClick={onMenu}><Icon name="menu" /></button>
+      <div className="crumbs">
+        {crumbs.map((c, i) => (
+          <span key={i} style={{ display: 'contents' }}>
+            {i > 0 && <span className="sep">/</span>}
+            {c.to ? <button className="crumb" onClick={() => nav(c.to!)}>{c.icon && <span className="e">{c.icon}</span>}{c.label}</button>
+              : <span className="crumb">{c.icon && <span className="e">{c.icon}</span>}{c.label}</span>}
+          </span>
+        ))}
+      </div>
+      <button className="ib" title="Upcoming" onClick={e => openCal(e.currentTarget)}><Icon name="cal" /></button>
+      <button className="ib" title="Quick Entry (⌃Space)" onClick={() => nativeAction('quickEntry')}><Icon name="plus" /></button>
+      {cal && (
+        <Popover anchor={cal} onClose={closeCal} width={360}>
+          <div className="ph" style={{ display: 'flex', alignItems: 'center' }}>Upcoming<span style={{ flex: 1 }} /></div>
+          {Array.from({ length: 7 }, (_, i) => {
+            const d = addDays(startOfToday(), i), day = dayString(d)
+            const ts = i === 0 ? L.today(state) : L.upcoming(state).filter(t => t['start-date'] === day)
+            const evs = state.events.filter(e => dayString(new Date(e.start)) === day)
+            if (!ts.length && !evs.length) return null
+            return (
+              <div key={day}>
+                <div className="ph">{relativeDay(day, true)} <span style={{ fontWeight: 400 }}>{WD[d.getDay()]} {d.getDate()} {MO[d.getMonth()]}</span></div>
+                {evs.map(e => (
+                  <div key={e.id} className="mi" style={{ cursor: 'default' }}>
+                    <span style={{ width: 3, height: 16, borderRadius: 2, background: e.color }} />
+                    <span className="muted" style={{ fontSize: 12.5, width: 84, fontVariantNumeric: 'tabular-nums' }}>{e['all-day'] ? 'All day' : `${timeOf(e.start)}–${timeOf(e.end)}`}</span>{e.title}
+                  </div>
+                ))}
+                {ts.slice(0, 6).map(t => <UpcomingItem key={t.id} id={t.id} title={t.title} close={closeCal} />)}
+                {ts.length > 6 && <div className="ph" style={{ fontWeight: 400 }}>+{ts.length - 6} more</div>}
+              </div>
+            )
+          })}
+          <div className="mdiv" />
+          <MenuItem onClick={() => { closeCal(); nav('upcoming') }}><Icon name="cal" size={14} /> Open Upcoming</MenuItem>
+        </Popover>
+      )}
+    </div>
+  )
+}
+
+function UpcomingItem({ id, title, close }: { id: string; title: string; close: () => void }) {
+  const { openPeek } = useWS()
+  return (
+    <button className="mi" onClick={() => { close(); openPeek(id) }}>
+      <span className="tcb" style={{ width: 14, height: 14 }} />
+      <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</span>
+    </button>
+  )
+}
+
+type Crumb = { label: string; icon?: string; to?: string }
+
+function crumbsFor(page: string, state: ReturnType<typeof useWS>['state']): Crumb[] {
+  const personal: Crumb = { label: 'Personal', icon: '🔒', to: 'tasks' }
+  if (page === 'home') return [{ label: 'Home', icon: '🏠' }]
+  if (page === 'brief') return [{ label: 'Home', icon: '🏠', to: 'home' }, { label: 'Today’s brief', icon: '📰' }]
+  if (page === 'inbox') return [{ label: 'Inbox', icon: '📥' }]
+  if (page === 'tasks') return [personal, { label: 'Tasks', icon: '🗂️' }]
+  if (page === 'upcoming') return [personal, { label: 'Upcoming', icon: '📅' }]
+  if (page === 'scratchpad') return [personal, { label: 'Scratchpad', icon: '📝' }]
+  if (page === 'ideas') return [personal, { label: 'Ideas', icon: '💡' }]
+  if (page.startsWith('agent:')) return [{ label: 'Agents' }, { label: page.slice(6) }]
+  if (page.startsWith('tag:')) return [personal, { label: page.slice(4), icon: '🏷️' }]
+  if (page.startsWith('area:')) {
+    const a = state.areas.find(x => x.id === page.slice(5))
+    return [personal, { label: a?.title ?? 'Area', icon: '📂' }]
+  }
+  if (page.startsWith('project:')) {
+    const p = state.tasks.find(x => x.id === page.slice(8))
+    const a = p?.['area-id'] ? state.areas.find(x => x.id === p['area-id']) : undefined
+    return [personal, ...(a ? [{ label: a.title, icon: '📂', to: 'area:' + a.id }] : []), { label: p?.title ?? 'Project', icon: '◔' }]
+  }
+  return [{ label: 'Home' }]
+}
