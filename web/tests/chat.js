@@ -8,26 +8,27 @@
   const $ = s => document.querySelector(s)
   const $$ = s => [...document.querySelectorAll(s)]
   const waitFor = async (fn, ms = 15000) => { for (let i = 0; i < ms / 100; i++) { if (fn()) return true; await sleep(100) } return false }
-  const seen = []
-  window.addEventListener('message', e => { if (e.data?.type) seen.push({ type: e.data.type, origin: e.origin }) })
-  try {
+    try {
     await waitFor(() => $('.sb'))
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', metaKey: true, bubbles: true }))
     await sleep(300)
     check(!!$('.xc.on'), '⌘J opens the chat panel')
     check($$('.xc-face').length === 4, 'the panel shows Plain, Work, School and Career')
     check(!!$('.xc-chip'), 'the panel shows what you’re looking at')
-    const frame = $('.xc-frame')
-    check(frame?.getAttribute('src')?.startsWith('plain-embed://app/?embed=1&agent=plain'), 'the chat loads Plain through the app')
-    const ready = await waitFor(() => seen.some(m => m.type === 'plain:ready'))
-    check(ready, `Plain’s chat loads and says it’s ready (${JSON.stringify(seen.slice(0, 3))})`)
-    check(seen.every(m => m.origin === 'plain-embed://app' || !m.type.startsWith('plain:')), 'its messages come from the embed origin')
-    seen.length = 0
+    // The chat is native now: Plain's conversation drawn by Things (nothing here sends a message).
+    const loaded = await waitFor(() => $('.xc .xmsgs') && ($('.xc .xm-ag') || $('.xc .xm-you') || $('.xc .xm-empty h3')))
+    check(loaded, 'Plain’s conversation loads natively in the panel (no iframe)')
+    check(!$('.xc iframe'), 'there is no embedded Plain page')
+    check(!!$('.xc .xcomp textarea'), 'the panel has the composer')
     $$('.xc-face')[1].click(); await sleep(300)
-    check($('.xc-frame')?.getAttribute('src')?.includes('agent=work'), 'clicking Work switches the chat to Work')
-    check(await waitFor(() => seen.some(m => m.type === 'plain:ready')), 'Work’s chat loads too')
-    location.hash = 'agent:Plain'; await sleep(800)
-    check(!!$('.xc-tab-frame .xc-frame'), 'Plain’s page opens on its Chat tab')
+    check($('.xc-face.on')?.title === 'Work', 'clicking Work switches the chat to Work')
+    check(await waitFor(() => $('.xc .xm-ag') || $('.xc .xm-you') || $('.xc .xm-empty h3')), 'Work’s conversation loads too')
+    $('.xc-who').click(); await sleep(400)
+    check(!!$('.xc-hist'), 'the header opens the agent’s chats')
+    $('.xc-who').click(); await sleep(100)
+    location.hash = 'agent:Plain'; await sleep(1200)
+    check(!!$('.xcp .xconv'), 'Plain’s page opens on its Chat tab, natively')
+    check(!!$('.xcp-threads button'), 'with its chats as tabs')
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', metaKey: true, bubbles: true })); await sleep(300)
     check(!$('.xc.on'), '⌘J closes the panel again')
     // Claude Code sessions (read-only here: nothing is sent to a real terminal).

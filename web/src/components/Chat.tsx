@@ -1,18 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { PERSONAS, waitingFor, busy } from '../lib/agents'
 import { useWS } from '../lib/context'
 import { iconFor } from '../lib/icons'
+import { Conversation, newChat, useChats, type ChatContext } from '../chat/Conversation'
 import { Face } from './Face'
 import { Icon } from './Icon'
 
-// Plain's real chat, embedded. The Mac app serves it at plain-embed://app (it adds Plain's
-// token and streams answers), so here it's just an iframe and a few messages:
-//   from the chat: plain:ready, plain:thread, plain:open (open a to-do, project or page here)
-//   to the chat:   plain:context (what you're looking at), plain:theme
+// Chat with your agents, native to Things 4 (the prototype's chat): the conversation is drawn here
+// from Plain's server (reached through plain-embed://app, which adds Plain's token and streams answers).
 
-const EMBED_ORIGIN = 'plain-embed://app'
-
-export type ChatContext = { title: string; icon?: string; pageId?: string; kind?: string }
+export type { ChatContext } from '../chat/Conversation'
 
 /** What you're looking at, so the agent knows without you saying. */
 export function useChatContext(): ChatContext | null {
@@ -49,78 +46,69 @@ export function defaultAgent(state: ReturnType<typeof useWS>['state'], page: str
   return 'Plain'
 }
 
-function useDark() {
-  const { state } = useWS()
-  const [system, setSystem] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    const on = () => setSystem(mq.matches)
-    mq.addEventListener('change', on)
-    return () => mq.removeEventListener('change', on)
-  }, [])
-  const a = state.preferences.appearance
-  return a === 'dark' || (a !== 'light' && system)
+/** An agent's chats as tabs (prototype): the current one, the ones before it, and New chat. */
+function ThreadTabs({ agent, thread, setThread }: { agent: string; thread: string | null; setThread: (t: string | null) => void }) {
+  const chats = useChats(agent)
+  const current = chats.find(c => c.current)
+  const older = chats.filter(c => !c.current).slice(0, 2)
+  return (
+    <div className="xcp-threads">
+      <button className={thread === null ? 'on' : ''} onClick={() => setThread(null)} title={current?.title}>{current?.title || 'Current chat'}</button>
+      {older.map(c => <button key={c.id} className={thread === c.id ? 'on' : ''} onClick={() => setThread(c.id)} title={c.title}>{c.title || 'Earlier chat'}</button>)}
+      <button onClick={() => void newChat(agent).then(() => setThread(null))}><Icon name="plus" size={12} /> New chat</button>
+    </div>
+  )
 }
 
-/** The chat for one agent. `context` follows what you're looking at unless cleared. */
+/** The chat for one agent, on its page (Chat tab). `context` follows what you're looking at unless cleared. */
 export function ChatFrame({ agent, context }: { agent: string; context: ChatContext | null }) {
-  const { nav, openPeek } = useWS()
-  const frame = useRef<HTMLIFrameElement>(null)
-  const dark = useDark()
-  // The iframe loads once per agent; later context and theme changes are messages.
-  const src = useMemo(() => {
-    const q = new URLSearchParams({ embed: '1', agent: agent.toLowerCase(), theme: dark ? 'dark' : 'light' })
-    if (context) q.set('context', JSON.stringify(context))
-    return `${EMBED_ORIGIN}/?${q.toString()}`
-  }, [agent]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  const post = (msg: unknown) => frame.current?.contentWindow?.postMessage(msg, EMBED_ORIGIN)
-  const sendContext = () => post({ type: 'plain:context', title: context?.title ?? '', icon: context?.icon, pageId: context?.pageId, kind: context?.kind })
-
-  useEffect(() => {
-    const onMessage = (e: MessageEvent) => {
-      if (e.source !== frame.current?.contentWindow || e.origin !== EMBED_ORIGIN) return
-      const m = e.data as { type?: string; kind?: string; id?: string; path?: string }
-      if (m?.type === 'plain:ready') { sendContext(); post({ type: 'plain:theme', mode: dark ? 'dark' : 'light' }) }
-      if (m?.type === 'plain:open') {
-        if (m.kind === 'task' && m.id) openPeek(m.id)
-        else if (m.kind === 'project' && m.id) nav('project:' + m.id)
-        else if (m.kind === 'page' && m.id) nav('page:' + m.id)
-        else if (m.path === 'today') nav('home')
-        else if (m.path === 'calendar' || m.path === 'upcoming') nav('upcoming')
-      }
-    }
-    window.addEventListener('message', onMessage)
-    return () => window.removeEventListener('message', onMessage)
-  }) // re-bound each render so it sees the current context
-
-  useEffect(() => { sendContext() }, [context?.title, context?.pageId]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { post({ type: 'plain:theme', mode: dark ? 'dark' : 'light' }) }, [dark]) // eslint-disable-line react-hooks/exhaustive-deps
-
-  return <iframe ref={frame} key={agent} className="xc-frame" src={src} title={`Chat with ${agent}`} allow="microphone; clipboard-write" />
+  const [thread, setThread] = useState<string | null>(null)
+  return (
+    <div className="xcp" key={agent}>
+      <ThreadTabs agent={agent} thread={thread} setThread={setThread} />
+      <Conversation agent={agent} context={context} where="page" thread={thread} />
+    </div>
+  )
 }
 
 /** ⌘J: the chat docked on the right, Notion AI style. The page narrows beside it. */
 export function ChatPanel({ open, agent, setAgent, onClose }: { open: boolean; agent: string; setAgent: (a: string) => void; onClose: () => void }) {
-  const { state } = useWS()
+  const { state, nav } = useWS()
   const here = useChatContext()
   const [cleared, setCleared] = useState<string | null>(null)
   const context = here && cleared !== here.title + (here.pageId ?? '') ? here : null
-  const [loaded, setLoaded] = useState(false)
-  useEffect(() => { if (open) setLoaded(true) }, [open])
+  const [thread, setThread] = useState<string | null>(null)
+  const [title, setTitle] = useState('New chat')
+  const [history, setHistory] = useState(false)
+  const chats = useChats(agent)
+  const pick = (a: string) => { setAgent(a); setThread(null); setHistory(false) }
   return (
     <div className={`xc ${open ? 'on' : ''}`} aria-hidden={!open}>
       <div className="xc-in">
         <div className="xc-h">
-          <span className="xc-who"><Face who={agent} size="s" /><span className="nm">{agent}</span></span>
+          <button className="xc-who" title={`Chats with ${agent}`} onClick={() => setHistory(!history)}>
+            <Face who={agent} size="s" /><span className="nm">{agent}</span><span className="sub">· {thread ? chats.find(c => c.id === thread)?.title ?? 'Earlier chat' : title}</span><Icon name="down" size={11} />
+          </button>
           <span className="grow" />
-          <button className="ib" title="Close (⌘J)" onClick={onClose}><Icon name="close" size={15} /></button>
+          <button className="ib" title="New chat" onClick={() => void newChat(agent).then(() => setThread(null))}><Icon name="plus" size={15} /></button>
+          <button className="ib" title="Open as a page" onClick={() => { nav('agent:' + agent); onClose() }}><Icon name="open" size={15} /></button>
+          <button className="ib" title="Close (⌘J)" onClick={onClose}><Icon name="dbl" size={15} /></button>
         </div>
+        {history && (
+          <div className="xc-hist">
+            {chats.slice(0, 12).map(c => (
+              <button key={c.id} className={(c.current ? thread === null : thread === c.id) ? 'on' : ''} onClick={() => { setThread(c.current ? null : c.id); setHistory(false) }}>
+                <Icon name="chat" size={14} /><span className="t">{c.title || (c.current ? 'Current chat' : 'Earlier chat')}</span><span className="muted">{c.current ? 'now' : new Date(c.lastAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>
+              </button>
+            ))}
+            {!chats.length && <div className="muted" style={{ padding: '6px 10px', fontSize: 13 }}>No earlier chats.</div>}
+          </div>
+        )}
         <div className="xc-faces">
           {PERSONAS.map(a => {
             const q = waitingFor(state, a)
             return (
-              <button key={a} className={`xc-face ${a === agent ? 'on' : ''}`} title={a} onClick={() => setAgent(a)}>
+              <button key={a} className={`xc-face ${a === agent ? 'on' : ''}`} title={a} onClick={() => pick(a)}>
                 <Face who={a} size="m" />{q > 0 && <span className="xdot">{q}</span>}{!q && busy(state, a) && <span className="xrun" />}
               </button>
             )
@@ -132,7 +120,7 @@ export function ChatPanel({ open, agent, setAgent, onClose }: { open: boolean; a
               <span className="x" title="Don't share this page" onClick={() => setCleared(context.title + (context.pageId ?? ''))}><Icon name="close" size={11} /></span></span>
           </div>
         )}
-        <div className="xc-body xc-body-frame">{loaded && <ChatFrame agent={agent} context={context} />}</div>
+        <div className="xc-body">{open && <Conversation key={agent} agent={agent} context={context} where="panel" thread={thread} onThread={t => setTitle(t.title)} />}</div>
       </div>
     </div>
   )

@@ -1,0 +1,154 @@
+/* Chat with your agents: the prototype's chat styles (prototype/notion-workspace/src/chat.css), plus what
+   the live chat needs (steps, approvals, stop, history). */
+
+/* ---------- A conversation (panel and full page share it) ---------- */
+.xmsgs{display:flex;flex-direction:column;gap:14px}
+.xm-you{align-self:flex-end;max-width:86%;padding:7px 12px;border-radius:14px;background:var(--hover2);font-size:14.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.xm-ag{display:flex;flex-direction:column;gap:8px;font-size:14.5px;line-height:1.6;min-width:0}
+.xm-by{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--fg2);font-weight:500}
+.xm-by .av{width:18px;height:18px}
+.xm-by .t{color:var(--fg3);font-weight:400}
+.xm-txt p{margin:0 0 6px}.xm-txt p:last-child{margin:0}
+.xm-txt ul{margin:2px 0 6px;padding-left:20px}.xm-txt li{margin:2px 0}
+.xm-tool{display:flex;align-items:center;gap:7px;color:var(--fg3);font-size:13px;line-height:20px}
+.xm-tool .i{display:inline-grid;place-items:center;width:16px;height:16px;color:var(--fg3)}
+.xm-tool b{font-weight:500;color:var(--fg2)}
+.xm-typing{display:inline-flex;gap:4px;padding:6px 0}
+.xm-typing i{width:5px;height:5px;border-radius:50%;background:var(--fg3);animation:xcblink 1.2s infinite}
+.xm-typing i:nth-child(2){animation-delay:.15s}.xm-typing i:nth-child(3){animation-delay:.3s}
+@keyframes xcblink{0%,80%,100%{opacity:.25}40%{opacity:1}}
+.xm-fade{animation:xcin .22s cubic-bezier(.2,.8,.2,1) both}
+@keyframes xcin{from{opacity:0;transform:translateY(3px)}}
+
+/* A task the agent made: the real row (same data as the page it lives on), with who's doing it and how it's going. */
+.xm-task{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer;min-width:0}
+.xm-task:hover{background:var(--hover)}
+.xm-task .ck{flex:none;width:15px;height:15px;border-radius:4px;box-shadow:inset 0 0 0 1.5px var(--fg3);display:grid;place-items:center;color:#fff}
+.xm-task.done .ck{background:var(--accent);box-shadow:none}
+.xm-task .tt{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.xm-task .tt b{font-weight:500;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xm-task.done .tt b{color:var(--fg3);text-decoration:line-through}
+.xm-task .tt span{font-size:12.5px;color:var(--fg3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xm-task .st{flex:none;display:flex;align-items:center;gap:6px}
+
+/* A question waiting on you: the workspace's yellow question tint, answerable right here. */
+.xm-q{border-left:3px solid var(--qline);background:var(--q);border-radius:0 8px 8px 0;padding:9px 12px;display:flex;flex-direction:column;gap:8px}
+.xm-q .qh{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--fg2);font-weight:500}
+.xm-q .qh .av{width:16px;height:16px}
+.xm-q .qt{font-size:14px;line-height:1.5}
+.xm-q .qa{display:flex;gap:6px}
+.xm-q input{flex:1;min-width:0;height:30px;border:1px solid var(--line2);border-radius:6px;background:var(--bg);color:var(--fg);padding:0 9px;font:14px var(--font);outline:none}
+.xm-q input:focus{border-color:var(--accent)}
+.xm-q .done{font-size:13px;color:var(--fg2)}
+.xm-q.ok{background:none;border-left-color:var(--line2)}
+.xm-pick{display:flex;flex-wrap:wrap;gap:6px}
+.xm-pick button{height:28px;padding:0 10px;border-radius:6px;border:1px solid var(--line2);background:var(--bg);color:var(--fg);font:13.5px var(--font);cursor:pointer}
+.xm-pick button:hover{background:var(--hover)}
+
+/* A plan for the day: times and blocks around the calendar, then one decision. */
+.xm-plan{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.xm-plan .ph2{display:flex;align-items:center;gap:6px;padding:8px 12px;font-size:12.5px;color:var(--fg2);font-weight:500;border-bottom:1px solid var(--line)}
+.xm-plan .pr{display:flex;align-items:center;gap:10px;padding:5px 12px;font-size:13.5px}
+.xm-plan .pr .h{width:86px;flex:none;color:var(--fg3);font-variant-numeric:tabular-nums;font-size:12.5px}
+.xm-plan .pr .b{width:3px;height:16px;border-radius:2px;flex:none}
+.xm-plan .pr.ev{color:var(--fg2)}
+.xm-plan .pf{display:flex;gap:6px;padding:8px 12px;border-top:1px solid var(--line)}
+
+/* Empty conversation: the agent says what it's for and offers three starts. */
+.xm-empty{display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:22px 2px 4px}
+.xm-empty .av{width:44px;height:44px}
+.xm-empty h3{margin:4px 0 0;font-size:18px;font-weight:600}
+.xm-empty p{margin:0;color:var(--fg2);font-size:14px;line-height:1.5}
+.xm-starts{display:flex;flex-direction:column;gap:2px;width:100%;margin-top:4px}
+.xm-starts button{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;border-radius:6px;border:0;background:none;color:var(--fg2);font:14px var(--font);text-align:left;cursor:pointer}
+.xm-starts button:hover{background:var(--hover);color:var(--fg)}
+
+/* The composer: one rounded box, words on top, small tools under them. */
+.xcomp{border:1px solid var(--line2);border-radius:12px;background:var(--bg);box-shadow:0 1px 2px rgba(15,15,15,.04);padding:8px 8px 6px 12px;transition:border-color .12s}
+.xcomp:focus-within{border-color:color-mix(in srgb,var(--fg) 28%,transparent)}
+.xcomp textarea{display:block;width:100%;min-height:22px;max-height:160px;border:0;outline:0;resize:none;background:none;color:var(--fg);font:14.5px/1.5 var(--font);padding:2px 0 6px}
+.xcomp textarea::placeholder{color:var(--fg3)}
+.xcomp .row{display:flex;align-items:center;gap:2px;margin-left:-6px}
+.xcomp .row .grow{flex:1}
+.xcomp .tb{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:6px;border:0;background:none;color:var(--fg3);cursor:pointer}
+.xcomp .tb:hover{background:var(--hover);color:var(--fg)}
+.xcomp .to{font-size:12.5px;color:var(--fg3);margin-right:6px;white-space:nowrap}
+.xcomp .go{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:50%;border:0;background:var(--hover2);color:var(--fg3);cursor:default}
+.xcomp.has .go{background:var(--accent);color:#fff;cursor:pointer}
+
+/* ---------- Agent page: Chat is the first tab, a calm centred column ---------- */
+.xcp-head{display:flex;align-items:center;gap:12px;padding-top:44px}
+.xcp-head .av{width:44px;height:44px}
+.xcp-head h1{margin:0;font-size:26px;font-weight:700;letter-spacing:-.01em}
+.xcp-head .muted{font-size:14px}
+.xcp{display:flex;flex-direction:column;min-height:calc(100vh - 260px)}
+.xcp .xmsgs{flex:1;padding:18px 0 24px}
+.xcp-foot{position:sticky;bottom:0;padding:28px 0 22px;background:linear-gradient(to bottom,transparent,var(--bg) 26px)}
+.xcp-threads{display:flex;align-items:center;gap:6px;margin:2px 0 0;flex-wrap:wrap}
+.xcp-threads button{height:26px;padding:0 9px;border-radius:6px;border:0;background:none;color:var(--fg2);font:13px var(--font);cursor:pointer;max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xcp-threads button:hover{background:var(--hover)}
+.xcp-threads button.on{background:var(--hover2);color:var(--fg)}
+
+
+/* ---------- Native chat in Things 4: what the prototype mocked, now live ---------- */
+/* The panel: messages scroll, the composer stays put. */
+.xc-body{padding:0;overflow:hidden;display:flex;flex-direction:column}
+.xconv{display:flex;flex-direction:column;min-width:0}
+.xconv-panel{flex:1;min-height:0}
+.xconv-panel>.xmsgs{flex:1;min-height:0;overflow-y:auto;padding:6px 16px 16px;scrollbar-width:thin}
+.xconv-panel>.xc-foot{padding:0 12px 12px}
+.xconv-page{min-height:calc(100vh - 300px)}
+.xconv-page>.xmsgs{flex:1;padding:18px 0 24px}
+.xcp{display:flex;flex-direction:column}
+.xcp-threads{margin-top:10px}
+.xm-loading{display:grid;place-items:center;flex:1;padding:40px 0}
+
+/* What a turn did: one grey line that opens to its steps. */
+.xm-steps{display:flex;flex-direction:column;gap:4px}
+button.xm-tool{border:0;background:none;padding:0;margin:0;cursor:pointer;text-align:left;font:inherit;font-size:13px;color:var(--fg3)}
+button.xm-tool:hover{color:var(--fg2)}
+.xm-tool-t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.xm-chev{display:inline-grid;place-items:center;transition:transform .15s}
+.xm-chev.on{transform:rotate(90deg)}
+.xm-steplist{display:flex;flex-direction:column;gap:2px;padding:2px 0 2px 23px;border-left:1px solid var(--line);margin-left:7px}
+.xm-step{font-size:12.5px;color:var(--fg2)}
+.xm-step .d{color:var(--fg3)}
+.xm-step.bad{color:var(--red)}
+.xm-tool.live{color:var(--fg2)}
+.xm-txt ol{margin:2px 0 6px;padding-left:22px}
+.xm-txt a{color:inherit;text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:2px}
+.xm-txt code.inline-code{font-size:.88em}
+.xm-files{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+
+/* Questions with choices, answered here. */
+.xm-pick button.on{border-color:var(--accent);background:var(--sel)}
+
+/* Something that needs your yes: what, where, and the two buttons. */
+.xm-ap{border:1px solid var(--line2);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;background:var(--bg)}
+.xm-ap .aph{font-size:14px}
+.xm-ap .apf{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;margin:0;font-size:13px}
+.xm-ap .apf div{display:contents}
+.xm-ap .apf dt{color:var(--fg3)}
+.xm-ap .apf dd{margin:0;color:var(--fg);overflow-wrap:anywhere}
+.xm-ap .apb{font-size:13.5px;color:var(--fg2);white-space:pre-wrap;max-height:160px;overflow:auto;background:var(--hover);border-radius:6px;padding:8px 10px}
+.xm-ap .apa{display:flex;gap:6px}
+.xm-ap .done{font-size:13px;color:var(--fg2);display:flex;align-items:center;gap:6px}
+.xm-ap.ok{background:none}
+
+/* Stop while it's working. */
+.xcomp .go.stop{background:var(--fg);color:var(--bg);cursor:pointer}
+.xcomp .go.stop .sq{width:9px;height:9px;border-radius:2px;background:currentColor}
+
+/* The panel's chats, under its header. */
+.xc-hist{margin:0 8px 6px;padding:4px;border-radius:8px;box-shadow:var(--shadow);background:var(--menu);display:flex;flex-direction:column;max-height:300px;overflow:auto;flex:none}
+.xc-hist button{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border:0;border-radius:5px;background:none;color:var(--fg);font:14px var(--font);text-align:left;cursor:pointer}
+.xc-hist button:hover,.xc-hist button.on{background:var(--hover)}
+.xc-hist .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xc-hist .muted{font-size:12px}
+
+/* The agent page's Chat tab is part of the page now, not a framed box (that was for the embedded chat). */
+div.xc-tab-frame{height:auto;min-height:0;display:block;border-radius:0;box-shadow:none;overflow:visible;margin-top:0}
+
+/* The header keeps the agent's name whole; the chat's title gives way. */
+.xc-who .nm{flex:none}
+.xc-who .sub{min-width:0;flex:1 1 auto}
