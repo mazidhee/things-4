@@ -10,7 +10,7 @@ import { ago } from '../lib/dates'
 import { EMOJI_CHOICES, iconFor } from '../lib/icons'
 import * as L from '../lib/lists'
 import type { PageDoc, PageFull, Task } from '../lib/types'
-import { Icon } from '../components/Icon'
+import { AddCoverButton, Cover } from '../components/Cover'
 import { MenuItem, Popover, usePop } from '../components/Popover'
 import { Empty, Ring, TaskList } from '../components/TaskRow'
 
@@ -18,11 +18,6 @@ import { Empty, Ring, TaskList } from '../components/TaskRow'
 // drag handles). Sub-pages show as page links in the content; a "Linked to-dos" block shows a
 // project's to-dos, live.
 
-export const COVERS = [
-  'linear-gradient(120deg,#f6d5c3,#f3a683)', 'linear-gradient(120deg,#c3e8f6,#7fb3e0)', 'linear-gradient(120deg,#d9f2d0,#8fcf9a)',
-  'linear-gradient(120deg,#efe2fb,#b79be6)', 'linear-gradient(120deg,#fbe9b7,#f1c27d)', 'linear-gradient(135deg,#232526,#414345)',
-  'linear-gradient(120deg,#ffd1dc,#f78fb3)', 'linear-gradient(120deg,#e0eafc,#cfdef3)'
-]
 
 /** A link to a sub-page, as a block in its parent's content. */
 const PageBlock = createReactBlockSpec(
@@ -117,12 +112,12 @@ export function Page({ id }: { id: string }) {
 
   return (
     <>
-      {summary.cover && <PageCover cover={summary.cover} onChange={cover => patch({ cover })} />}
+      <Cover coverKey={'page:' + id} />
       <div className={`page ${summary.cover ? '' : 'nocover'}`}>
         <div className="page-head">
           <PageIcon icon={summary.icon} onPick={icon => patch({ icon })} />
           <div className="title-tools">
-            {!summary.cover && <button onClick={() => patch({ cover: COVERS[Math.floor(Math.random() * COVERS.length)] })}><Icon name="cal" size={14} /> Add cover</button>}
+            <AddCoverButton coverKey={'page:' + id} />
           </div>
           <h1 className="title" contentEditable suppressContentEditableWarning spellCheck={false} data-ph="Untitled"
             onBlur={e => { const v = e.currentTarget.textContent?.trim() ?? ''; if (v !== summary.title) patch({ title: v }) }}
@@ -205,25 +200,6 @@ export function PageIcon({ icon, onPick }: { icon?: string; onPick: (icon: strin
   </>)
 }
 
-function PageCover({ cover, onChange }: { cover: string; onChange: (c: string) => void }) {
-  const [anchor, open, close] = usePop()
-  return (
-    <div className="cover" style={{ background: cover }}>
-      <div className="cover-btns">
-        <button onClick={e => open(e.currentTarget)}>Change cover</button>
-        <button onClick={() => onChange('')}>Remove</button>
-      </div>
-      {anchor && (
-        <Popover anchor={anchor} onClose={close} width={300}>
-          <div className="ph">Gradients</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6, padding: '4px 10px 8px' }}>
-            {COVERS.map(c => <button key={c} onClick={() => { close(); onChange(c) }} style={{ height: 40, borderRadius: 4, background: c }} />)}
-          </div>
-        </Popover>
-      )}
-    </div>
-  )
-}
 
 /** Sub-pages and to-dos for a project page are reached from here too. */
 export function childPages(pages: PageDoc[], parent: string | null, section?: string) {

@@ -8,6 +8,7 @@ import { iconFor } from '../lib/icons'
 import * as L from '../lib/lists'
 import type { CalendarEvent, Task } from '../lib/types'
 import { Face } from '../components/Face'
+import { AddCoverButton, Cover, useCoverStore } from '../components/Cover'
 import { Icon } from '../components/Icon'
 import { TagBar } from '../components/TagBar'
 import { Empty, TaskList } from '../components/TaskRow'
@@ -84,6 +85,7 @@ export function Home() {
   const [tag, setTag] = useState<string | null>(null)
   const [addDay, setAddDay] = useState(0)
   const [addEve, setAddEve] = useState(0)
+  const cover = useCoverStore('home').value
   const now = new Date(), h = now.getHours()
   const greet = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
   const all = visible(L.today(state), justDone, state.tasks)
@@ -105,8 +107,11 @@ export function Home() {
   )
 
   return (
-    <div className="page nocover">
-      <div className="page-head" style={{ paddingTop: 40 }}>
+    <>
+    <Cover coverKey="home" />
+    <div className={`page ${cover ? '' : 'nocover'}`}>
+      <div className="page-head" style={{ paddingTop: cover ? 24 : 40 }}>
+        <div className="title-tools" style={{ marginTop: 0 }}><AddCoverButton coverKey="home" /></div>
         <div className="muted" style={{ fontSize: 14, fontWeight: 500 }}>{WEEKDAYS[now.getDay()]} {now.getDate()} {MONTHS[now.getMonth()]}</div>
         <h1 className="title" style={{ marginTop: 2 }}>{greet}</h1>
         <div className="tsub">
@@ -188,5 +193,6 @@ export function Home() {
         </div>
       </>)}
     </div>
+    </>
   )
 }

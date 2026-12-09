@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api } from '../lib/api'
 import { EMOJI_CHOICES, iconFor } from '../lib/icons'
 import { Markdown } from '../components/Markdown'
+import { AddCoverButton, Cover, useCoverStore } from '../components/Cover'
 import { Popover, usePop } from '../components/Popover'
 import { useWS } from '../lib/context'
 import * as A from '../lib/actions'
@@ -40,6 +41,7 @@ export function Project({ id }: { id: string }) {
   const { state, refresh, nav, justDone, openPeek } = useWS()
   const [view, setView] = useState<'list' | 'board' | 'table'>('list')
   const [addTop, setAddTop] = useState(0)
+  const cover = useCoverStore('project:' + id).value
   const p = state.tasks.find(t => t.id === id)
   if (!p) return <div className="page nocover"><Empty emoji="🔍" title="This project isn’t here any more." /></div>
   const prog = L.progress(state, id)
@@ -49,9 +51,12 @@ export function Project({ id }: { id: string }) {
   const area = p['area-id'] ? state.areas.find(a => a.id === p['area-id']) : undefined
 
   return (
-    <div className="page nocover">
+    <>
+    <Cover coverKey={'project:' + id} />
+    <div className={`page ${cover ? '' : 'nocover'}`}>
       <div className="page-head">
         <IconPicker id={id} icon={iconFor(state, id, p.title, 'project')} />
+        <div className="title-tools"><AddCoverButton coverKey={'project:' + id} /></div>
         <h1 className="title" contentEditable suppressContentEditableWarning spellCheck={false}
           onBlur={async e => { const v = e.currentTarget.textContent?.trim(); if (v && v !== p.title) { await A.update(id, { title: v }); refresh() } }}>{p.title}</h1>
         <div className="tsub">
@@ -136,6 +141,7 @@ export function Project({ id }: { id: string }) {
         )}
       </div>
     </div>
+    </>
   )
 }
 
@@ -179,12 +185,16 @@ function SessionStrip({ projectID }: { projectID: string }) {
 export function Area({ id }: { id: string }) {
   const { state, nav } = useWS()
   const a = state.areas.find(x => x.id === id)
+  const cover = useCoverStore('area:' + id).value
   if (!a) return <div className="page nocover"><Empty emoji="🔍" title="This area isn’t here any more." /></div>
   const ps = L.projects(state, id)
   const loose = L.areaTodos(state, id)
   return (
-    <div className="page nocover">
-      <div className="page-head"><IconPicker id={a.id} icon={iconFor(state, a.id, a.title, 'area')} /><h1 className="title">{a.title}</h1>
+    <>
+    <Cover coverKey={'area:' + a.id} />
+    <div className={`page ${cover ? '' : 'nocover'}`}>
+      <div className="page-head"><IconPicker id={a.id} icon={iconFor(state, a.id, a.title, 'area')} />
+        <div className="title-tools"><AddCoverButton coverKey={'area:' + a.id} /></div><h1 className="title">{a.title}</h1>
         <div className="tsub">{ps.length} project{ps.length === 1 ? '' : 's'} · {loose.length} to-do{loose.length === 1 ? '' : 's'}</div></div>
       {ps.length > 0 && <div className="tg-h">Projects<span className="gc">{ps.length}</span></div>}
       <div className="tl">
@@ -199,5 +209,6 @@ export function Area({ id }: { id: string }) {
       <div className="tg-h">To-Dos<span className="gc">{loose.length}</span></div>
       <TaskList tasks={loose} target={{ kind: 'area', id }} />
     </div>
+    </>
   )
 }

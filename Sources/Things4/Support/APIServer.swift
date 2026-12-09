@@ -199,6 +199,17 @@ final class APIServer {
                 return .ok(try ThingsAPI.start(parts[1], object, source: source))
             case ("POST", "tasks", 3) where parts[2] == "finish":
                 return .ok(try ThingsAPI.finish(parts[1], object, source: source))
+            case ("GET", "covers", 2):
+                return .ok(["data": TaskStore.shared.coverImage(parts[1]).map { $0 as Any } ?? NSNull()])
+            case ("PUT", "covers", 2):
+                guard let data = object["data"] as? String, data.hasPrefix("data:image/"), data.count < 6_000_000 else {
+                    throw ThingsAPI.Failure("Send data: a data:image/… URL under 6 MB.")
+                }
+                TaskStore.shared.setCoverImage(parts[1], data)
+                return .ok(["ok": true])
+            case ("DELETE", "covers", 2):
+                TaskStore.shared.setCoverImage(parts[1], nil)
+                return .ok(["ok": true])
             case ("GET", "pages", 1):
                 return .ok(TaskStore.shared.docs().map { ThingsAPI.encode($0) })
             case ("GET", "pages", 2):

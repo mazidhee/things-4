@@ -73,6 +73,37 @@
     const s3 = await api('GET', '/ui/state')
     check(!s3.pages.some(p => p.id === child.id), 'Move to Trash removes it from the sidebar')
 
+    // Covers on a page, a project and Home.
+    location.hash = 'page:' + cx.id; await waitFor(() => $('.bn-editor')); await sleep(500)
+    byText('.title-tools button', 'Add cover').click(); await sleep(800)
+    check(!!$('.cover'), 'Add cover puts a cover on a page')
+    $('.cover-btns button').click(); await sleep(250)
+    $$('.xcovgrid button')[13].click(); await sleep(800)
+    let st = await api('GET', '/ui/state')
+    check((st.pages.find(p => p.id === cx.id).cover ?? '').startsWith('color:'), 'Change cover › a colour saves it')
+    const proj = st.tasks.find(t => t.type === 'project' && t.status === 'open')
+    location.hash = 'project:' + proj.id; await sleep(700)
+    byText('.title-tools button', 'Add cover').click(); await sleep(800)
+    check(!!$('.cover'), 'projects get covers too')
+    // An image cover (a tiny red PNG), then Reposition.
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='
+    await api('PUT', '/covers/' + encodeURIComponent('project:' + proj.id), { data: png })
+    st = await api('GET', '/ui/state')
+    await api('PATCH', '/ui/meta', { covers: { ...(st.meta.covers ?? {}), ['project:' + proj.id]: 'image:1' } })
+    await waitFor(() => ($('.cover')?.style.backgroundImage ?? '').includes('data:image'), 3000)
+    const got = await api('GET', '/covers/' + encodeURIComponent('project:' + proj.id))
+    check(($('.cover')?.style.backgroundImage ?? '').includes('data:image'), `an uploaded image shows as the cover (stored: ${String(got.data).slice(0, 22)}, style: ${$('.cover')?.getAttribute('style')?.slice(0, 80)})`)
+    byText('.cover-btns button', 'Reposition').click(); await sleep(200)
+    check(!!$('.cover.moving'), 'Reposition lets you drag the image')
+    byText('.cover-btns button', 'Save position').click(); await sleep(700)
+    st = await api('GET', '/ui/state')
+    check(typeof st.meta.coverPos?.['project:' + proj.id] === 'number', 'the position is saved')
+    byText('.cover-btns button', 'Remove').click(); await sleep(800)
+    check(!$('.cover'), 'Remove takes the cover off')
+    location.hash = 'home'; await sleep(700)
+    byText('.title-tools button', 'Add cover').click(); await sleep(800)
+    check(!!$('.cover'), 'Home can have a cover')
+
     // ⌘K finds pages.
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true })); await sleep(250)
     const find = $('.tfind input')

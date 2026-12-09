@@ -1052,6 +1052,23 @@ final class TaskStore {
         notifyStoreChange()
     }
 
+    // MARK: - Cover images
+
+    /// A cover photo for a page, project, area or Home, as a data URL (the web interface
+    /// shrinks it first). Kept apart from the workspace settings so refreshes stay small.
+    func coverImage(_ key: String) -> String? {
+        (try? db.query("SELECT body FROM pages WHERE id = ?", ["cover:" + key]))?.first?["body"] as? String
+    }
+
+    func setCoverImage(_ key: String, _ data: String?) {
+        if let data {
+            try? db.run("INSERT INTO pages (id, body, modified) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET body=excluded.body, modified=excluded.modified",
+                        ["cover:" + key, data, Date().timeIntervalSince1970])
+        } else {
+            try? db.run("DELETE FROM pages WHERE id = ?", ["cover:" + key])
+        }
+    }
+
     // MARK: - Workspace look
 
     /// The workspace design's own settings: emoji icons for areas and projects, favourites.
