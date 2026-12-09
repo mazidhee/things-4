@@ -161,6 +161,38 @@ enum WorkflowMenus {
         return menu
     }
 
+    /// Hand to-dos to an agent. It shows on the row and in Agents, and the agent finds it with my_tasks.
+    static func agent(for ids: [String], done: @escaping () -> Void = {}) -> NSMenu {
+        let menu = NSMenu()
+        let current = Set(ids.compactMap { store.task($0)?.agent })
+        for name in Agents.all {
+            let item = ClosureMenuItem(name, checked: current == [name]) {
+                store.batch("Assign to \(name)") { ids.forEach { store.setAgent($0, name) } }
+                done()
+            }
+            item.image = Agents.image(name, size: 12)
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        menu.addItem(ClosureMenuItem("Other Agent…") {
+            if let name = Prompt.text(title: "Which agent?", message: "Use the name the agent passes to the Things MCP tools.",
+                                      placeholder: "Cursor", initial: "", button: "Assign") {
+                store.batch("Assign Agent") { ids.forEach { store.setAgent($0, name) } }
+            }
+            done()
+        })
+        if current.count == 1, let name = current.first {
+            menu.addItem(ClosureMenuItem("Copy Prompt for \(name)", symbol: "doc.on.doc") { AgentActions.copyPrompt(for: name) })
+        }
+        if !current.isEmpty {
+            menu.addItem(ClosureMenuItem("No Agent") {
+                store.batch("Unassign Agent") { ids.forEach { store.setAgent($0, nil) } }
+                done()
+            })
+        }
+        return menu
+    }
+
     /// Sets a status from the interface. Pausing a single In Progress to-do without
     /// finishing it asks where you left off.
     static func setFlow(_ ids: [String], _ flow: Flow) {

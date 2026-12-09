@@ -457,6 +457,9 @@ final class ListViewController: NSViewController, NSSearchFieldDelegate, NSMenuI
         case .builtin(.people):
             buildPeople()
 
+        case .builtin(.agents):
+            buildAgents()
+
         case .builtin:
             let tasks = store.tasks(in: selection)
             for task in tasks { appendTask(task, showProject: true) }
@@ -784,6 +787,29 @@ final class ListViewController: NSViewController, NSSearchFieldDelegate, NSMenuI
             if !person.owed.isEmpty && !person.waiting.isEmpty { append(block: FlippedView(), height: 6, gap: 0) }
             for task in person.waiting.sorted(by: { TaskStore.shared.waitingDays($0) > TaskStore.shared.waitingDays($1) }) {
                 appendTask(task, showProject: true)
+            }
+            append(block: FlippedView(), height: 22, gap: 0)
+        }
+    }
+
+    /// Each agent with what it's asked you, what it's working on, what's queued and what it finished this week.
+    private func buildAgents() {
+        let agents = TaskStore.shared.agentWork
+        guard !agents.isEmpty else {
+            appendEmptyState(for: .builtin(.agents))
+            return
+        }
+        for work in agents {
+            append(block: AgentHeaderView(work: work), height: 52, gap: 6)
+            let groups: [(String, [TaskItem], NSColor)] = [
+                ("Waiting on your answer", work.questions, Agents.style(work.name).color),
+                ("In progress", work.working, Theme.secondary),
+                ("Up next", work.queue, Theme.secondary),
+                ("Done this week", work.done, Theme.secondary)
+            ]
+            for (caption, tasks, color) in groups where !tasks.isEmpty {
+                append(block: CaptionRowView(caption, color: color), height: 24, gap: 0)
+                for task in tasks { appendTask(task, showProject: true) }
             }
             append(block: FlippedView(), height: 22, gap: 0)
         }
@@ -1162,7 +1188,7 @@ final class ListViewController: NSViewController, NSSearchFieldDelegate, NSMenuI
 
     private func appendTagFilterBar(for selection: Selection) {
         if case .tag = selection { return }
-        if case .builtin(let list) = selection, [.logbook, .trash, .people, .scratchpad, .ideas].contains(list) { return }
+        if case .builtin(let list) = selection, [.logbook, .trash, .people, .agents, .scratchpad, .ideas].contains(list) { return }
         let store = TaskStore.shared
         var items = store.tasks(in: selection)
         if case .project(let id) = selection { items = store.children(of: id).filter { $0.isTodo && $0.isOpen } }
@@ -1191,6 +1217,7 @@ final class ListViewController: NSViewController, NSSearchFieldDelegate, NSMenuI
         row.isSelectedRow = selectedIDs.contains(task.id)
         row.isOpenRow = task.id == openTaskID
         if state.selection == .builtin(.people) { row.hidePersonLabel() }
+        if state.selection == .builtin(.agents) { row.hideAgentLabel() }
         row.onSelect = { [weak self] task, event in
             guard let self else { return }
             if navigateOnSelect {
@@ -1565,6 +1592,7 @@ final class ListViewController: NSViewController, NSSearchFieldDelegate, NSMenuI
         case .builtin(.trash): return "Trash is empty."
         case .builtin(.ideas): return "No ideas yet."
         case .builtin(.people): return "No one here yet."
+        case .builtin(.agents): return "Nothing handed to an agent yet."
         case .project: return "No to-dos yet."
         default: return "No to-dos here."
         }
@@ -1578,6 +1606,7 @@ final class ListViewController: NSViewController, NSSearchFieldDelegate, NSMenuI
         case .builtin(.today): return "Move a to-do here with ⌘T, or enjoy the rest of the day."
         case .builtin(.upcoming): return "Give a to-do a start date and it will appear here."
         case .builtin(.logbook): return "Completed and canceled to-dos end up here."
+        case .builtin(.agents): return "Right-click a to-do and choose Assign to Agent, or give it an agent in its card. Agents pick it up with the Things MCP tools."
         case .builtin(.people): return "Set Waiting on someone, or For a person, and they appear here with everything open between you."
         case .builtin(.ideas): return "Keep projects you haven't committed to here, with their notes and research. Press ⌘N for a new idea."
         case .project: return "Add to-dos below, or press ⇧⌘N for a heading."
@@ -1595,7 +1624,7 @@ final class ListViewController: NSViewController, NSSearchFieldDelegate, NSMenuI
 
     private func canReorder(_ selection: Selection) -> Bool {
         switch selection {
-        case .builtin(.logbook), .builtin(.trash), .builtin(.upcoming), .builtin(.ideas), .builtin(.scratchpad), .builtin(.people): return false
+        case .builtin(.logbook), .builtin(.trash), .builtin(.upcoming), .builtin(.ideas), .builtin(.scratchpad), .builtin(.people), .builtin(.agents): return false
         default: return true
         }
     }
@@ -2165,7 +2194,7 @@ final class ListViewController: NSViewController, NSSearchFieldDelegate, NSMenuI
                 return store.createTask(title: title, bucket: .inbox)
             case .ideas:
                 return store.createIdea(title: title)
-            case .scratchpad, .people:
+            case .scratchpad, .people, .agents:
                 return store.createTask(title: title, bucket: .inbox)
             case .active:
                 let task = store.createTask(title: title, bucket: .anytime, projectID: anchorTask?.projectID,
@@ -2194,6 +2223,7 @@ final class ListViewController: NSViewController, NSSearchFieldDelegate, NSMenuI
 extension ListViewController {
     var debugAddField: NSTextField? { addRow?.field }
     var debugDocumentView: NSView { documentView }
+    var debugHeaderNotes: NSTextView? { projectHeader?.view.notesView }
     var debugSelectedIDs: Set<String> { selectedIDs }
     var debugOrderedIDs: [String] { orderedIDs }
     var debugOpenTaskID: String? { openTaskID }

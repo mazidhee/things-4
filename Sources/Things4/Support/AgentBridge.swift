@@ -92,7 +92,9 @@ enum AgentBridge {
         "priority": ["type": "string", "description": "none, low, medium, high or urgent."],
         "estimate": ["type": "string", "description": "Expected effort: minutes (90) or hours (1.5h)."],
         "waiting_on": ["type": "string", "description": "Who or what it is waiting on, e.g. Henry. Sets the state to waiting."],
-        "person": ["type": "string", "description": "Who it's for or with, e.g. Feyikemi. It shows under their name in People."]
+        "person": ["type": "string", "description": "Who it's for or with, e.g. Feyikemi. It shows under their name in People."],
+        "agent": ["type": "string", "description": "The AI agent it's handed to: Claude Code, Codex, Copilot, Gemini, Plain, or another name. That agent finds it with my_tasks."],
+        "kind": ["type": "string", "enum": ["task", "bug", "feature", "chore", "design", "copy", "research"], "description": "What sort of work it is; bug, feature, chore, design, copy and research add that tag."]
     ]
 
     private static func schema(_ properties: [String: Any], required: [String] = []) -> [String: Any] {
@@ -110,9 +112,28 @@ enum AgentBridge {
         update["when"] = ["type": "string", "description": "As for add_todo; an empty string moves it to Anytime."]
         update["left_off"] = ["type": "string", "description": "Where work on it stopped: one line the user sees next time they open it. Empty clears it."]
         update["blocked_by"] = ["type": "string", "description": "Id of the to-do that must finish first. Sets the state to waiting; completing the blocker moves this back to todo."]
+        update["agent"] = ["type": "string", "description": "Hand it to an agent (Claude Code, Codex, Copilot, Gemini, Plain…); an empty string takes it back."]
+        let me = ["type": "string", "description": "Your agent name. Defaults to the name your client gives, e.g. Claude Code."]
         let listNames = "today, evening, active (in progress or waiting), inbox, upcoming, anytime, someday, logbook, or a project, area or tag name"
         return [
-            ["name": "add_todo", "description": "Create a to-do in Things 4. Returns it with its id.",
+            ["name": "my_tasks", "description": "Start here when the user says to check Things or look at the task they sent you. Open to-dos handed to you, each with its notes, comments (including the user's answers to your questions) and its project's brief. Newest user replies first.",
+             "inputSchema": schema(["agent": me, "project": ["type": "string", "description": "Only this project (title or id)."]])],
+            ["name": "project_overview", "description": "A project as you should read it before working on it: its brief (the user's PRD/notes), open to-dos by state, bugs, what was done recently with summaries, and open questions.",
+             "inputSchema": schema(["project": ["type": "string", "description": "Project title or id."]], required: ["project"])],
+            ["name": "start_task", "description": "Say you're working on a to-do: assigns it to you if it isn't, moves it to In Progress, and returns it with comments and the project brief.",
+             "inputSchema": schema(["id": ["type": "string"], "agent": me, "note": ["type": "string", "description": "Optional first update, e.g. your plan."]], required: ["id"])],
+            ["name": "comment_on_task", "description": "Write on a to-do's thread. kind question when you need the user to decide something (it badges Agents in the sidebar until they answer); update for progress; comment otherwise. The user replies in the same thread; read it with get_todo or my_tasks.",
+             "inputSchema": schema(["id": ["type": "string"], "text": ["type": "string", "description": "Plain text or short Markdown."],
+                                    "kind": ["type": "string", "enum": ["comment", "question", "update"]], "agent": me], required: ["id", "text"])],
+            ["name": "finish_task", "description": "Finish a to-do you worked on: posts your summary (what changed, files, commits, anything left) and completes it. review: true instead leaves it open and asks the user to review.",
+             "inputSchema": schema(["id": ["type": "string"], "summary": ["type": "string"], "review": ["type": "boolean"], "agent": me], required: ["id", "summary"])],
+            ["name": "report_bug", "description": "File a bug in a project: tagged Bug, with repro steps in the notes. Assign it to an agent or leave it for the user.",
+             "inputSchema": schema(["title": ["type": "string"], "project": ["type": "string", "description": "Project title or id."],
+                                    "steps": ["type": "string", "description": "How to reproduce, expected and actual. Markdown."],
+                                    "priority": todoFields["priority"]!, "agent": todoFields["agent"]!], required: ["title", "project"])],
+            ["name": "list_agents", "description": "Every agent with work in Things: what each is waiting on the user for, has in progress, has queued and finished this week.",
+             "inputSchema": schema([:])],
+            ["name": "add_todo", "description": "Create a to-do in Things 4. Returns it with its id. Set agent to hand it to an agent, kind for bug/feature/chore.",
              "inputSchema": schema(todoFields, required: ["title"])],
             ["name": "add_todos", "description": "Create several to-dos at once (same fields as add_todo for each).",
              "inputSchema": schema(["todos": ["type": "array", "items": schema(todoFields, required: ["title"])]], required: ["todos"])],
@@ -194,6 +215,25 @@ enum AgentBridge {
     private static func runTool(_ name: String, _ args: [String: Any]) -> Reply {
         let id = (args["id"] as? String)?.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
         switch name {
+        case "my_tasks":
+            let agent = (args["agent"] as? String) ?? source ?? ""
+            let name = agent.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? agent
+            var query: [String: String] = [:]
+            if let project = args["project"] as? String { query["project"] = project }
+            return call("GET", "/agents/\(name)/tasks", query: query)
+        case "project_overview":
+            let project = (args["project"] as? String ?? "").addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+            return call("GET", "/projects/\(project)/overview")
+        case "start_task": return call("POST", "/tasks/\(id)/start", body: args.filter { $0.key != "id" })
+        case "comment_on_task": return call("POST", "/tasks/\(id)/comments", body: args.filter { $0.key != "id" })
+        case "finish_task": return call("POST", "/tasks/\(id)/finish", body: args.filter { $0.key != "id" })
+        case "report_bug":
+            var body: [String: Any] = ["title": args["title"] ?? "", "list": args["project"] ?? "", "kind": "bug",
+                                       "notes": args["steps"] ?? "", "create-list": false]
+            if let priority = args["priority"] { body["priority"] = priority }
+            if let agent = args["agent"] { body["agent"] = agent }
+            return call("POST", "/tasks", body: body)
+        case "list_agents": return call("GET", "/agents")
         case "add_todo": return call("POST", "/tasks", body: args)
         case "add_todos": return call("POST", "/tasks", body: args["todos"] ?? [])
         case "add_project": return call("POST", "/projects", body: args)
@@ -249,7 +289,7 @@ enum AgentBridge {
                     "protocolVersion": params["protocolVersion"] as? String ?? "2025-06-18",
                     "capabilities": ["tools": ["listChanged": false]],
                     "serverInfo": ["name": "things4", "title": "Things 4", "version": ThingsAPI.version],
-                    "instructions": "Things 4 is the user's to-do app. Use add_todo or add_project to give the user tasks, list_ideas / get_idea / update_idea to research the projects they're still thinking about, and get_todo or search_todos (tag: \(source ?? "your name"), completed_since) to see what they finished. Everything you create is tagged “\(source ?? "with your client name")” automatically. Naming a project or area that doesn't exist creates it."
+                    "instructions": "Things 4 is the user's to-do app and where they hand work to agents. When they say to check Things or look at the task they sent, call my_tasks, read each task's comments and project brief (project_overview), start_task before you begin, comment_on_task with kind question when you need a decision, and finish_task with a summary of what changed. File bugs with report_bug. Use add_todo or add_project to give the user tasks, list_ideas / get_idea / update_idea to research the projects they're still thinking about, and get_todo or search_todos (tag: \(source ?? "your name"), completed_since) to see what they finished. Everything you create is tagged “\(source ?? "with your client name")” automatically. Naming a project or area that doesn't exist creates it."
                 ]
             case "ping":
                 result = [String: Any]()

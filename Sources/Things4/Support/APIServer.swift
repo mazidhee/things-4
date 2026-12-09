@@ -189,7 +189,21 @@ final class APIServer {
                 for case let entry as [String: Any] in entries { created += try ThingsAPI.add(withSource(entry)) }
                 return HTTPResponse(status: 201, body: created.map(ThingsAPI.encode))
             case ("GET", "tasks", 2):
-                return .ok(ThingsAPI.encode(try ThingsAPI.item(parts[1])))
+                return .ok(ThingsAPI.detail(try ThingsAPI.item(parts[1])))
+            case ("GET", "tasks", 3) where parts[2] == "comments":
+                return .ok(TaskStore.shared.comments(try ThingsAPI.item(parts[1]).id).map(ThingsAPI.encode))
+            case ("POST", "tasks", 3) where parts[2] == "comments":
+                return HTTPResponse(status: 201, body: try ThingsAPI.addComment(parts[1], object, source: source))
+            case ("POST", "tasks", 3) where parts[2] == "start":
+                return .ok(try ThingsAPI.start(parts[1], object, source: source))
+            case ("POST", "tasks", 3) where parts[2] == "finish":
+                return .ok(try ThingsAPI.finish(parts[1], object, source: source))
+            case ("GET", "agents", 1):
+                return .ok(ThingsAPI.agents())
+            case ("GET", "agents", 3) where parts[2] == "tasks":
+                return .ok(try ThingsAPI.agentTasks(parts[1], project: request.query["project"] as? String))
+            case ("GET", "projects", 3) where parts[2] == "overview":
+                return .ok(try ThingsAPI.overview(parts[1]))
             case ("PATCH", "tasks", 2), ("PUT", "tasks", 2):
                 var params = object
                 params["id"] = parts[1]
@@ -267,7 +281,10 @@ final class APIServer {
             "GET /v1/lists/{today|evening|inbox|upcoming|anytime|someday|logbook|<project, area or tag>}",
             "GET /v1/tasks?q=&status=open|completed|canceled|all&tags=&list=&completed-since=&modified-since=&limit=",
             "POST /v1/tasks  {title | titles, notes, when, deadline, reminder, tags, checklist-items, list, area, heading, source, completed}  (or an array)",
-            "GET /v1/tasks/{id}",
+            "GET /v1/tasks/{id}  (with comments and the project's brief)",
+            "GET /v1/agents · GET /v1/agents/{name}/tasks?project= · GET /v1/projects/{id or title}/overview",
+            "GET|POST /v1/tasks/{id}/comments {text, kind: comment|question|update, agent} · POST /v1/tasks/{id}/start {agent, note} · POST /v1/tasks/{id}/finish {summary, review}",
+            "POST /v1/tasks also takes agent (who it's handed to) and kind: bug|feature|chore|design|copy|research",
             "GET /v1/scratchpad · POST /v1/scratchpad {append | text} · GET /v1/people",
             "GET /v1/ideas · POST /v1/ideas {title, notes, area, stage: raw|researching|ready, tags} · POST /v1/ideas/{id}/start {someday}",
             "PATCH /v1/tasks/{idea id} {append-notes, notes, title, stage} edits an idea",

@@ -273,6 +273,9 @@ final class ListHeaderView: FlippedView, NSTextViewDelegate {
         }
         if showsNotes {
             let height = max(minNotesHeight, notesView.contentHeight(for: width - 4))
+            // The text view resizes itself to its text; without a matching minimum it shrinks back to
+            // one line and the rest of the page stops taking clicks.
+            notesView.minSize = NSSize(width: 0, height: height)
             notesView.frame = NSRect(x: 0, y: 46, width: width - 4, height: height)
         }
     }
@@ -288,6 +291,12 @@ final class ListHeaderView: FlippedView, NSTextViewDelegate {
         let point = convert(event.locationInWindow, from: nil)
         if event.clickCount == 2, titleLabel.frame.contains(point) {
             onTitleEdit?(titleLabel.stringValue)
+            return
+        }
+        // A click in the blank space under the notes starts typing at the end of them.
+        if showsNotes, point.y >= notesView.frame.minY {
+            window?.makeFirstResponder(notesView)
+            notesView.setSelectedRange(NSRange(location: (notesView.string as NSString).length, length: 0))
             return
         }
         super.mouseDown(with: event)

@@ -245,6 +245,8 @@ struct TaskItem: Identifiable, Equatable {
     var resumeAt: Date? = nil
     /// When it started waiting, for follow-up nudges.
     var waitingSince: Date? = nil
+    /// The AI agent this to-do is handed to ("Claude Code", "Plain"…).
+    var agent: String? = nil
 
     var flow: Flow {
         switch status {
@@ -314,6 +316,8 @@ enum BuiltinList: String, CaseIterable {
     case scratchpad
     /// What you owe people and what they owe you.
     case people
+    /// What each AI agent has been handed, and the questions they're waiting on you for.
+    case agents
 
     var title: String {
         switch self {
@@ -321,6 +325,7 @@ enum BuiltinList: String, CaseIterable {
         case .ideas: return "Ideas"
         case .scratchpad: return "Scratchpad"
         case .people: return "People"
+        case .agents: return "Agents"
         case .inbox: return "Inbox"
         case .today: return "Today"
         case .upcoming: return "Upcoming"
@@ -337,6 +342,7 @@ enum BuiltinList: String, CaseIterable {
         case .ideas: return "lightbulb.fill"
         case .scratchpad: return "note.text"
         case .people: return "person.2.fill"
+        case .agents: return "cpu.fill"
         case .inbox: return "things.inbox"
         case .today: return "things.today"
         case .upcoming: return "things.upcoming"

@@ -66,6 +66,9 @@ final class TaskEditorView: FlippedView, NSTextFieldDelegate, NSTextViewDelegate
     private var flowChips: [ChipButton] = []
     private var repeatChip: ChipButton?
     private var checklistRows: [NSView] = []
+    /// The conversation with the agent: comments, questions and your replies.
+    private var commentViews: [CommentView] = []
+    private let replyField = NSTextField()
     private var checklistFields: [NSTextField] = []
     private var showsTags = false
     private var tagTokens: [TagToken] = []
@@ -184,8 +187,18 @@ final class TaskEditorView: FlippedView, NSTextFieldDelegate, NSTextViewDelegate
         breadcrumb.imagePosition = .imageLeading
         addSubview(breadcrumb)
 
+        replyField.font = Fonts.regular(13)
+        replyField.textColor = Theme.text
+        replyField.isBordered = false
+        replyField.drawsBackground = false
+        replyField.focusRingType = .none
+        replyField.delegate = self
+        replyField.cell?.isScrollable = true
+        addSubview(replyField)
+
         refreshControls()
         rebuildChecklist()
+        rebuildThread()
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -216,11 +229,70 @@ final class TaskEditorView: FlippedView, NSTextFieldDelegate, NSTextViewDelegate
         var height: CGFloat = 14 + 22 + 6 + notesHeight(width: width) + 10
         if showsChecklist { height += CGFloat(task.checklist.count + 1) * ChecklistRowView.height + 6 }
         if showsTags { height += 32 }
-        height += CGFloat(max(1, valueRowCount)) * 28 + 12
+        if showsThread { height += threadHeight(width: width) }
+        height += CGFloat(max(1, valueRowCount(width: width))) * 28 + 12
         return height + Self.breadcrumbHeight
     }
 
-    private var valueRowCount: Int { [whenChip, deadlineChip, repeatChip, timeChip].compactMap { $0 }.count + (flowChips.isEmpty ? 0 : 1) }
+    private func valueRowCount(width: CGFloat) -> Int {
+        [whenChip, deadlineChip, repeatChip, timeChip].compactMap { $0 }.count + flowChipRows(width: width).count
+    }
+
+    /// Status, priority, estimate, For and Agent chips, wrapped onto as many rows as the card's width needs.
+    private func flowChipRows(width: CGFloat) -> [[ChipButton]] {
+        let available = width - Self.textX - 12
+        var rows: [[ChipButton]] = []
+        var current: [ChipButton] = []
+        var used: CGFloat = 0
+        for chip in flowChips {
+            let w = chip.intrinsicContentSize.width
+            if !current.isEmpty, used + w > available {
+                rows.append(current)
+                current = []
+                used = 0
+            }
+            current.append(chip)
+            used += w + 4
+        }
+        if !current.isEmpty { rows.append(current) }
+        return rows
+    }
+
+    // MARK: - Thread
+
+    private var showsThread: Bool { task.status != .trashed && (task.agent != nil || !TaskStore.shared.comments(task.id).isEmpty) }
+
+    private var threadWidth: CGFloat { bounds.width - Self.textX - 16 }
+
+    private func threadHeight(width: CGFloat) -> CGFloat {
+        let inner = width - Self.textX - 16
+        let comments = TaskStore.shared.comments(task.id)
+        return 10 + comments.reduce(0) { $0 + CommentView.height(for: $1, width: inner) } + 30 + 6
+    }
+
+    private func rebuildThread() {
+        commentViews.forEach { $0.removeFromSuperview() }
+        commentViews = TaskStore.shared.comments(task.id).map { CommentView(comment: $0) }
+        commentViews.forEach(addSubview)
+        replyField.isHidden = !showsThread
+        let asker = TaskStore.shared.openQuestions(task.id).last?.author
+        if let asker { replyField.placeholderString = "Answer \(asker)…" }
+        else if let agent = task.agent { replyField.placeholderString = "Comment for \(agent)…" }
+        else { replyField.placeholderString = "Comment…" }
+        needsLayout = true
+    }
+
+    private func postReply() {
+        let text = replyField.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        replyField.stringValue = ""
+        TaskStore.shared.addComment(task.id, body: text)
+        if let fresh = TaskStore.shared.task(task.id) { task = fresh }
+        rebuildThread()
+        onHeightChange?()
+        onReload?()
+        window?.makeFirstResponder(replyField)
+    }
 
     static func height(for task: TaskItem, width: CGFloat) -> CGFloat {
         let probe = TaskEditorView(task: task)
@@ -278,6 +350,11 @@ final class TaskEditorView: FlippedView, NSTextFieldDelegate, NSTextViewDelegate
             add(task.person.map { "For " + $0 } ?? "For", image: NSImage.symbol("person", size: 12, weight: .medium, color: Theme.secondary),
                 dim: task.person == nil) {
                 WorkflowMenus.person(for: [id], done: reload)
+            }
+            add(task.agent ?? "Agent", image: task.agent.flatMap { Agents.image($0, size: 11) }
+                    ?? NSImage.symbol("cpu", size: 12, weight: .medium, color: Theme.secondary),
+                dim: task.agent == nil) {
+                WorkflowMenus.agent(for: [id], done: reload)
             }
             if let note = task.resumeNote {
                 let shown = note.count > 60 ? String(note.prefix(60)) + "…" : note
@@ -442,6 +519,7 @@ final class TaskEditorView: FlippedView, NSTextFieldDelegate, NSTextViewDelegate
         let focused = window?.firstResponder
         if focused !== titleField.currentEditor(), titleField.stringValue != task.title { titleField.stringValue = task.title }
         if focused !== notesTextView, notesSaveTimer == nil, notesTextView.string != task.notes { notesTextView.setMarkdown(task.notes) }
+        if commentViews.map(\.comment) != TaskStore.shared.comments(task.id) || replyField.isHidden == showsThread { rebuildThread() }
         rebuildTagTokens()
         checkbox.isChecked = task.isCompleted
         showsTags = showsTags || !task.tags.isEmpty
@@ -489,13 +567,25 @@ final class TaskEditorView: FlippedView, NSTextFieldDelegate, NSTextViewDelegate
             tagsField.frame = NSRect(x: tx, y: y + 6, width: max(120, width - tx - 16), height: 19)
             y += 32
         }
+        if showsThread {
+            y += 10
+            let inner = width - x - 16
+            for view in commentViews {
+                let h = CommentView.height(for: view.comment, width: inner)
+                view.frame = NSRect(x: x, y: y, width: inner, height: h)
+                y += h
+            }
+            replyField.frame = NSRect(x: x + 18, y: y + 5, width: inner - 18, height: 19)
+            y += 36
+        }
 
         let cardBottom = bounds.height - Self.breadcrumbHeight
         let rows = [whenChip, deadlineChip, repeatChip, timeChip].compactMap { $0 }
-        var rowY = cardBottom - 12 - CGFloat(max(1, rows.count + (flowChips.isEmpty ? 0 : 1))) * 28
-        if !flowChips.isEmpty {
+        let chipRows = flowChipRows(width: width)
+        var rowY = cardBottom - 12 - CGFloat(max(1, rows.count + chipRows.count)) * 28
+        for chipRow in chipRows {
             var chipX = x - 4
-            for chip in flowChips {
+            for chip in chipRow {
                 let chipWidth = chip.intrinsicContentSize.width
                 chip.frame = NSRect(x: chipX, y: rowY + 2, width: chipWidth, height: 24)
                 chipX += chipWidth + 4
@@ -667,6 +757,7 @@ final class TaskEditorView: FlippedView, NSTextFieldDelegate, NSTextViewDelegate
         }
         if commandSelector == #selector(NSResponder.insertNewline(_:)) {
             if control === titleField { closeTapped(); return true }
+            if control === replyField { postReply(); return true }
             if control === tagsField {
                 commitTagInput()
                 DispatchQueue.main.async { [weak self] in self?.window?.makeFirstResponder(self?.tagsField) }

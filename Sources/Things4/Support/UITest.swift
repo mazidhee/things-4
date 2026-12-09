@@ -239,6 +239,45 @@ enum UITest {
             check(store.task(projectID)?.notes.contains("Brief for the project") == true, "project brief saved")
         }
 
+        step("scratchpad: select") {
+            AppState.shared.selection = .builtin(.scratchpad)
+        }
+        step("scratchpad: click and type") {
+            guard let notes = list.debugHeaderNotes else { check(false, "scratchpad page has a notes area"); return }
+            check(notes.frame.height > 200, "scratchpad typing area fills the page (\(notes.frame.height))")
+            window.makeFirstResponder(notes)
+            check(window.firstResponder === notes, "clicking the scratchpad focuses it (fr=\(window.firstResponder.map { "\(Swift.type(of: $0))" } ?? "nil"))")
+            type("Email Tolu the Q4 deck")
+            key(kVK_Return, "\r")
+        }
+        step("scratchpad: second line") {
+            type("waiting on Henry for PowerBI access")
+            key(kVK_Return, "\r")
+            type("Fix login bug !!")
+        }
+        step("scratchpad: pause") {}
+        step("scratchpad: pause") {}
+        step("scratchpad: pause") {}
+        step("scratchpad: pause") {}
+        step("scratchpad: saved") {
+            let saved = store.scratchpad
+            check(saved.contains("Email Tolu the Q4 deck") && saved.contains("Fix login bug"), "typed scratchpad text is saved (got \(saved.debugDescription))")
+            check(list.debugHeaderNotes?.string.contains("Fix login bug") == true, "text still on screen after save (got \(list.debugHeaderNotes?.string.debugDescription ?? "nil"))")
+        }
+        step("scratchpad: turn into tasks") { key(kVK_ANSI_J, "j", [.command, .shift]) }
+        step("scratchpad: pause") {}
+        step("scratchpad: pause") {}
+        step("scratchpad: review") {
+            let items = ScratchpadReviewController.shared.debugItems
+            check(items.count == 3, "review reads three lines (got \(items.map(\.title)))")
+            ScratchpadReviewController.shared.debugApply()
+        }
+        step("scratchpad: applied") {
+            check(store.tasks.contains { $0.title.contains("Email Tolu") && $0.isOpen }, "scratchpad line became a to-do")
+            check(store.scratchpad.contains("~~"), "applied lines are struck through (got \(store.scratchpad.debugDescription))")
+            check(list.debugHeaderNotes?.string.contains("~~") == true, "the page on screen shows the struck lines (got \(list.debugHeaderNotes?.string.debugDescription ?? "nil"))")
+        }
+
         var index = 0
         func next() {
             guard index < steps.count else {

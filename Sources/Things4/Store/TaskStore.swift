@@ -181,7 +181,22 @@ final class TaskStore {
             // Existing waits count from their last edit.
             try? db.run("UPDATE tasks SET waiting_since = modified WHERE stage = 'waiting';")
         }
+        if !columns.contains("agent") {
+            try? db.run("ALTER TABLE tasks ADD COLUMN agent TEXT;")
+        }
         try? db.run("CREATE TABLE IF NOT EXISTS pages (id TEXT PRIMARY KEY, body TEXT NOT NULL DEFAULT '', modified REAL NOT NULL);")
+        try? db.run("""
+        CREATE TABLE IF NOT EXISTS comments (
+            id TEXT PRIMARY KEY,
+            task_id TEXT NOT NULL,
+            author TEXT,
+            body TEXT NOT NULL,
+            kind TEXT NOT NULL DEFAULT 'comment',
+            created REAL NOT NULL,
+            resolved INTEGER NOT NULL DEFAULT 0
+        );
+        """)
+        try? db.run("CREATE INDEX IF NOT EXISTS idx_comments_task ON comments(task_id);")
         try? db.run("""
         CREATE TABLE IF NOT EXISTS time_entries (
             id TEXT PRIMARY KEY,
@@ -275,7 +290,8 @@ final class TaskStore {
                 person: row["person"] as? String,
                 resumeNote: row["resume_note"] as? String,
                 resumeAt: (row["resume_at"] as? Double).map { Date(timeIntervalSince1970: $0) },
-                waitingSince: (row["waiting_since"] as? Double).map { Date(timeIntervalSince1970: $0) }
+                waitingSince: (row["waiting_since"] as? Double).map { Date(timeIntervalSince1970: $0) },
+                agent: row["agent"] as? String
             )
         } ?? []
     }
@@ -288,8 +304,8 @@ final class TaskStore {
         INSERT INTO tasks (id, type, title, notes, status, bucket, start_date, deadline,
                            project_id, area_id, heading_id, idx, created, modified, completed_at,
                            evening, repeat_rule, reminder, stage, priority, estimate, waiting_on, blocked_by, idea_stage,
-                           person, resume_note, resume_at, waiting_since)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                           person, resume_note, resume_at, waiting_since, agent)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
             type=excluded.type, title=excluded.title, notes=excluded.notes, status=excluded.status,
             bucket=excluded.bucket, start_date=excluded.start_date, deadline=excluded.deadline,
@@ -299,7 +315,7 @@ final class TaskStore {
             reminder=excluded.reminder, stage=excluded.stage, priority=excluded.priority,
             estimate=excluded.estimate, waiting_on=excluded.waiting_on, blocked_by=excluded.blocked_by,
             idea_stage=excluded.idea_stage, person=excluded.person, resume_note=excluded.resume_note,
-            resume_at=excluded.resume_at, waiting_since=excluded.waiting_since;
+            resume_at=excluded.resume_at, waiting_since=excluded.waiting_since, agent=excluded.agent;
         """, [
             task.id, task.type.rawValue, task.title, task.notes, task.status.rawValue,
             task.bucket.rawValue, task.startDate?.timeIntervalSince1970, task.deadline?.timeIntervalSince1970,
@@ -309,7 +325,8 @@ final class TaskStore {
             task.isEvening ? 1 : 0, task.repeatRule?.encoded, task.reminder?.timeIntervalSince1970,
             task.stage.rawValue, task.priority.rawValue, task.estimate, task.waitingOn, task.blockedBy,
             task.isIdea ? task.ideaStage.rawValue : nil,
-            task.person, task.resumeNote, task.resumeAt?.timeIntervalSince1970, task.waitingSince?.timeIntervalSince1970
+            task.person, task.resumeNote, task.resumeAt?.timeIntervalSince1970, task.waitingSince?.timeIntervalSince1970,
+            task.agent
             ])
         } catch {
             NSLog("Things 4 persist failed: \(error.localizedDescription)")
@@ -906,6 +923,138 @@ final class TaskStore {
         commit(task, actionName: "Keep")
     }
 
+    // MARK: - Agents and comments
+
+    /// Hands a to-do to an agent, or takes it back with nil.
+    func setAgent(_ id: String, _ name: String?) {
+        guard var task = task(id) else { return }
+        let value = Agents.canonical(name)
+        guard task.agent != value else { return }
+        task.agent = value
+        commit(task, actionName: value == nil ? "Unassign Agent" : "Assign to \(value!)")
+    }
+
+    private lazy var commentsByTask: [String: [TaskComment]] = {
+        var out: [String: [TaskComment]] = [:]
+        for row in (try? db.query("SELECT * FROM comments ORDER BY created")) ?? [] {
+            guard let comment = Self.comment(from: row) else { continue }
+            out[comment.taskID, default: []].append(comment)
+        }
+        return out
+    }()
+
+    private static func comment(from row: [String: Any]) -> TaskComment? {
+        guard let id = row["id"] as? String, let taskID = row["task_id"] as? String, let body = row["body"] as? String else { return nil }
+        return TaskComment(id: id, taskID: taskID, author: row["author"] as? String, body: body,
+                           kind: TaskComment.Kind(rawValue: row["kind"] as? String ?? "") ?? .comment,
+                           created: Date(timeIntervalSince1970: row["created"] as? Double ?? 0),
+                           resolved: (row["resolved"] as? Int ?? 0) == 1)
+    }
+
+    func comments(_ taskID: String) -> [TaskComment] { commentsByTask[taskID] ?? [] }
+
+    func openQuestions(_ taskID: String) -> [TaskComment] { comments(taskID).filter(\.isOpenQuestion) }
+
+    /// Adds a comment. A reply from you answers the agent's open questions on that to-do.
+    @discardableResult
+    func addComment(_ taskID: String, body: String, author: String? = nil, kind: TaskComment.Kind = .comment,
+                    id: String = UUID().uuidString, created: Date = Date()) -> TaskComment? {
+        let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard task(taskID) != nil, !text.isEmpty else { return nil }
+        let comment = TaskComment(id: id, taskID: taskID, author: Agents.canonical(author), body: text,
+                                  kind: kind, created: created, resolved: false)
+        let answered = comment.isFromYou ? openQuestions(taskID).map(\.id) : []
+        try? db.run("INSERT OR REPLACE INTO comments (id, task_id, author, body, kind, created, resolved) VALUES (?, ?, ?, ?, ?, ?, 0)",
+                    [comment.id, taskID, comment.author, text, kind.rawValue, created.timeIntervalSince1970])
+        commentsByTask[taskID, default: []].append(comment)
+        if !answered.isEmpty { setResolved(answered, in: taskID, true) }
+        // One undo step: the comment, the answered questions and the to-do's modified time.
+        batch(kind == .question ? "Ask" : "Comment") {
+            registerStep { store in
+                store.deleteComment(comment.id, taskID: taskID)
+                if !answered.isEmpty { store.setResolved(answered, in: taskID, false) }
+            }
+            if let task = task(taskID) { commit(task, actionName: "Comment") }
+        }
+        return comment
+    }
+
+    func deleteComment(_ id: String, taskID: String) {
+        guard let comment = comments(taskID).first(where: { $0.id == id }) else { return }
+        try? db.run("DELETE FROM comments WHERE id = ?", [id])
+        commentsByTask[taskID]?.removeAll { $0.id == id }
+        pendingActionName = "Delete Comment"
+        registerStep { store in
+            store.addComment(taskID, body: comment.body, author: comment.author, kind: comment.kind, id: comment.id, created: comment.created)
+        }
+        notifyStoreChange()
+    }
+
+    private func setResolved(_ ids: [String], in taskID: String, _ resolved: Bool) {
+        for id in ids {
+            try? db.run("UPDATE comments SET resolved = ? WHERE id = ?", [resolved ? 1 : 0, id])
+            if let index = commentsByTask[taskID]?.firstIndex(where: { $0.id == id }) { commentsByTask[taskID]?[index].resolved = resolved }
+        }
+    }
+
+    /// Marks a question answered without replying (you sorted it out elsewhere).
+    func resolveQuestions(_ taskID: String) {
+        let ids = openQuestions(taskID).map(\.id)
+        guard !ids.isEmpty else { return }
+        setResolved(ids, in: taskID, true)
+        pendingActionName = "Resolve"
+        registerStep { store in store.setResolved(ids, in: taskID, false); store.notifyStoreChange() }
+        notifyStoreChange()
+    }
+
+    /// Open to-dos with a question from an agent you haven't answered.
+    var tasksWithOpenQuestions: [TaskItem] {
+        tasks.filter { $0.isOpen && $0.status != .trashed && !openQuestions($0.id).isEmpty }
+    }
+
+    struct AgentWork {
+        var name: String
+        /// Asked you something and are waiting on the answer.
+        var questions: [TaskItem] = []
+        var working: [TaskItem] = []
+        var queue: [TaskItem] = []
+        /// Finished in the last seven days.
+        var done: [TaskItem] = []
+        var openCount: Int { questions.count + working.count + queue.count }
+    }
+
+    /// Everything handed to agents, grouped by agent; agents with open work first.
+    var agentWork: [AgentWork] {
+        var byName: [String: AgentWork] = [:]
+        let weekAgo = Date().addingTimeInterval(-7 * 86_400)
+        for task in tasks where task.isTodo || task.isProject {
+            guard let agent = task.agent, task.status != .trashed else { continue }
+            var work = byName[agent] ?? AgentWork(name: agent)
+            if task.isOpen {
+                if !openQuestions(task.id).isEmpty { work.questions.append(task) }
+                else if task.flow == .progress || task.flow == .waiting { work.working.append(task) }
+                else { work.queue.append(task) }
+            } else if task.status == .completed, (task.completedAt ?? .distantPast) >= weekAgo {
+                work.done.append(task)
+            }
+            byName[agent] = work
+        }
+        let order = Agents.all
+        func rank(_ name: String) -> Int { order.firstIndex(of: name) ?? order.count }
+        let priority: (TaskItem, TaskItem) -> Bool = { ($0.priority.rawValue, $1.index) > ($1.priority.rawValue, $0.index) }
+        return byName.values.map { work in
+            var sorted = work
+            sorted.queue.sort(by: priority)
+            sorted.working.sort(by: priority)
+            sorted.done.sort { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
+            return sorted
+        }.sorted { a, b in
+            // Agents waiting on you first, then ones with open work, then the rest.
+            func tier(_ work: AgentWork) -> Int { !work.questions.isEmpty ? 0 : work.openCount > 0 ? 1 : 2 }
+            return (tier(a), rank(a.name)) < (tier(b), rank(b.name))
+        }
+    }
+
     // MARK: - Where I left off
 
     func setResumeNote(_ id: String, _ note: String?) {
@@ -1448,6 +1597,9 @@ final class TaskStore {
 
             case .scratchpad:
                 return []
+
+            case .agents:
+                return tasks.filter { ($0.isTodo || $0.isProject) && $0.isOpen && $0.agent != nil }
 
             case .people:
                 return tasks.filter { $0.isTodo && $0.isOpen && ($0.person != nil || ($0.stage == .waiting && Self.personName(from: $0.waitingOn) != nil)) }

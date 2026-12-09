@@ -21,6 +21,7 @@
 - **The Things 3 workflow**: Inbox, Today, This Evening, Upcoming, Anytime, Someday and Logbook, plus areas, projects, headings, checklists, tags, deadlines and repeating to-dos.
 - **Know where everything stands**: six statuses (Backlog, Todo, In Progress, Waiting, Done, Canceled), priorities, estimates and "waiting on" for every to-do. An Active list gathers what is moving across all projects, and every project and area opens as a grouped list, a board or a table.
 - **Scratchpad** (⇧⌘J): dump work thoughts in any shape, then turn them into to-dos in one review. Headings file lines into projects, indented lines become steps, and it reads “waiting on Sam”, “ask Feyikemi”, “by Friday”, “!!” and “30m”. Done lines are struck through and linked to their to-do.
+- **Agents**: hand a to-do to Plain, Claude Code, Codex, Copilot or Gemini. Each to-do has a comment thread where agents post updates and ask questions, and you reply. Agents with a question waiting on you show a badge, and the project's notes act as the brief every agent reads.
 - **People**: what you owe each person and what you're waiting on them for, how long each wait has lasted, one-click follow-ups and a 1:1 agenda to copy.
 - **Where I left off**: pause an In Progress to-do and Things asks for one line about where you stopped, shown next time you open it.
 - **Reviews**: Break It Down turns a vague to-do into steps or a project; Shut Down the Day (⌥⌘D) notes where things stand and moves leftovers to tomorrow; Weekly Review (⌥⌘R) goes card by card through quiet waits, stuck projects, vague and forgotten to-dos.
@@ -45,7 +46,7 @@
 
 Things 4 has four ways in for other apps, scripts and AI agents. Set them up in **Settings › API**.
 
-**MCP**: gives Claude Code, Claude Desktop, Cursor or your own harness tools such as `add_todo`, `add_project`, `add_area`, `get_todo` and `search_todos`.
+**MCP**: gives Claude Code, Codex, Copilot, Gemini, Cursor or your own harness tools such as `my_tasks`, `start_task`, `comment_on_task`, `finish_task`, `report_bug`, `project_overview`, `add_todo` and `search_todos`. Tell an agent “check Things” and it picks up what you assigned it.
 
 ```sh
 claude mcp add --scope user things4 -- "/Applications/Things 4.app/Contents/MacOS/Things4" --mcp

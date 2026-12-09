@@ -59,6 +59,7 @@ enum Theme {
         case .ideas: return idea
         case .scratchpad: return dynamic(rgb(0.16, 0.60, 0.74), rgb(0.33, 0.74, 0.86))
         case .people: return flowColor(.waiting)
+        case .agents: return dynamic(rgb(0.33, 0.42, 0.66), rgb(0.52, 0.62, 0.88))
         }
     }
 

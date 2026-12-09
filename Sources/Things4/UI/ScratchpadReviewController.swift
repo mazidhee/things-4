@@ -165,6 +165,10 @@ final class ScratchpadReviewController: NSWindowController {
         window?.orderOut(nil)
     }
 
+    var debugItems: [ScratchItem] { items }
+    var debugWorking: Bool { working }
+    func debugApply() { applyTapped() }
+
     @objc private func cancelTapped() { window?.orderOut(nil) }
 }
 

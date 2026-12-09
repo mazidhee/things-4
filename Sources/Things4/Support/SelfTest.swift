@@ -212,6 +212,42 @@ enum SelfTest {
             check(store.task(owed.id)?.resumeNote == nil && store.task(owed.id)?.person == "Grace", "API sets the person and clears the note")
             [owed.id, wait.id, follow?.id].compactMap { $0 }.forEach(store.deletePermanently)
 
+            // Agents: assignment, comments, questions and the handoff API.
+            check(Agents.canonical("claude-code") == "Claude Code" && Agents.canonical("gemini-cli") == "Gemini"
+                  && Agents.canonical("codex-mcp-client") == "Codex" && Agents.canonical("Cursor") == "Cursor", "agent names from MCP clients are recognised")
+            let agentProject = store.createProject(title: marker + " Agent Project", areaID: nil)
+            store.setNotes(agentProject.id, "# PRD\nBuild the thing.")
+            let handed = (try? ThingsAPI.add(["title": marker + " wire the API", "list": agentProject.title, "agent": "claude-code", "priority": "high"]))?.first
+            check(handed?.agent == "Claude Code", "add_todo hands a to-do to an agent")
+            let bug = (try? ThingsAPI.add(["title": marker + " crash on launch", "list": agentProject.title, "kind": "bug"]))?.first
+            check(bug?.tags.contains("Bug") == true, "kind bug files it with the Bug tag")
+            if let handed {
+                let mine = try? ThingsAPI.agentTasks("Claude Code", project: nil)
+                let listed = (mine?["tasks"] as? [[String: Any]])?.first { $0["id"] as? String == handed.id }
+                check(listed != nil && (listed?["project"] as? [String: Any])?["brief"] as? String == "# PRD\nBuild the thing.", "my_tasks lists it with the project brief")
+                let started = try? ThingsAPI.start(handed.id, ["note": "Plan: add the route first"], source: "claude-code")
+                check(store.task(handed.id)?.flow == .progress && started?["comments"] as? [[String: Any]] != nil, "start_task moves it to In Progress")
+                _ = try? ThingsAPI.addComment(handed.id, ["text": "REST or GraphQL?", "kind": "question"], source: "claude-code")
+                check(store.openQuestions(handed.id).count == 1 && store.tasksWithOpenQuestions.contains { $0.id == handed.id }, "an agent's question stays open")
+                check(store.agentWork.first { $0.name == "Claude Code" }?.questions.map(\.id) == [handed.id], "Agents puts it under waiting on your answer")
+                store.addComment(handed.id, body: "REST, like the rest of the API")
+                check(store.openQuestions(handed.id).isEmpty, "your reply answers the question")
+                store.undoManager.undo()
+                check(store.openQuestions(handed.id).count == 1 && store.comments(handed.id).last?.isFromYou == false, "undo takes the reply back and reopens the question")
+                store.undoManager.redo()
+                let overview = try? ThingsAPI.overview(agentProject.title)
+                check(overview?["brief"] as? String == "# PRD\nBuild the thing." && (overview?["bugs"] as? [Any])?.count == 1, "project_overview has the brief and bugs")
+                _ = try? ThingsAPI.finish(handed.id, ["summary": "Added POST /v1/x", "review": true], source: "claude-code")
+                check(store.task(handed.id)?.isOpen == true && store.openQuestions(handed.id).count == 1, "finish with review asks you to look")
+                _ = try? ThingsAPI.finish(handed.id, ["summary": "Merged"], source: "claude-code")
+                check(store.task(handed.id)?.isCompleted == true && store.comments(handed.id).last?.kind == .update, "finish_task completes it with a summary")
+                check(store.agentWork.first { $0.name == "Claude Code" }?.done.contains { $0.id == handed.id } == true, "Agents lists it as done this week")
+                check(ThingsAPI.detail(store.task(handed.id)!)["comments"] as? [[String: Any]] != nil, "get_todo returns the thread")
+                _ = try? ThingsAPI.update(["id": handed.id, "agent": ""])
+                check(store.task(handed.id)?.agent == nil, "an empty agent takes it back")
+            }
+            [handed?.id, bug?.id, agentProject.id].compactMap { $0 }.forEach(store.deletePermanently)
+
             // Break down and reviews.
             func todo(_ title: String) -> TaskItem { var t = task; t.title = title; t.checklist = []; t.stage = .todo; return t }
             check(Review.isVague(todo("Internal reporting for Feyikemi")) && Review.isVague(todo("Integrating mixpanel into metabase"))

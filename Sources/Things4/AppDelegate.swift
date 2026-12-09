@@ -141,6 +141,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                let project = TaskStore.shared.tasks.first(where: { $0.isProject }) {
                 AppState.shared.selection = .project(project.id)
             }
+            if let index = CommandLine.arguments.firstIndex(of: "--snapshot-open"), CommandLine.arguments.count > index + 1,
+               let task = TaskStore.shared.tasks.first(where: { $0.title == CommandLine.arguments[index + 1] }) {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                    NotificationCenter.default.post(name: .openTask, object: task.id, userInfo: ["edit": true])
+                }
+            }
             if CommandLine.arguments.contains("--snapshot-editor") {
                 let today = TaskStore.shared.tasks(in: .builtin(.today))
                 if let task = today.first(where: { !$0.checklist.isEmpty }) ?? today.first {

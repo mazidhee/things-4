@@ -67,8 +67,20 @@ final class TaskRowView: HoverRowView, NSDraggingSource {
             priorityIcon.toolTip = task.priority.title + " priority"
             addSubview(priorityIcon)
         }
-        if task.isTodo, let waiting = TaskStore.shared.waitingLabel(task) {
+        let questions = TaskStore.shared.openQuestions(task.id)
+        if task.isOpen, let asker = questions.last?.author {
+            // An agent asked something: the most urgent thing to show on the row.
+            waitLabel.attributedStringValue = Self.agentLabel(asker, text: asker + " asked you", bold: true)
+            waitLabel.toolTip = questions.last?.body
+            waitLabel.lineBreakMode = .byTruncatingTail
+            addSubview(waitLabel)
+        } else if task.isTodo, let waiting = TaskStore.shared.waitingLabel(task) {
             waitLabel.stringValue = waiting
+            waitLabel.lineBreakMode = .byTruncatingTail
+            addSubview(waitLabel)
+        } else if task.isOpen, let agent = task.agent {
+            waitLabel.attributedStringValue = Self.agentLabel(agent, text: agent, bold: false)
+            waitLabel.toolTip = "Handed to \(agent)"
             waitLabel.lineBreakMode = .byTruncatingTail
             addSubview(waitLabel)
         } else if task.isTodo, task.isOpen, let person = task.person {
@@ -257,6 +269,42 @@ final class TaskRowView: HoverRowView, NSDraggingSource {
         }
     }
 
+    /// The agent's glyph in its colour, then the text.
+    static func agentLabel(_ agent: String, text: String, bold: Bool) -> NSAttributedString {
+        let style = Agents.style(agent)
+        let out = NSMutableAttributedString()
+        if let glyph = NSImage.symbol(style.symbol, size: 9.5 * Fonts.scale, weight: .bold, color: style.color) {
+            let attachment = NSTextAttachment()
+            attachment.image = glyph
+            attachment.bounds = NSRect(x: 0, y: -1, width: glyph.size.width, height: glyph.size.height)
+            out.append(NSAttributedString(attachment: attachment))
+            out.append(NSAttributedString(string: " "))
+        }
+        out.append(NSAttributedString(string: text, attributes: [
+            .font: bold ? Fonts.medium(11.5) : Fonts.regular(11.5),
+            .foregroundColor: bold ? style.color : Theme.secondary
+        ]))
+        let tail = NSMutableParagraphStyle()
+        tail.lineBreakMode = .byTruncatingTail
+        out.addAttribute(.paragraphStyle, value: tail, range: NSRange(location: 0, length: out.length))
+        return out
+    }
+
+    /// Under an agent's name in Agents, its name on every row says nothing new.
+    func hideAgentLabel() {
+        if let question = TaskStore.shared.openQuestions(task.id).last, task.isOpen {
+            // Under "Waiting on your answer", show the question itself.
+            let text = question.body.replacingOccurrences(of: "\n", with: " ")
+            let tail = NSMutableParagraphStyle()
+            tail.lineBreakMode = .byTruncatingTail
+            waitLabel.attributedStringValue = NSAttributedString(string: text, attributes: [
+                .font: Fonts.regular(11.5), .foregroundColor: Agents.style(question.authorName).color, .paragraphStyle: tail])
+            waitLabel.toolTip = question.body
+        } else if let agent = task.agent, waitLabel.stringValue.hasSuffix(agent) {
+            waitLabel.removeFromSuperview()
+        }
+    }
+
     /// Under a person's name in People, "For Ada" says nothing new.
     func hidePersonLabel() {
         if waitLabel.stringValue.hasPrefix("For ") { waitLabel.removeFromSuperview() }
@@ -307,10 +355,12 @@ final class TaskRowView: HoverRowView, NSDraggingSource {
         }
         if waitLabel.superview != nil {
             // The title comes first: in a narrow row the label gives up room before the title does.
-            let titleText: CGFloat = ceil(titleLabel.attributedStringValue.size().width) + 12
+            let titleText: CGFloat = ceil(textWidth(titleLabel.stringValue, font: titleLabel.font)) + 12
             let titleNeeds: CGFloat = min(titleText, width * 0.5)
             let natural: CGFloat = ceil(waitLabel.attributedStringValue.size().width) + 8
-            let room: CGFloat = width - textX - rightInset - titleNeeds - 8
+            // The Focus in Plain button (shown on hover) also sits between the title and the label.
+            let plainRoom: CGFloat = plainButton.superview != nil ? 22 : 0
+            let room: CGFloat = width - textX - rightInset - titleNeeds - plainRoom - 8
             let waitWidth: CGFloat = max(60, min(240, min(natural, room)))
             waitLabel.frame = NSRect(x: width - (rightInset - 4) - waitWidth, y: 7 * Fonts.scale, width: waitWidth, height: 15 * Fonts.scale)
             rightInset += waitWidth + 8

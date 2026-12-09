@@ -217,8 +217,10 @@ final class SidebarViewController: NSViewController {
         if list == .today {
             badge = store.tasks(in: .builtin(.today)).filter { ($0.deadline.map { $0 < Date().startOfDay.addingDays(1) } ?? false) }.count
         }
+        // Agents: the badge counts questions waiting on your answer.
+        if list == .agents { badge = store.tasksWithOpenQuestions.count }
         // Things: the red badge counts overdue/due-today items, the grey number the rest.
-        let shown = list == .today ? count - badge : count
+        let shown = list == .today ? count - badge : (list == .agents ? 0 : count)
         let showCount = (list == .inbox || list == .today || list == .trash || list == .active || list == .scratchpad) && shown > 0
         let row = SidebarRowView(title: list.title, symbol: list.symbol, color: Theme.listColor(list),
                                  count: showCount ? shown : nil, badge: badge)
@@ -273,7 +275,7 @@ final class SidebarViewController: NSViewController {
         addRow(listRow(.inbox), &y)
         addRow(listRow(.scratchpad), &y)
         y += 16
-        for list in [BuiltinList.today, .active, .people, .upcoming, .anytime, .someday, .ideas] { addRow(listRow(list), &y) }
+        for list in [BuiltinList.today, .active, .people, .agents, .upcoming, .anytime, .someday, .ideas] { addRow(listRow(list), &y) }
         y += 16
         addRow(listRow(.logbook), &y)
         // Things only lists the Trash while it has something in it.

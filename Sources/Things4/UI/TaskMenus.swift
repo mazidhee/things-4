@@ -334,12 +334,18 @@ enum TaskMenus {
         if todos { menu.addItem(ClosureMenuItem("Tags…") { list.showTags(nil) }) }
         menu.addItem(ClosureMenuItem("Deadline…") { list.showDeadline(nil) })
         if todos { menu.addItem(ClosureMenuItem("Remind Me…") { list.showRemind(nil) }) }
+        if items.allSatisfy(\.isProject) {
+            let item = NSMenuItem(title: "Assign to Agent", action: nil, keyEquivalent: "")
+            item.submenu = WorkflowMenus.agent(for: ids, done: done)
+            menu.addItem(item)
+        }
         if todos {
             menu.addItem(.separator())
             for (title, submenu) in [("Status", WorkflowMenus.status(for: ids, done: done)),
                                      ("Priority", WorkflowMenus.priority(for: ids, done: done)),
                                      ("Estimate", WorkflowMenus.estimate(for: ids, done: done)),
-                                     ("For", WorkflowMenus.person(for: ids, done: done))] {
+                                     ("For", WorkflowMenus.person(for: ids, done: done)),
+                                     ("Assign to Agent", WorkflowMenus.agent(for: ids, done: done))] {
                 let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
                 item.submenu = submenu
                 menu.addItem(item)

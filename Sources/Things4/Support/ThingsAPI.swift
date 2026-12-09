@@ -211,7 +211,7 @@ enum ThingsAPI {
         let deadline = try string(params, "deadline").flatMap { try Self.deadline($0) }
         let reminder = try string(params, "reminder").flatMap { try Self.reminder($0) }
         let source = Self.source(params)
-        let tags = tagged(strings(params, "tags", commas: true) ?? [], source)
+        let tags = kindTags(params, tagged(strings(params, "tags", commas: true) ?? [], source))
         let checklist = strings(params, "checklist-items") ?? []
         let notes = bool(params, "in-project") == true ? (string(params, "notes") ?? "") : addedBy(string(params, "notes") ?? "", source)
         let target = try container(id: string(params, "list-id"), name: string(params, "list"),
@@ -235,6 +235,7 @@ enum ThingsAPI {
             if let minutes = string(params, "estimate").flatMap(WorkflowMenus.parseMinutes) { ids.forEach { store.setEstimate($0, minutes: minutes) } }
             if let on = string(params, "waiting-on"), !on.isEmpty { ids.forEach { store.setWaiting($0, on: on) } }
             if let person = string(params, "person"), !person.isEmpty { ids.forEach { store.setPerson($0, person) } }
+            if let agent = string(params, "agent"), !agent.isEmpty { ids.forEach { store.setAgent($0, agent) } }
             if let flow = string(params, "state").flatMap(Flow.named) { ids.forEach { store.setFlow($0, flow) } }
             if bool(params, "completed") == true { ids.forEach(store.toggleCompletion) }
             else if bool(params, "canceled") == true { ids.forEach(store.cancel) }
@@ -323,6 +324,149 @@ enum ThingsAPI {
         store.people.map { person in
             ["name": person.name, "for-them": person.owed.map(encode), "waiting-on-them": person.waiting.map(encode)]
         }
+    }
+
+    // MARK: - Agents
+
+    /// `kind: bug | feature | chore` files the to-do with that tag, so bugs are one filter away.
+    static let kinds = ["bug": "Bug", "feature": "Feature", "chore": "Chore", "design": "Design", "copy": "Copy", "research": "Research"]
+
+    private static func kindTags(_ params: Params, _ tags: [String]) -> [String] {
+        guard let raw = string(params, "kind")?.lowercased(), let tag = kinds[raw] ?? kinds[String(raw.dropLast())] else { return tags }
+        return tags.contains { $0.caseInsensitiveCompare(tag) == .orderedSame } ? tags : tags + [tag]
+    }
+
+    static func encode(_ comment: TaskComment) -> [String: Any] {
+        var out: [String: Any] = ["id": comment.id, "author": comment.authorName, "from-user": comment.isFromYou,
+                                  "kind": comment.kind.rawValue, "text": comment.body, "created": timestamp(comment.created) ?? ""]
+        if comment.kind == .question { out["answered"] = comment.resolved }
+        return out
+    }
+
+    /// A to-do with everything an agent needs to work on it: comments, and its project's brief.
+    static func detail(_ task: TaskItem) -> [String: Any] {
+        var out = encode(task)
+        out["comments"] = store.comments(task.id).map(encode)
+        if let projectID = task.projectID, let project = store.task(projectID) {
+            out["project"] = ["id": project.id, "title": project.title, "brief": project.notes]
+        }
+        return out
+    }
+
+    /// Who's writing: the `agent` parameter, else the caller's X-Things-Source.
+    static func author(_ params: Params, source: String?) -> String? {
+        Agents.canonical(string(params, "agent") ?? string(params, "author") ?? source)
+    }
+
+    static func addComment(_ id: String, _ raw: Params, source: String?) throws -> [String: Any] {
+        let params = normalize(raw)
+        let task = try item(id)
+        guard let text = string(params, "text") ?? string(params, "body"), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw Failure("A comment needs text.")
+        }
+        guard let kind = TaskComment.Kind.named(string(params, "kind")) else { throw Failure("kind must be comment, question or update.") }
+        // Comments sent through the API come from an agent unless it says it's the user.
+        let fromUser = bool(params, "from-user") == true
+        let who = fromUser ? nil : (author(params, source: source) ?? "Agent")
+        guard let comment = store.addComment(task.id, body: text, author: who, kind: kind) else { throw Failure("Couldn't add the comment.") }
+        return encode(comment)
+    }
+
+    /// An agent picks up a to-do: it's assigned to them and moves to In Progress.
+    static func start(_ id: String, _ raw: Params, source: String?) throws -> [String: Any] {
+        let params = normalize(raw)
+        let task = try item(id)
+        guard task.isOpen else { throw Failure("“\(task.title)” is already \(task.status.rawValue).") }
+        let who = author(params, source: source)
+        store.batch("Start") {
+            if let who, task.agent == nil { store.setAgent(id, who) }
+            if task.isTodo { store.setFlow(id, .progress) }
+            if let note = string(params, "note"), !note.isEmpty { store.addComment(id, body: note, author: who ?? "Agent", kind: .update) }
+        }
+        return detail(try item(id))
+    }
+
+    /// An agent finishes: a summary comment, then the to-do is completed, or left open for your review.
+    static func finish(_ id: String, _ raw: Params, source: String?) throws -> [String: Any] {
+        let params = normalize(raw)
+        let task = try item(id)
+        let who = author(params, source: source) ?? task.agent ?? "Agent"
+        let summary = string(params, "summary") ?? string(params, "text") ?? ""
+        let review = bool(params, "review") == true
+        store.batch("Finish") {
+            if review {
+                let text = summary.isEmpty ? "Ready for your review." : "Ready for your review. " + summary
+                store.addComment(id, body: text, author: who, kind: .question)
+            } else {
+                if !summary.isEmpty { store.addComment(id, body: summary, author: who, kind: .update) }
+                if store.task(id)?.isOpen == true { store.toggleCompletion(id) }
+            }
+        }
+        return detail(try item(id))
+    }
+
+    /// What's been handed to one agent: open to-dos with their comments and project briefs,
+    /// those with your newest replies first.
+    static func agentTasks(_ name: String, project: String?) throws -> [String: Any] {
+        guard let agent = Agents.canonical(name) else { throw Failure("Name the agent, e.g. Claude Code.") }
+        var items = store.tasks.filter { $0.isOpen && $0.agent == agent && ($0.isTodo || $0.isProject) }
+        if let project, !project.isEmpty {
+            guard let target = try container(id: store.task(project) != nil ? project : nil, name: store.task(project) != nil ? nil : project),
+                  let projectID = target.projectID else { throw Failure("No project called “\(project)”.", status: 404) }
+            items = items.filter { $0.projectID == projectID || $0.id == projectID }
+        }
+        func lastFromUser(_ task: TaskItem) -> Date { store.comments(task.id).last(where: \.isFromYou)?.created ?? .distantPast }
+        items.sort { (lastFromUser($0), $0.priority.rawValue) > (lastFromUser($1), $1.priority.rawValue) }
+        return [
+            "agent": agent,
+            "count": items.count,
+            "tasks": items.map(detail),
+            "hint": items.isEmpty ? "Nothing is assigned to \(agent). Ask the user, or look at project_overview for unassigned work."
+                : "start_task when you begin one, comment with kind question if you're blocked, finish_task with a summary when done."
+        ]
+    }
+
+    static func agents() -> [[String: Any]] {
+        store.agentWork.map { work in
+            ["name": work.name,
+             "waiting-on-user": work.questions.map(encode),
+             "in-progress": work.working.map(encode),
+             "up-next": work.queue.map(encode),
+             "done-this-week": work.done.map(encode)]
+        }
+    }
+
+    /// A project as an agent should read it: the brief (its notes), open work by state, bugs, recent work and open questions.
+    static func overview(_ key: String) throws -> [String: Any] {
+        let isID = store.task(key) != nil
+        guard let target = try container(id: isID ? key : nil, name: isID ? nil : key),
+              let projectID = target.projectID, let project = store.task(projectID) else {
+            throw Failure("No project called “\(key)”. list_projects shows them.", status: 404)
+        }
+        let todos = store.children(of: projectID).filter { $0.isTodo && $0.status != .trashed }
+        let open = todos.filter(\.isOpen)
+        func isBug(_ task: TaskItem) -> Bool { task.tags.contains { $0.caseInsensitiveCompare("Bug") == .orderedSame } }
+        var byState: [String: [[String: Any]]] = [:]
+        for task in open where !isBug(task) {
+            byState[task.flow == .progress ? "in-progress" : task.flow.rawValue, default: []].append(encode(task))
+        }
+        let weekAgo = Date().addingTimeInterval(-14 * 86_400)
+        let recent = todos.filter { $0.status == .completed && ($0.completedAt ?? .distantPast) >= weekAgo }
+            .sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
+        let headings = store.headings(of: projectID).map(\.title)
+        return [
+            "project": encode(project),
+            "brief": project.notes,
+            "headings": headings,
+            "open": byState,
+            "bugs": open.filter(isBug).map(encode),
+            "done-recently": recent.prefix(20).map { task -> [String: Any] in
+                var out = encode(task)
+                if let update = store.comments(task.id).last(where: { $0.kind == .update }) { out["summary"] = update.body }
+                return out
+            },
+            "open-questions": open.filter { !store.openQuestions($0.id).isEmpty }.map(detail)
+        ]
     }
 
     // MARK: - Ideas
@@ -436,6 +580,7 @@ enum ThingsAPI {
             if let estimate { store.setEstimate(id, minutes: estimate) }
             if let flow { store.setFlow(id, flow) }
             if params["person"] != nil { store.setPerson(id, string(params, "person")) }
+            if params["agent"] != nil { store.setAgent(id, string(params, "agent")) }
             if params["left-off"] != nil { store.setResumeNote(id, string(params, "left-off")) }
             if params["waiting-on"] != nil || params["blocked-by"] != nil {
                 let on = string(params, "waiting-on")
@@ -673,6 +818,13 @@ enum ThingsAPI {
             }
         }
         if let person = task.person { out["person"] = person }
+        if let agent = task.agent { out["agent"] = agent }
+        let comments = store.comments(task.id)
+        if !comments.isEmpty {
+            out["comment-count"] = comments.count
+            let open = comments.filter(\.isOpenQuestion).count
+            if open > 0 { out["open-questions"] = open }
+        }
         if let note = task.resumeNote {
             out["left-off"] = note
             out["left-off-at"] = timestamp(task.resumeAt)
