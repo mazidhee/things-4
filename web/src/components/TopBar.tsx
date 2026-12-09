@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api, nativeAction } from '../lib/api'
 import { HistoryModal } from './History'
+import { Face } from './Face'
 
 export type PageStyle = { font?: 'default' | 'serif' | 'mono'; small?: boolean; locked?: boolean }
 import { favorites, iconFor } from '../lib/icons'
@@ -10,7 +11,7 @@ import * as L from '../lib/lists'
 import { Icon } from './Icon'
 import { MenuItem, Popover, usePop } from './Popover'
 
-export function TopBar({ onMenu }: { onMenu: () => void }) {
+export function TopBar({ onMenu, onAsk, chatOpen }: { onMenu: () => void; onAsk: () => void; chatOpen: boolean }) {
   const { state, page, nav, refresh, isWide, setWide, sidebarHidden, toggleSidebar } = useWS()
   const [cal, openCal, closeCal] = usePop()
   const [more, openMore, closeMore] = usePop()
@@ -42,6 +43,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
           </span>
         ))}
       </div>
+      {!chatOpen && <button className="xask" title="Ask your agents (⌘J)" onClick={onAsk}><Face who="Plain" size="s" /> Ask <span className="k">⌘J</span></button>}
       <button className="ib" title="Upcoming" onClick={e => openCal(e.currentTarget)}><Icon name="cal" /></button>
       <button className="ib" title="Quick Entry (⌃Space)" onClick={() => nativeAction('quickEntry')}><Icon name="plus" /></button>
       <span className="xtsep" />

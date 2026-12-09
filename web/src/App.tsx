@@ -11,6 +11,7 @@ import { Inbox, TagPage, Tasks, Upcoming } from './pages/Lists'
 import { Agent, Ideas, Scratchpad } from './pages/More'
 import { Area, Project } from './pages/Project'
 import { Page } from './pages/Page'
+import { ChatPanel, defaultAgent } from './components/Chat'
 
 function readPage(): PageID {
   const h = decodeURIComponent(location.hash.slice(1))
@@ -40,6 +41,8 @@ export default function App() {
   const toast = useCallback((t: string) => { setToast(t); setTimeout(() => setToast(null), 2600) }, [])
   const markDone = useCallback((id: string) => setJustDone(s => new Set(s).add(id)), [])
   const [sidebarHidden, setSidebarHidden] = useState(false)
+  const [chatOpen, setChatOpen] = useState(false)
+  const [chatAgent, setChatAgent] = useState<string | null>(null)
   const toggleSidebar = useCallback(() => setSidebarHidden(h => !h), [])
   const peekMode = ((state?.meta?.peekMode as string) ?? 'side') as 'side' | 'center' | 'full'
   const setPeekMode = useCallback(async (m: 'side' | 'center' | 'full') => { await api('PATCH', '/ui/meta', { peekMode: m }); refresh() }, [refresh])
@@ -60,6 +63,7 @@ export default function App() {
       else if (e.metaKey && e.key === '3') { e.preventDefault(); nav('upcoming') }
       else if (e.metaKey && e.key === '4') { e.preventDefault(); nav('tasks') }
       else if (e.metaKey && e.key === '\\') { e.preventDefault(); setSidebarHidden(h => !h) }
+      else if (e.metaKey && !e.shiftKey && e.key === 'j') { e.preventDefault(); setChatOpen(o => !o) }
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -125,10 +129,11 @@ export default function App() {
         <Sidebar open={sidebarOpen} onSearch={() => setSearching(true)} />
         <div className={`scrim ${sidebarOpen ? 'on' : ''}`} onClick={() => setSidebarOpen(false)} />
         <div className={`main ${isWide(page) ? 'wide' : ''}`}>
-          <TopBar onMenu={() => setSidebarOpen(o => !o)} />
+          <TopBar onMenu={() => setSidebarOpen(o => !o)} onAsk={() => setChatOpen(o => !o)} chatOpen={chatOpen} />
           <div className="scroll" id="scroll">{body}</div>
           <Peek />
         </div>
+        <ChatPanel open={chatOpen} agent={chatAgent ?? defaultAgent(state!, page)} setAgent={setChatAgent} onClose={() => setChatOpen(false)} />
       </div>
       {searching && <Search onClose={() => setSearching(false)} />}
       <div className={`toast ${toastText ? 'on' : ''}`}>{toastText}</div>

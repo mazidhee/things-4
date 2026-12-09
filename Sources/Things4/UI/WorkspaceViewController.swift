@@ -6,6 +6,8 @@ import WebKit
 /// token, so every change goes through TaskStore: one source of truth, with undo.
 final class WorkspaceViewController: NSViewController, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     private(set) var webView: WKWebView!
+    /// Plain's chat, served into the page (⌘J and agents' Chat tabs).
+    let plainEmbed = PlainEmbedSchemeHandler()
     private var changeTimer: Timer?
 
     /// The built interface inside the app bundle, or a dev server from THINGS4_WEB_URL.
@@ -26,6 +28,7 @@ final class WorkspaceViewController: NSViewController, WKScriptMessageHandler, W
         // The interface knows it's inside the app before any of its scripts run.
         controller.addUserScript(WKUserScript(source: "window.__THINGS_NATIVE__ = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController = controller
+        config.setURLSchemeHandler(plainEmbed, forURLScheme: PlainEmbedSchemeHandler.scheme)
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
         let web = WorkspaceWebView(frame: NSRect(x: 0, y: 0, width: 1240, height: 800), configuration: config)
         web.navigationDelegate = self

@@ -12,7 +12,8 @@ import { Face } from '../components/Face'
 import { Icon } from '../components/Icon'
 import { PRIORITY_LEVEL, TaskList } from '../components/TaskRow'
 import { PageHead } from './Lists'
-import { isEngine, PERSONA_ROLE, personaOf } from '../lib/agents'
+import { isEngine, PERSONA_ROLE, PERSONAS, personaOf } from '../lib/agents'
+import { ChatFrame, useChatContext } from '../components/Chat'
 
 /** The morning brief, as in the prototype. If Plain wrote one today it leads; the rest is
  *  written from to-dos, calendar and agent activity, and updates as things change. */
@@ -160,6 +161,9 @@ export function Ideas() {
 
 export function Agent({ name }: { name: string }) {
   const { state } = useWS()
+  const persona = PERSONAS.includes(name)
+  const [tab, setTab] = useState<'chat' | 'overview'>(persona ? 'chat' : 'overview')
+  const context = useChatContext()
   // Work's page gathers everything its project sessions are doing.
   const mine = state.tasks.filter(t => (t.agent === name || (name === 'Work' && personaOf(t.agent) === 'Work')) && (t.type === 'to-do' || t.type === 'project'))
   const qs = (t: Task) => L.openQuestions(state, t.id).length > 0
@@ -182,10 +186,17 @@ export function Agent({ name }: { name: string }) {
           Connected through the Things 4 MCP server. Tell it “check Things” and it picks up what’s assigned here, asks in comments, and posts a summary when it’s done.{' '}
           <button className="tlink" onClick={() => navigator.clipboard?.writeText(prompt)}>Copy prompt</button></div></div>
       </div>
-      {groups.map(([g, ts]) => ts.length ? (
+      {persona && (
+        <div className="views" style={{ margin: '4px 0 8px', borderBottom: '1px solid var(--line)', paddingBottom: 8 }}>
+          <button className={`vt ${tab === 'chat' ? 'on' : ''}`} onClick={() => setTab('chat')}>💬 Chat</button>
+          <button className={`vt ${tab === 'overview' ? 'on' : ''}`} onClick={() => setTab('overview')}>Overview</button>
+        </div>
+      )}
+      {persona && tab === 'chat' && <div className="xc-tab-frame"><ChatFrame agent={name} context={context} /></div>}
+      {tab === 'overview' && groups.map(([g, ts]) => ts.length ? (
         <div key={g}><div className="tg-h">{g}<span className="gc">{ts.length}</span></div><TaskList tasks={ts} o={{ where: true }} /></div>
       ) : null)}
-      {!mine.length && <p className="muted">Nothing assigned yet. Open any to-do and set its Agent to {name}.</p>}
+      {tab === 'overview' && !mine.length && <p className="muted">Nothing assigned yet. Open any to-do and set its Agent to {name}.</p>}
     </div>
   )
 }

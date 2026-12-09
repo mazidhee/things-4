@@ -268,9 +268,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let parts = page.split(separator: "|", maxSplits: 1).map(String.init)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
             var script = "location.hash = \(Self.jsString(parts[0])); window.dispatchEvent(new HashChangeEvent('hashchange'));"
-            if parts.count > 1 { script += "setTimeout(() => window.__thingsOpenPeek && window.__thingsOpenPeek(\(Self.jsString(parts[1]))), 300);" }
+            if parts.count > 1, parts[1] == "chat" {
+                script += "setTimeout(() => window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', metaKey: true})), 300);"
+            } else if parts.count > 1 { script += "setTimeout(() => window.__thingsOpenPeek && window.__thingsOpenPeek(\(Self.jsString(parts[1]))), 300);" }
             web.evaluateJavaScript(script)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + (parts.count > 1 && parts[1] == "chat" ? 6 : 1.4)) {
                 web.takeSnapshot(with: nil) { image, _ in
                     if let image, let tiff = image.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
                        let data = rep.representation(using: .png, properties: [:]) {
