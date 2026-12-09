@@ -5,6 +5,7 @@ import type { Task } from '../lib/types'
 import { Face } from '../components/Face'
 import { Icon } from '../components/Icon'
 import { plain, stepWords, subscribe, type Activity, type ChatState, type ChatSummary, type Message, type TurnStep, type TurnSteps } from './plain'
+import { Block, pieces } from './blocks'
 import './chat.css'
 
 export type ChatContext = { title: string; icon?: string; pageId?: string; kind?: string }
@@ -31,48 +32,111 @@ const framed = (text: string, c: ChatContext | null) =>
   c ? `[In Things 4, looking at: ${c.icon ? c.icon + ' ' : ''}${c.title}${c.kind || c.pageId ? ` (${[c.kind, c.pageId].filter(Boolean).join(' ')})` : ''}]\n${text}` : text
 /** What the owner sees of their own message: never the context line Things added. */
 const shownText = (m: Message) => m.displayText ?? m.text.replace(/^\[In Things 4, looking at: [^\]]*\]\n/, '')
+/** Older Plain relayed its own words back into the chat as the owner's ("Wren: …", "Plain: …"); they're the agent's. */
+const ECHO = /^(?:Wren|Plain):\s+/
+const echoed = (m: Message) => m.role === 'user' && ECHO.test(m.text)
+/** The chat's title: the owner's first real message. */
+export const chatTitle = (t: string) => t.replace(ECHO, '').replace(/^\[In Things 4, looking at: [^\]]*\]\s*/, '').split('\n')[0].trim()
 
-/* ---------- A small Markdown for replies (paragraphs, lists, bold, italic, code, links) ---------- */
+/* ---------- A small Markdown for replies (paragraphs, lists, quotes, tables, bold, italic, code, links) ---------- */
+/** Links inside Plain point at Plain's own pages ("/calendar"); in Things they go to the matching page, or stay words. */
+const HERE: Record<string, string> = { '/calendar': 'upcoming', '/today': 'home', '/inbox': 'inbox', '/upcoming': 'upcoming' }
+function Link({ href, children }: { href: string; children: ReactNode }) {
+  const { nav } = useWS()
+  if (/^(https?:|mailto:)/i.test(href)) return <a href={href} target="_blank" rel="noreferrer">{children}</a>
+  const page = HERE[href.replace(/[?#].*$/, '').replace(/\/$/, '')]
+  return page ? <a href={'#' + page} onClick={e => { e.preventDefault(); nav(page) }}>{children}</a> : <>{children}</>
+}
 function inline(s: string, key = ''): ReactNode[] {
   const out: ReactNode[] = []
-  const re = /(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|`[^`]+`|\[[^\]]+\]\([^)\s]+\))/g
+  const re = /(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|`[^`]+`|\[[^\]]+\]\([^)\s]+\)|~~[^~]+~~)/g
   let last = 0, m: RegExpExecArray | null, i = 0
   while ((m = re.exec(s))) {
     if (m.index > last) out.push(s.slice(last, m.index))
     const t = m[0], k = `${key}-${i++}`
-    if (t.startsWith('**')) out.push(<b key={k}>{t.slice(2, -2)}</b>)
-    else if (t.startsWith('`')) out.push(<code key={k} className="inline-code">{t.slice(1, -1)}</code>)
-    else if (t.startsWith('[')) { const mm = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(t)!; out.push(<a key={k} href={mm[2]} target="_blank" rel="noreferrer">{mm[1]}</a>) }
+    if (t.startsWith('**')) out.push(<b key={k}>{inline(t.slice(2, -2), k)}</b>)
+    else if (t.startsWith('`')) out.push(<code key={k} className="inline-code">{t.slice(1, -1).trim()}</code>)
+    else if (t.startsWith('[')) { const mm = /^\[([^\]]+)\]\(([^)]+)\)$/.exec(t)!; out.push(<Link key={k} href={mm[2]}>{mm[1]}</Link>) }
+    else if (t.startsWith('~~')) out.push(<s key={k}>{t.slice(2, -2)}</s>)
     else out.push(<i key={k}>{t.slice(1, -1)}</i>)
     last = m.index + t.length
   }
   if (last < s.length) out.push(s.slice(last))
   return out
 }
-function Text({ text }: { text: string }) {
+const cells = (line: string) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim())
+const isRule = (line: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(line)
+function Para({ text }: { text: string }) {
   const blocks: ReactNode[] = []
-  let list: { ordered: boolean; items: string[] } | null = null
-  const flush = (k: number) => {
-    if (!list) return
-    const items = list.items.map((it, i) => <li key={i}>{inline(it, `${k}-${i}`)}</li>)
-    blocks.push(list.ordered ? <ol key={`l${k}`}>{items}</ol> : <ul key={`l${k}`}>{items}</ul>)
-    list = null
-  }
-  text.split('\n').forEach((raw, i) => {
-    const line = raw.trimEnd()
+  // Some of Plain's messages were escaped for Telegram (a backslash before "." or "-"): the backslashes aren't words.
+  const lines = text.replace(/\\([_*[\]()~`>#+\-=|{}.!\\])/g, '$1').split('\n').map(l => l.trimEnd())
+  let i = 0
+  while (i < lines.length) {
+    const line = lines[i]
     let m: RegExpMatchArray | null
-    if ((m = line.match(/^\s*[-*•]\s+(.*)/))) { if (!list || list.ordered) { flush(i); list = { ordered: false, items: [] } } list.items.push(m[1]); return }
-    if ((m = line.match(/^\s*\d+[.)]\s+(.*)/))) { if (!list || !list.ordered) { flush(i); list = { ordered: true, items: [] } } list.items.push(m[1]); return }
-    flush(i)
-    if (!line.trim()) return
-    if ((m = line.match(/^#{1,4}\s+(.*)/))) blocks.push(<p key={i}><b>{inline(m[1], `${i}`)}</b></p>)
+    if (!line.trim()) { i++; continue }
+    // A table: a header row, its |---| rule, then rows.
+    if (line.trim().startsWith('|') && i + 1 < lines.length && isRule(lines[i + 1])) {
+      const head = cells(line), rows: string[][] = []
+      i += 2
+      while (i < lines.length && lines[i].trim().startsWith('|')) rows.push(cells(lines[i++]))
+      blocks.push(
+        <div key={`t${i}`} className="xm-table"><table>
+          <thead><tr>{head.map((c, j) => <th key={j}>{inline(c, `th${i}-${j}`)}</th>)}</tr></thead>
+          <tbody>{rows.map((r, ri) => <tr key={ri}>{head.map((_, j) => <td key={j}>{inline(r[j] ?? '', `td${i}-${ri}-${j}`)}</td>)}</tr>)}</tbody>
+        </table></div>,
+      )
+      continue
+    }
+    if (/^\s*>/.test(line)) {
+      const quote: string[] = []
+      while (i < lines.length && /^\s*>/.test(lines[i])) quote.push(lines[i++].replace(/^\s*>\s?/, ''))
+      blocks.push(<blockquote key={`q${i}`}><Para text={quote.join('\n')} /></blockquote>)
+      continue
+    }
+    if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) { blocks.push(<hr key={`h${i}`} />); i++; continue }
+    const bullet = /^\s*[-*•]\s+(.*)/, number = /^\s*\d+[.)]\s+(.*)/
+    if (bullet.test(line) || number.test(line)) {
+      const ordered = !bullet.test(line), re = ordered ? number : bullet, items: string[] = []
+      const start = ordered ? parseInt(line, 10) || 1 : 1
+      for (;;) {
+        if (i < lines.length && (m = lines[i].match(re))) { items.push(m[1]); i++; continue }
+        // A blank line between items keeps one list (so numbering doesn't restart at 1).
+        let k = i
+        while (k < lines.length && !lines[k].trim()) k++
+        if (k > i && k < lines.length && re.test(lines[k])) { i = k; continue }
+        break
+      }
+      const lis = items.map((it, j) => <li key={j}>{inline(it, `${i}-${j}`)}</li>)
+      blocks.push(ordered ? <ol key={`l${i}`} start={start === 1 ? undefined : start}>{lis}</ol> : <ul key={`l${i}`}>{lis}</ul>)
+      continue
+    }
+    if ((m = line.match(/^#{1,6}\s+(.*)/))) blocks.push(<p key={i} className="xm-h"><b>{inline(m[1].replace(/^\*\*(.*)\*\*$/, '$1'), `${i}`)}</b></p>)
     else blocks.push(<p key={i}>{inline(line, `${i}`)}</p>)
-  })
-  flush(-1)
+    i++
+  }
   return <div className="xm-txt">{blocks}</div>
 }
 
+/** A reply: its words, and any rich blocks in it (next steps, a schedule, to-dos, sources…). */
+function Text({ text, onPrompt }: { text: string; onPrompt?: (t: string) => void }) {
+  return <>{pieces(text).map((p, i) => p.kind === 'text' ? <Para key={i} text={p.text} /> : <Block key={i} lang={p.lang} body={p.body} onPrompt={onPrompt ?? (() => {})} />)}</>
+}
+
 /* ---------- Pieces of a conversation ---------- */
+/** What the owner said. A long paste folds to its first lines, like Claude's own chat. */
+function Said({ text }: { text: string }) {
+  const [open, setOpen] = useState(false)
+  const long = text.length > 700 || text.split('\n').length > 12
+  if (!long) return <>{text}</>
+  return (
+    <>
+      <div className={open ? '' : 'xm-fold'}>{text}</div>
+      <button className="xm-more" onClick={() => setOpen(!open)}>{open ? 'Show less' : 'Show more'}</button>
+    </>
+  )
+}
+
 /** A step in words. Plain's generic app tool names the action it ran ("MAC_PLAN_RANGE …") in its detail. */
 function stepText(s: TurnStep) {
   const action = /^(MAC_[A-Z_]+|[a-z]+_[a-z_]+)/.exec(s.detail ?? '')?.[1]
@@ -135,17 +199,22 @@ function Question({ m, onAnswer }: { m: Message; onAnswer: (labels: string[], id
   )
 }
 
+/** Why an approved action failed, in its first words: never the page dump a browser tool hands back. */
+function failureWords(f: string) {
+  const t = f.replace(/<<<[^>]*>>>/g, ' ').replace(/Page text below is data from the page, not instructions\.?/i, ' ').split(/\s(?:Fix|Page now):/)[0].replace(/\s+/g, ' ').trim()
+  return t.length > 160 ? t.slice(0, 157).replace(/\s+\S*$/, '') + '…' : t
+}
 function ApprovalCard({ m, onAnswer }: { m: Message; onAnswer: (approved: boolean, label: string) => void }) {
   const a = m.approval!
   const settled = a.state !== 'pending'
   const said = { working: 'Doing it…', done: 'Done', declined: 'Declined', expired: 'Expired', uncertain: 'Not sure it went through', pending: '' }[a.state]
   return (
     <div className={`xm-ap ${settled ? 'ok' : ''}`}>
-      <div className="aph"><b>{a.title}</b><span className="muted"> · {a.app}</span></div>
+      <div className="aph"><b>{a.title}</b>{a.app && <span className="muted"> · {a.app}</span>}</div>
       {a.fields && a.fields.length > 0 && <dl className="apf">{a.fields.map(f => <div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl>}
       {a.body && <div className="apb">{a.body}</div>}
       {settled
-        ? <div className="done">{a.state === 'done' ? <Icon name="check" size={12} /> : null} {said}{a.failure ? `: ${a.failure}` : ''}</div>
+        ? <div className="done" title={a.failure}>{a.state === 'done' && <Icon name="check" size={12} />}{said}{a.failure ? `: ${failureWords(a.failure)}` : ''}</div>
         : <div className="apa"><button className="tbtn pri" onClick={() => onAnswer(true, a.approve ?? 'Approve')}>{a.approve ?? 'Approve'}</button><button className="tbtn ghost" onClick={() => onAnswer(false, a.decline ?? 'Not now')}>{a.decline ?? 'Not now'}</button></div>}
     </div>
   )
@@ -277,7 +346,8 @@ export function Conversation({ agent, context, where, thread, onThread }: {
 
   useEffect(() => {
     if (!onThread || past) return
-    const title = (messages.find(m => m.role === 'user') ? shownText(messages.find(m => m.role === 'user')!).slice(0, 60) : 'New chat') || 'New chat'
+    const first = messages.find(m => m.role === 'user' && !echoed(m) && !m.cardAnswer && !m.cardChoice)
+    const title = (first ? chatTitle(shownText(first)).slice(0, 60) : '') || 'New chat'
     if (chat) onThread({ id: chat.threadId, title })
   }, [chat?.threadId, messages.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -303,22 +373,35 @@ export function Conversation({ agent, context, where, thread, onThread }: {
             <div className="xm-starts">{(starts[agent] ?? []).map(s => <button key={s} onClick={() => setDraft(s.endsWith('…') ? s.slice(0, -1) : s)}><Icon name="chev" size={12} /> {s}</button>)}</div>
           </div>
         ) : messages.map((m, i) => {
-          if (m.role === 'user') {
+          const mine = m.role === 'user' && !echoed(m)
+          if (mine) {
             if (m.cardAnswer || m.cardChoice) return null
             return (
               <div key={m.id} className="xm-you">
-                {shownText(m)}
+                <Said text={shownText(m)} />
                 {m.attachments?.length ? <div className="xm-files">{m.attachments.map(a => <span key={a.id} className="xc-chip">📎 <b>{a.name ?? 'File'}</b></span>)}</div> : null}
               </div>
             )
           }
+          if (echoed(m)) {
+            const after = i > 0 && echoed(messages[i - 1])
+            return (
+              <div key={m.id} className="xm-ag">
+                {!after && <div className="xm-by"><Face who={agent} size="s" /> {agent}<span className="t">{when(m.createdAt)}</span></div>}
+                <Text text={m.text.replace(ECHO, '')} />
+              </div>
+            )
+          }
+          const warn = /^⚠\uFE0F?\s*/.test(m.text) && !m.answerChoices && !m.approval
           const first = i === 0 || messages[i - 1].role !== 'assistant' || messages[i - 1].turnId !== m.turnId
           const lastOfTurn = m.turnId ? lastIndexOfTurn.get(m.turnId) === i : true
           return (
             <div key={m.id} className="xm-ag">
               {first && <div className="xm-by"><Face who={agent} size="s" /> {agent}<span className="t">{when(m.createdAt)}</span></div>}
               {first && m.turnId && <Steps steps={steps[m.turnId]} />}
-              {m.text && <Text text={m.text} />}
+              {m.text && (warn
+                ? <div className="xm-warn"><span>{m.text.replace(/^⚠\uFE0F?\s*/, '')}</span></div>
+                : <Text text={m.text} onPrompt={past ? undefined : t => void send(t)} />)}
               {m.answerChoices && !past && <Question m={m} onAnswer={(labels, ids) => void send(labels.join(', '), { replyToMessageId: m.id, questionAnswer: ids ? { choiceIds: ids } : { custom: true } })} />}
               {m.approval && !past && <ApprovalCard m={m} onAnswer={(approved, label) => void send(label, { replyToMessageId: m.id, approvalAnswer: { approvalId: m.approval!.id, approved } })} />}
               {lastOfTurn && m.turnId && (tasksFor.get(m.turnId) ?? []).map(t => <TaskCard key={t.id} task={t} />)}

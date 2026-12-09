@@ -142,10 +142,14 @@ const WORDS: Record<string, string> = {
   MAC_ADD_EVENT: 'Added an event', MAC_DOCS_RECALL: 'Searched your notes', MAC_DOCS_READ: 'Read a document', MAC_CODE_SESSIONS: 'Looked at Claude Code',
   MAC_CODE_SEND: 'Sent it to Claude Code', MAC_CODE_HANDOFF: 'Handed it to Claude Code', MAC_WEB_LOOK: 'Looked in your browser', MAC_WEB_ACT: 'Worked in your browser',
   MAC_FOOD: 'Noted food', MAC_SLOT_PERSONAL: 'Fitted it into today', MAC_MORNING_QUESTIONS: 'Checked what to ask', MAC_SAVE_BRIEF: 'Saved the brief',
+  Bash: 'Ran a command', Read: 'Read a file', Write: 'Wrote a file', Edit: 'Edited a file', Grep: 'Searched files', Glob: 'Looked for files',
+  WebFetch: 'Read a page', WebSearch: 'Searched the web', share_file: 'Shared a file', browser_run: 'Worked in your browser',
   web_search: 'Searched the web', fetch_content: 'Read a page', send_message: 'Wrote to you', ask_user: 'Asked you',
 }
 export function stepWords(tool: string) {
   if (WORDS[tool]) return WORDS[tool]
+  const key = Object.keys(WORDS).find(k => k.toLowerCase() === tool.toLowerCase().replace(/\s+/g, '_'))
+  if (key) return WORDS[key]
   const t = tool.replace(/^MAC_/, '').replace(/^mcp_[a-z]+_/, '').toLowerCase().replace(/_/g, ' ')
   return t.charAt(0).toUpperCase() + t.slice(1)
 }

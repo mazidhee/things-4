@@ -140,7 +140,10 @@ button.xm-tool:hover{color:var(--fg2)}
 .xcomp .go.stop .sq{width:9px;height:9px;border-radius:2px;background:currentColor}
 
 /* The panel's chats, under its header. */
-.xc-hist{margin:0 8px 6px;padding:4px;border-radius:8px;box-shadow:var(--shadow);background:var(--menu);display:flex;flex-direction:column;max-height:300px;overflow:auto;flex:none}
+.xc-in{position:relative}
+.xc-hist{position:absolute;top:40px;left:10px;z-index:30;width:280px;padding:6px 4px;border-radius:8px;box-shadow:var(--shadow);background:var(--menu);display:flex;flex-direction:column;max-height:380px;overflow:auto}
+.xc-hist .ph{padding:2px 10px 4px;font-size:12px;color:var(--fg2);font-weight:500}
+.xc-hist .mdiv{margin:5px -4px}
 .xc-hist button{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border:0;border-radius:5px;background:none;color:var(--fg);font:14px var(--font);text-align:left;cursor:pointer}
 .xc-hist button:hover,.xc-hist button.on{background:var(--hover)}
 .xc-hist .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -152,3 +155,49 @@ div.xc-tab-frame{height:auto;min-height:0;display:block;border-radius:0;box-shad
 /* The header keeps the agent's name whole; the chat's title gives way. */
 .xc-who .nm{flex:none}
 .xc-who .sub{min-width:0;flex:1 1 auto}
+
+/* Rich blocks in replies: next steps as buttons, schedules and lists in the plan card, sources as chips. */
+.xm-next{margin-top:2px}
+.xm-code{margin:0;padding:10px 12px;border-radius:8px;background:var(--code);font:12.5px/1.55 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto}
+.xm-plan .pr .t{flex:1;min-width:0}
+.xm-plan .pr .r{margin-left:auto;font-size:12.5px;white-space:nowrap}
+.xm-plan .pr.now{background:var(--hover)}
+.xm-plan .pr.task .tcb{width:14px;height:14px;flex:none}
+.xm-plan .pr.task.done .t{color:var(--fg3);text-decoration:line-through}
+.xm-plan .pr.msg .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xm-plan .pr.bar .bar{flex:1;height:8px;border-radius:4px;background:var(--hover);overflow:hidden}
+.xm-plan .pr.bar .bar i{display:block;height:100%;background:var(--accent);border-radius:4px}
+.xm-sources{display:flex;flex-wrap:wrap;gap:6px}
+.xm-sources a.xc-chip{text-decoration:none}
+.xm-sources a.xc-chip:hover{background:var(--hover2)}
+.xm-note{font-size:13px}
+
+/* Replies are written in Markdown: quotes, tables and rules, kept quiet. Long words and links wrap. */
+.xm-txt{overflow-wrap:anywhere;min-width:0}
+.xm-txt p.xm-h{margin-top:10px}.xm-txt p.xm-h:first-child{margin-top:0}
+.xm-txt blockquote{margin:2px 0 8px;padding:0 0 0 12px;border-left:3px solid var(--line2);color:var(--fg2)}
+.xm-txt hr{border:0;border-top:1px solid var(--line);margin:10px 0}
+.xm-txt s{color:var(--fg3)}
+.xm-table{margin:4px 0 8px;overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+.xm-table table{border-collapse:collapse;width:100%;font-size:13.5px;line-height:1.45}
+.xm-table th,.xm-table td{padding:5px 10px;text-align:left;vertical-align:top;border-top:1px solid var(--line);overflow-wrap:normal}
+.xm-table thead th{border-top:0;color:var(--fg2);font-weight:500;font-size:12.5px}
+.xm-warn{font-size:13px;color:var(--fg3);line-height:1.5}
+
+/* A narrow window: the panel floats over the page instead of squeezing it (as the prototype does). */
+@media (max-width:900px){
+  .xc.on{position:absolute;right:0;top:0;bottom:0;z-index:25;box-shadow:var(--shadow);width:min(400px,100%)}
+  .xc-in{width:min(400px,100vw)}
+}
+
+/* A long message of yours folds to its first lines. */
+.xm-fold{max-height:calc(1.5em * 8);overflow:hidden;-webkit-mask-image:linear-gradient(to bottom,#000 60%,transparent);mask-image:linear-gradient(to bottom,#000 60%,transparent)}
+.xm-more{display:block;margin:2px 0 0;padding:0;border:0;background:none;color:var(--fg3);font:12.5px var(--font);cursor:pointer}
+.xm-more:hover{color:var(--fg)}
+
+/* A draft: one quiet card, the letter under a hairline (no second box inside it). */
+.xm-draft .apb{background:none;border-radius:0;padding:8px 0 0;border-top:1px solid var(--line);max-height:240px;color:var(--fg2)}
+
+/* Once it's settled, an approval is a quiet record (like an answered question), not a box. */
+.xm-ap.ok:not(.xm-draft){border:0;border-left:3px solid var(--line2);border-radius:0;padding:1px 0 1px 12px;gap:4px}
+.xm-ap.ok:not(.xm-draft) .aph{color:var(--fg2)}

@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { PERSONAS, waitingFor, busy } from '../lib/agents'
 import { useWS } from '../lib/context'
 import { iconFor } from '../lib/icons'
-import { Conversation, newChat, useChats, type ChatContext } from '../chat/Conversation'
+import { Conversation, chatTitle, newChat, useChats, type ChatContext } from '../chat/Conversation'
 import { Face } from './Face'
 import { Icon } from './Icon'
 
@@ -53,8 +53,8 @@ function ThreadTabs({ agent, thread, setThread }: { agent: string; thread: strin
   const older = chats.filter(c => !c.current).slice(0, 2)
   return (
     <div className="xcp-threads">
-      <button className={thread === null ? 'on' : ''} onClick={() => setThread(null)} title={current?.title}>{current?.title || 'Current chat'}</button>
-      {older.map(c => <button key={c.id} className={thread === c.id ? 'on' : ''} onClick={() => setThread(c.id)} title={c.title}>{c.title || 'Earlier chat'}</button>)}
+      <button className={thread === null ? 'on' : ''} onClick={() => setThread(null)} title={current && chatTitle(current.title)}>{(current && chatTitle(current.title)) || 'Current chat'}</button>
+      {older.map(c => <button key={c.id} className={thread === c.id ? 'on' : ''} onClick={() => setThread(c.id)} title={chatTitle(c.title)}>{chatTitle(c.title) || 'Earlier chat'}</button>)}
       <button onClick={() => void newChat(agent).then(() => setThread(null))}><Icon name="plus" size={12} /> New chat</button>
     </div>
   )
@@ -82,12 +82,19 @@ export function ChatPanel({ open, agent, setAgent, onClose }: { open: boolean; a
   const [history, setHistory] = useState(false)
   const chats = useChats(agent)
   const pick = (a: string) => { setAgent(a); setThread(null); setHistory(false) }
+  // The chats menu floats under the header (prototype) and closes on a click anywhere else.
+  useEffect(() => {
+    if (!history) return
+    const away = (e: MouseEvent) => { if (!(e.target as Element).closest('.xc-hist, .xc-who')) setHistory(false) }
+    document.addEventListener('mousedown', away)
+    return () => document.removeEventListener('mousedown', away)
+  }, [history])
   return (
     <div className={`xc ${open ? 'on' : ''}`} aria-hidden={!open}>
       <div className="xc-in">
         <div className="xc-h">
           <button className="xc-who" title={`Chats with ${agent}`} onClick={() => setHistory(!history)}>
-            <Face who={agent} size="s" /><span className="nm">{agent}</span><span className="sub">· {thread ? chats.find(c => c.id === thread)?.title ?? 'Earlier chat' : title}</span><Icon name="down" size={11} />
+            <Face who={agent} size="s" /><span className="nm">{agent}</span><span className="sub">· {thread ? chatTitle(chats.find(c => c.id === thread)?.title ?? '') || 'Earlier chat' : title}</span><Icon name="down" size={11} />
           </button>
           <span className="grow" />
           <button className="ib" title="New chat" onClick={() => void newChat(agent).then(() => setThread(null))}><Icon name="plus" size={15} /></button>
@@ -96,12 +103,15 @@ export function ChatPanel({ open, agent, setAgent, onClose }: { open: boolean; a
         </div>
         {history && (
           <div className="xc-hist">
+            <div className="ph">Chats with {agent}</div>
             {chats.slice(0, 12).map(c => (
               <button key={c.id} className={(c.current ? thread === null : thread === c.id) ? 'on' : ''} onClick={() => { setThread(c.current ? null : c.id); setHistory(false) }}>
-                <Icon name="chat" size={14} /><span className="t">{c.title || (c.current ? 'Current chat' : 'Earlier chat')}</span><span className="muted">{c.current ? 'now' : new Date(c.lastAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>
+                <Icon name="chat" size={14} /><span className="t">{chatTitle(c.title) || (c.current ? 'Current chat' : 'Earlier chat')}</span><span className="muted">{c.current ? 'now' : new Date(c.lastAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>
               </button>
             ))}
             {!chats.length && <div className="muted" style={{ padding: '6px 10px', fontSize: 13 }}>No earlier chats.</div>}
+            <div className="mdiv" />
+            <button onClick={() => { setHistory(false); void newChat(agent).then(() => setThread(null)) }}><Icon name="plus" size={14} /><span className="t">New chat</span></button>
           </div>
         )}
         <div className="xc-faces">
