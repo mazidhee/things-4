@@ -11,7 +11,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
   const [cal, openCal, closeCal] = usePop()
   const [more, openMore, closeMore] = usePop()
   const favs = favorites(state)
-  const favID = page.startsWith('project:') ? page.slice(8) : page.startsWith('area:') ? page.slice(5) : null
+  const favID = page.startsWith('project:') ? page.slice(8) : page.startsWith('area:') ? page.slice(5) : page.startsWith('page:') ? page.slice(5) : null
   const isFav = !!favID && favs.includes(favID)
   const crumbs = crumbsFor(page, state)
 
@@ -105,6 +105,14 @@ function crumbsFor(page: string, state: ReturnType<typeof useWS>['state']): Crum
   if (page.startsWith('area:')) {
     const a = state.areas.find(x => x.id === page.slice(5))
     return [personal, { label: a?.title ?? 'Area', icon: a ? iconFor(state, a.id, a.title, 'area') : '📂' }]
+  }
+  if (page.startsWith('page:')) {
+    const chain: Crumb[] = []
+    let cur = state.pages.find(x => x.id === page.slice(5))
+    const section = cur?.section
+    while (cur && chain.length < 12) { chain.unshift({ label: cur.title || 'Untitled', icon: cur.icon || '📄', to: 'page:' + cur.id }); cur = cur.parent ? state.pages.find(x => x.id === cur!.parent) : undefined }
+    if (chain.length) delete chain[chain.length - 1].to
+    return [section === 'work' ? { label: 'Work' } : { label: 'Private', icon: '🔒' }, ...chain]
   }
   if (page.startsWith('project:')) {
     const p = state.tasks.find(x => x.id === page.slice(8))

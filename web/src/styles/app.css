@@ -32,3 +32,13 @@
 /* ⌘\ hides the sidebar, like Notion */
 .app.sb-hidden .sb{margin-left:-241px}
 .native.sb-hidden .top{padding-left:76px}
+/* Pages: the block editor sits in the page column, with Notion's spacing. */
+.page-editor{margin:6px -54px 0}
+.page-editor .bn-container,.page-editor .bn-editor{background:transparent;font-family:var(--font)}
+.page-editor .bn-editor{padding-inline:54px;font-size:16px;color:var(--fg)}
+.page-editor [data-content-type="heading"]{font-weight:600}
+.page-editor .bn-block-content{padding:3px 0}
+h1.title:empty::before{content:attr(data-ph);color:var(--fg3)}
+.xpage{display:flex;align-items:center;gap:8px;padding:3px 4px;border-radius:4px;width:100%;text-align:left;font-size:16px;text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px}
+.xpage:hover{background:var(--hover)}
+.xpage .e{font-size:18px;text-decoration:none}

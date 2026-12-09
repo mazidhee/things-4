@@ -7,6 +7,7 @@ import { Face } from './Face'
 import { Icon } from './Icon'
 import { MenuItem, Popover, usePop } from './Popover'
 import { Ring } from './TaskRow'
+import { childPages } from '../pages/Page'
 
 const AGENTS = ['Plain', 'Claude Code', 'Codex', 'Copilot', 'Gemini']
 
@@ -26,6 +27,8 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
   const unread = L.inbox(state).length + waiting.length
   const scratch = L.scratchpadOpenLines(state.scratchpad)
   const favs = favorites(state).map(id => {
+    const pg = state.pages.find(x => x.id === id)
+    if (pg) return { id: 'page:' + id, icon: pg.icon || '📄', title: pg.title || 'Untitled' }
     const p = state.tasks.find(t => t.id === id && t.status === 'open')
     if (p) return { id: 'project:' + id, icon: iconFor(state, id, p.title, 'project'), title: p.title }
     const a = state.areas.find(x => x.id === id)
@@ -55,6 +58,31 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
       </button>
     )
   }
+
+  const newPage = async (section: 'work' | 'private', parent?: string) => {
+    const created = await api<{ id: string }>('POST', '/pages', { title: '', section, ...(parent ? { parent } : {}) })
+    if (parent) setShut(s => ({ ...s, ['page:' + parent]: false }))
+    refresh()
+    nav('page:' + created.id)
+  }
+  const [pageMenu, setPageMenu] = useState<{ el: HTMLElement; id: string } | null>(null)
+  const favList = favorites(state)
+  const pageTree = (parent: string | null, section: 'work' | 'private', depth: number): ReactNode =>
+    childPages(state.pages, parent, section).map(p => {
+      const kids = state.pages.some(c => c.parent === p.id)
+      return (
+        <div key={p.id}>
+          {row('page:' + p.id, p.icon || '📄', p.title || 'Untitled', {
+            depth, kids,
+            tail: <>
+              <span title="Delete, favourite…" onClick={e => { e.stopPropagation(); setPageMenu({ el: e.currentTarget as HTMLElement, id: p.id }) }}><Icon name="dots" size={14} /></span>
+              <span title="Add a page inside" onClick={e => { e.stopPropagation(); newPage(section, p.id) }}><Icon name="plus" size={14} /></span>
+            </>
+          })}
+          {kids && !shut['page:' + p.id] && pageTree(p.id, section, depth + 1)}
+        </div>
+      )
+    })
 
   const projectRow = (p: (typeof state.tasks)[number], depth: number) =>
     row('project:' + p.id, iconFor(state, p.id, p.title, 'project'), p.title || 'New Project',
@@ -106,6 +134,10 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
             })}
           </div>
         ))}
+        {sec('work', 'Work', (<>
+          {pageTree(null, 'work', 0)}
+          <button className="si muted" onClick={() => newPage('work')}><span className="tg" /><span className="ic"><Icon name="plus" size={14} /></span><span className="lbl">Add new</span></button>
+        </>))}
         {sec('personal', 'Personal', (<>
           {row('tasks', '🗂️', 'Tasks')}
           {row('scratchpad', '📝', 'Scratchpad', { after: scratch ? <span className="cnt">{scratch}</span> : null })}
@@ -124,16 +156,28 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
             )
           })}
           {L.projects(state, null).filter(p => p.bucket !== 'someday').map(p => projectRow(p, 0))}
+          {state.pages.some(p => p.section === 'private') && <div className="si-gap" />}
+          {pageTree(null, 'private', 0)}
           <button className="si muted" onClick={e => openNew(e.currentTarget)}><span className="tg" /><span className="ic"><Icon name="plus" size={14} /></span><span className="lbl">Add a page</span></button>
         </>), <span className="ib" title="New project or area" style={{ height: 20, minWidth: 20 }} onClick={e => { e.stopPropagation(); openNew(e.currentTarget) }}><Icon name="plus" size={13} /></span>)}
         {newAnchor && (
           <Popover anchor={newAnchor} onClose={closeNew}>
-            <MenuItem onClick={() => { closeNew(); newProject() }}>📄 New project</MenuItem>
+            <MenuItem onClick={() => { closeNew(); newPage('private') }}>📄 New page</MenuItem>
+            <MenuItem onClick={() => { closeNew(); newProject() }}>◔ New project</MenuItem>
             <MenuItem onClick={() => { closeNew(); newArea() }}>📂 New area</MenuItem>
             <MenuItem onClick={() => { closeNew(); nav('ideas') }}>💡 New idea</MenuItem>
           </Popover>
         )}
       </div>
+      {pageMenu && (
+        <Popover anchor={pageMenu.el} onClose={() => setPageMenu(null)}>
+          <MenuItem onClick={async () => { const id = pageMenu.id; setPageMenu(null); await api('PATCH', '/ui/meta', { favorites: favList.includes(id) ? favList.filter(f => f !== id) : [...favList, id] }); refresh() }}>
+            ⭐️ {favList.includes(pageMenu.id) ? 'Remove from Favorites' : 'Add to Favorites'}</MenuItem>
+          <MenuItem onClick={() => { const id = pageMenu.id; setPageMenu(null); newPage(state.pages.find(p => p.id === id)?.section ?? 'private', id) }}>➕ Add a page inside</MenuItem>
+          <div className="mdiv" />
+          <MenuItem onClick={async () => { const id = pageMenu.id; setPageMenu(null); await api('DELETE', `/pages/${id}`); if (page === 'page:' + id) nav('home'); refresh() }}>🗑 Move to Trash</MenuItem>
+        </Popover>
+      )}
       <div className="sb-bottom">
         <div className="invite"><b>Invite agents</b>Connect any MCP agent and it joins as a member.</div>
       </div>

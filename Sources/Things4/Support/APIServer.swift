@@ -199,6 +199,16 @@ final class APIServer {
                 return .ok(try ThingsAPI.start(parts[1], object, source: source))
             case ("POST", "tasks", 3) where parts[2] == "finish":
                 return .ok(try ThingsAPI.finish(parts[1], object, source: source))
+            case ("GET", "pages", 1):
+                return .ok(TaskStore.shared.docs().map { ThingsAPI.encode($0) })
+            case ("GET", "pages", 2):
+                return .ok(ThingsAPI.encode(try ThingsAPI.page(parts[1]), full: true))
+            case ("POST", "pages", 1):
+                return HTTPResponse(status: 201, body: try ThingsAPI.addPage(object, source: source))
+            case ("PATCH", "pages", 2), ("PUT", "pages", 2):
+                return .ok(try ThingsAPI.updatePage(parts[1], object, source: source))
+            case ("DELETE", "pages", 2):
+                return .ok(try ThingsAPI.updatePage(parts[1], ["trashed": true], source: source))
             case ("PUT", "brief", 1), ("POST", "brief", 1):
                 return .ok(try ThingsAPI.putBrief(object, source: source))
             case ("GET", "brief", 1):
@@ -297,6 +307,7 @@ final class APIServer {
             "GET /v1/tasks?q=&status=open|completed|canceled|all&tags=&list=&completed-since=&modified-since=&limit=",
             "POST /v1/tasks  {title | titles, notes, when, deadline, reminder, tags, checklist-items, list, area, heading, source, completed}  (or an array)",
             "GET /v1/tasks/{id}  (with comments and the project's brief)",
+            "GET /v1/pages · GET /v1/pages/{id or title} (markdown, children, path) · POST /v1/pages {title, parent, section: work|private, markdown, icon} · PATCH /v1/pages/{id} {title, markdown, append-markdown, parent, icon, cover, trashed} · DELETE moves it to Trash",
             "PUT /v1/brief {date?, markdown, source?} · GET /v1/brief?date=  (the day's brief, shown on Home and the Brief page)",
             "GET /v1/tasks?status=all&modified-since=<ISO>  lists everything changed since then (poll it to follow ticks and edits)",
             "GET /v1/agents · GET /v1/agents/{name}/tasks?project= · GET /v1/projects/{id or title}/overview",

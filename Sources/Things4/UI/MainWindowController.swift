@@ -84,6 +84,12 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     let textUndoManager = UndoManager()
 
     func windowWillReturnUndoManager(_ window: NSWindow) -> UndoManager? {
-        window.firstResponder is NSText ? textUndoManager : TaskStore.shared.undoManager
+        // The workspace design is a web view: WebKit records typing for undo itself and needs an
+        // ordinary undo manager. The page sends ⌘Z for to-do changes to the store when you're
+        // not typing.
+        if showsWorkspace { return webUndoManager }
+        return window.firstResponder is NSText ? textUndoManager : TaskStore.shared.undoManager
     }
+
+    let webUndoManager = UndoManager()
 }

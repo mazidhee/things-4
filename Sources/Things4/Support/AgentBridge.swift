@@ -132,6 +132,15 @@ enum AgentBridge {
              "inputSchema": schema(["title": ["type": "string"], "project": ["type": "string", "description": "Project title or id."],
                                     "steps": ["type": "string", "description": "How to reproduce, expected and actual. Markdown."],
                                     "priority": todoFields["priority"]!, "agent": todoFields["agent"]!], required: ["title", "project"])],
+            ["name": "list_pages", "description": "The user's pages (Notion-style documents: PRDs, notes, plans), nested by parent. Titles and ids only.",
+             "inputSchema": schema([:])],
+            ["name": "read_page", "description": "One page as Markdown, with its sub-pages and where it sits. Read a project's PRD or notes before working on it.",
+             "inputSchema": schema(["page": ["type": "string", "description": "Page id or exact title."]], required: ["page"])],
+            ["name": "create_page", "description": "Create a page (optionally inside another page) with Markdown content: a PRD, research, meeting notes.",
+             "inputSchema": schema(["title": ["type": "string"], "markdown": ["type": "string"], "parent": ["type": "string", "description": "Parent page id or title; omit for the top level."],
+                                    "section": ["type": "string", "enum": ["work", "private"]], "icon": ["type": "string", "description": "An emoji."]], required: ["title"])],
+            ["name": "update_page", "description": "Change a page. Prefer append_markdown (adds a section at the end) so the user's writing stays intact; markdown replaces the whole page.",
+             "inputSchema": schema(["page": ["type": "string"], "append_markdown": ["type": "string"], "markdown": ["type": "string"], "title": ["type": "string"]], required: ["page"])],
             ["name": "write_brief", "description": "Write the user's daily brief (Markdown). It shows at the top of Home and on the Brief page in Things 4, replacing Things' own summary for that day.",
              "inputSchema": schema(["markdown": ["type": "string"], "date": ["type": "string", "description": "YYYY-MM-DD; today if omitted."]], required: ["markdown"])],
             ["name": "list_agents", "description": "Every agent with work in Things: what each is waiting on the user for, has in progress, has queued and finished this week.",
@@ -238,6 +247,14 @@ enum AgentBridge {
             return call("POST", "/tasks", body: body)
         case "list_agents": return call("GET", "/agents")
         case "write_brief": return call("PUT", "/brief", body: args)
+        case "list_pages": return call("GET", "/pages")
+        case "read_page":
+            let key = (args["page"] as? String ?? "").addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+            return call("GET", "/pages/\(key)")
+        case "create_page": return call("POST", "/pages", body: args)
+        case "update_page":
+            let key = (args["page"] as? String ?? "").addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ""
+            return call("PATCH", "/pages/\(key)", body: args.filter { $0.key != "page" })
         case "add_todo": return call("POST", "/tasks", body: args)
         case "add_todos": return call("POST", "/tasks", body: args["todos"] ?? [])
         case "add_project": return call("POST", "/projects", body: args)

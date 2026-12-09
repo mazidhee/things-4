@@ -10,6 +10,7 @@ import { Home } from './pages/Home'
 import { Inbox, TagPage, Tasks, Upcoming } from './pages/Lists'
 import { Agent, Ideas, Scratchpad } from './pages/More'
 import { Area, Project } from './pages/Project'
+import { Page } from './pages/Page'
 
 function readPage(): PageID {
   const h = decodeURIComponent(location.hash.slice(1))
@@ -111,6 +112,7 @@ export default function App() {
   else if (page === 'upcoming') body = <Upcoming />
   else if (page === 'scratchpad') body = <Scratchpad />
   else if (page === 'ideas') body = <Ideas />
+  else if (page.startsWith('page:')) body = <Page key={page} id={page.slice(5)} />
   else if (page.startsWith('project:')) body = <Project key={page} id={page.slice(8)} />
   else if (page.startsWith('area:')) body = <Area key={page} id={page.slice(5)} />
   else if (page.startsWith('tag:')) body = <TagPage tag={page.slice(4)} />

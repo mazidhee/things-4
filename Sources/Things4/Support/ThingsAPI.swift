@@ -470,6 +470,75 @@ enum ThingsAPI {
         ]
     }
 
+    // MARK: - Pages
+
+    static func encode(_ d: TaskStore.Doc, full: Bool = false) -> [String: Any] {
+        var out: [String: Any] = ["id": d.id, "title": d.title, "section": d.section, "index": d.index,
+                                  "created": timestamp(d.created) ?? "", "modified": timestamp(d.modified) ?? "",
+                                  "url": "things4:///show?page=\(d.id)"]
+        if let parent = d.parentID { out["parent"] = parent }
+        if let icon = d.icon { out["icon"] = icon }
+        if let cover = d.cover { out["cover"] = cover }
+        if let by = d.modifiedBy { out["modified-by"] = by }
+        if d.trashed { out["trashed"] = true }
+        if d.fullWidth { out["full-width"] = true }
+        if full {
+            out["markdown"] = d.markdown
+            out["blocks"] = d.blocks.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } ?? NSNull()
+            out["children"] = store.docs().filter { $0.parentID == d.id }.map { encode($0) }
+            var path: [[String: Any]] = [], cursor = d.parentID
+            while let id = cursor, let p = store.doc(id), path.count < 20 { path.insert(["id": p.id, "title": p.title, "icon": p.icon ?? ""], at: 0); cursor = p.parentID }
+            out["path"] = path
+        }
+        return out
+    }
+
+    static func page(_ key: String) throws -> TaskStore.Doc {
+        if let d = store.doc(key) { return d }
+        if let d = store.docs().first(where: { $0.title.caseInsensitiveCompare(key) == .orderedSame }) { return store.doc(d.id)! }
+        throw Failure("No page with the id or title “\(key)”.", status: 404)
+    }
+
+    static func addPage(_ raw: Params, source: String?) throws -> [String: Any] {
+        let params = normalize(raw)
+        let parent = try string(params, "parent").flatMap { $0.isEmpty ? nil : try page($0).id }
+        let d = store.createDoc(title: string(params, "title") ?? "", parentID: parent, section: string(params, "section"),
+                                markdown: string(params, "markdown") ?? "", icon: string(params, "icon"), by: Agents.canonical(source))
+        return encode(d, full: true)
+    }
+
+    static func updatePage(_ id: String, _ raw: Params, source: String?) throws -> [String: Any] {
+        let params = normalize(raw)
+        let d = try page(id)
+        // Typing in the editor saves blocks only; the editor keeps its own state, so no reload.
+        let contentOnly = Set(params.keys).isSubset(of: ["blocks", "markdown"]) && params["blocks"] != nil
+        let parent: String?? = try params["parent"].map { _ in try string(params, "parent").flatMap { $0.isEmpty ? nil : try page($0).id } }
+        if let p = parent ?? nil {
+            var cursor: String? = p
+            while let c = cursor { if c == d.id { throw Failure("A page can't go inside itself.") }; cursor = store.doc(c)?.parentID }
+        }
+        store.updateDoc(d.id, notify: !contentOnly) { doc in
+            if let title = string(params, "title") { doc.title = title }
+            if params["icon"] != nil { doc.icon = string(params, "icon").flatMap { $0.isEmpty ? nil : $0 } }
+            if params["cover"] != nil { doc.cover = string(params, "cover").flatMap { $0.isEmpty ? nil : $0 } }
+            if let parent { doc.parentID = parent; if let p = parent.flatMap({ store.doc($0) }) { doc.section = p.section } }
+            if let section = string(params, "section"), parent == nil || parent! == nil { doc.section = section }
+            if let index = params["index"] as? Double ?? (params["index"] as? Int).map(Double.init) { doc.index = index }
+            if let wide = bool(params, "full-width") { doc.fullWidth = wide }
+            if let blocks = params["blocks"], !(blocks is NSNull), let data = try? JSONSerialization.data(withJSONObject: blocks) {
+                doc.blocks = String(data: data, encoding: .utf8)
+                if let md = string(params, "markdown") { doc.markdown = md }
+                doc.modifiedBy = nil
+            } else if let md = string(params, "markdown") {
+                doc.markdown = md; doc.blocks = nil; doc.modifiedBy = Agents.canonical(source)
+            } else if let more = string(params, "append-markdown"), !more.isEmpty {
+                doc.markdown += (doc.markdown.isEmpty ? "" : "\n\n") + more; doc.blocks = nil; doc.modifiedBy = Agents.canonical(source)
+            }
+        }
+        if let trashed = bool(params, "trashed") { store.trashDoc(d.id, trashed) }
+        return encode(store.doc(d.id)!, full: true)
+    }
+
     // MARK: - Daily brief
 
     /// PUT /v1/brief {date?, markdown, source?}: an agent's brief for a day (today if no date).
@@ -528,6 +597,7 @@ enum ThingsAPI {
             "agents": Agents.builtin.map { ["name": $0.name, "symbol": $0.symbol] },
             "scratchpad": store.scratchpad,
             "meta": store.workspaceMeta,
+            "pages": store.docs().map { encode($0) },
             "brief": store.brief(for: day(Date()) ?? "").map { ["markdown": $0.markdown, "source": $0.source ?? "", "written": timestamp($0.modified) ?? ""] } as Any,
             "preferences": ["appearance": Preferences.appearance.rawValue, "ai": Preferences.aiEnabled]
         ]

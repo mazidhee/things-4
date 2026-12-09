@@ -1,0 +1,85 @@
+// Pages: run inside the app on a scratch database: Things4 --webtest web/tests/pages.js
+(async () => {
+  const native = m => window.webkit.messageHandlers.things.postMessage(m)
+  const log = text => native({ native: 'log', text })
+  let failures = 0
+  const check = (ok, label) => { log((ok ? 'ok   ' : 'FAIL ') + label); if (!ok) failures++ }
+  const sleep = ms => new Promise(r => setTimeout(r, ms))
+  const $ = s => document.querySelector(s)
+  const $$ = s => [...document.querySelectorAll(s)]
+  const byText = (sel, text) => $$(sel).find(e => e.textContent.trim().includes(text))
+  const api = (m, p, b) => window.__thingsAPI(m, p, b)
+  const waitFor = async (fn, ms = 4000) => { for (let i = 0; i < ms / 100; i++) { if (fn()) return true; await sleep(100) } return false }
+
+  try {
+    await waitFor(() => $('.sb'))
+    // An agent writes a page in Markdown.
+    const md = '# Why\nSupport leads can’t see first response time.\n\n## Metrics\n- First response time\n- Ticket volume\n- [ ] Agree definitions\n\n> Keep it to one screen.\n\n```sql\nselect 1;\n```'
+    const cx = await api('POST', '/pages', { title: 'CX Dashboard', section: 'work', icon: '📊', markdown: md })
+    await sleep(500)
+    check(!!byText('.sb .si', 'CX Dashboard'), 'a page made through the API shows in the Work section')
+    byText('.sb .si', 'CX Dashboard').click()
+    await waitFor(() => $('.bn-editor'))
+    check(location.hash.includes(cx.id), 'clicking it opens the page')
+    await waitFor(() => $$('.bn-editor [data-content-type="heading"]').length >= 2)
+    check($$('.bn-editor [data-content-type="heading"]').length >= 2, 'Markdown headings become heading blocks')
+    check($$('.bn-editor [data-content-type="bulletListItem"]').length >= 2, 'bullets become a list')
+    check($$('.bn-editor [data-content-type="checkListItem"]').length >= 1, '- [ ] becomes a to-do block')
+    check(!!$('.bn-editor [data-content-type="quote"]') || document.body.textContent.includes('Keep it to one screen'), 'the quote is kept')
+    check(!!$('.bn-editor [data-content-type="codeBlock"]'), 'the code block is kept')
+
+    // The editor saves its blocks back (and Markdown for agents).
+    const editable = $('.bn-editor')
+    editable.focus()
+    document.execCommand('insertText', false, ' Edited here.')
+    await sleep(1500)
+    let full = await api('GET', `/pages/${cx.id}`)
+    check(Array.isArray(full.blocks) && full.blocks.length > 0, 'typing saves the page’s blocks')
+    check(full.markdown.includes('Edited here'), 'and a Markdown copy agents can read')
+
+    // Sub-pages from the sidebar.
+    const row = byText('.sb .si', 'CX Dashboard')
+    row.querySelector('.tail span[title^="Add a page"]').click()
+    await waitFor(() => location.hash.includes('page'))
+    await sleep(600)
+    const s1 = await api('GET', '/ui/state')
+    const child = s1.pages.find(p => p.parent === cx.id)
+    check(!!child, '+ on a page makes a page inside it')
+    const title = $('h1.title'); title.focus(); title.textContent = 'Metric definitions'; title.blur(); await sleep(700)
+    const s2 = await api('GET', '/ui/state')
+    check(s2.pages.find(p => p.id === child.id)?.title === 'Metric definitions', 'the title saves')
+    check(!!byText('.sb .si', 'Metric definitions'), 'the sub-page is nested under its parent in the sidebar')
+    check(document.body.textContent.includes('CX Dashboard') && !!$$('.crumbs .crumb').find(c => c.textContent.includes('CX Dashboard')), 'breadcrumbs show the parent')
+
+    // Back on the parent, the sub-page shows as a link block.
+    location.hash = 'page:' + cx.id; await waitFor(() => $('.bn-editor')); await sleep(800)
+    check(!!$$('.xpage').find(e => e.textContent.includes('Metric definitions')), 'the parent shows a link to its sub-page')
+    $$('.xpage').find(e => e.textContent.includes('Metric definitions')).click(); await sleep(600)
+    check(location.hash.includes(child.id), 'the link opens the sub-page')
+
+    // An agent appends a section; the open page picks it up.
+    await api('PATCH', `/pages/${cx.id}`, { 'append-markdown': '## Research\nZendesk counts calendar hours.' })
+    location.hash = 'page:' + cx.id; await sleep(1200)
+    check(document.body.textContent.includes('Zendesk counts calendar hours'), 'an agent’s append shows on the page')
+    check(document.body.textContent.includes('Edited here'), 'without losing what you typed')
+
+    // Favourite and trash.
+    const menuBtn = byText('.sb .si', 'Metric definitions').querySelector('.tail span[title^="Delete"]')
+    menuBtn.click(); await sleep(200)
+    byText('.pop .mi', 'Add to Favorites').click(); await sleep(600)
+    check(!!$$('.sec').find(s => s.textContent.startsWith('Favorites') && s.textContent.includes('Metric definitions')), 'a page can be a favourite')
+    $$('.sb .si').find(r => r.textContent.includes('Metric definitions') && r.querySelector('.tail')).querySelector('.tail span[title^="Delete"]').click(); await sleep(200)
+    byText('.pop .mi', 'Move to Trash').click(); await sleep(700)
+    const s3 = await api('GET', '/ui/state')
+    check(!s3.pages.some(p => p.id === child.id), 'Move to Trash removes it from the sidebar')
+
+    // ⌘K finds pages.
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true })); await sleep(250)
+    const find = $('.tfind input')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(find, 'CX Dash'); find.dispatchEvent(new Event('input', { bubbles: true })); await sleep(250)
+    check($$('.tfind .mi').some(m => m.textContent.includes('CX Dashboard')), 'search finds pages')
+  } catch (e) {
+    log('FAIL script error: ' + (e && e.stack ? e.stack : e)); failures++
+  }
+  native({ native: 'done', failures })
+})()

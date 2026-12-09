@@ -58,7 +58,29 @@ export interface Comment {
 
 export interface CalendarEvent { id: string; title: string; start: string; end: string; 'all-day': boolean; calendar: string; color: string }
 
+export interface PageDoc {
+  id: string
+  title: string
+  section: 'work' | 'private'
+  index: number
+  created: string
+  modified: string
+  parent?: string
+  icon?: string
+  cover?: string
+  'modified-by'?: string
+  'full-width'?: boolean
+}
+
+export interface PageFull extends PageDoc {
+  markdown: string
+  blocks: unknown[] | null
+  children: PageDoc[]
+  path: { id: string; title: string; icon: string }[]
+}
+
 export interface UIState {
+  pages: PageDoc[]
   today: string
   tasks: Task[]
   areas: Area[]
