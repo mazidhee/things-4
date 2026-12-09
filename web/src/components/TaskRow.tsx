@@ -9,9 +9,16 @@ import { Icon } from './Icon'
 
 const TAG_COLORS: Record<string, string> = { red: 'red', orange: 'orange', yellow: 'yellow', green: 'green', teal: 'blue', blue: 'blue', purple: 'purple', pink: 'pink', gray: 'gray', none: 'gray' }
 
+// The prototype's tag colours: a few named ones, then a stable colour from the name.
+const NAMED: Record<string, string> = { Errand: 'orange', Work: 'blue', Home: 'brown', Deep: 'purple', Quick: 'green', Bug: 'red', Learning: 'yellow', Email: 'gray', Writing: 'pink', Finance: 'green', Health: 'red' }
+const ROTATION = ['gray', 'brown', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink']
+export const tagColor = (name: string) => NAMED[name] ?? ROTATION[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % 8]
+
 export function TagPill({ name }: { name: string }) {
   const { state } = useWS()
-  const color = TAG_COLORS[state.tags.find(t => t.name === name)?.color ?? 'none'] ?? 'gray'
+  const chosen = state.tags.find(t => t.name === name)?.color
+  // A colour picked in Things wins; otherwise the prototype's.
+  const color = chosen && chosen !== 'none' ? TAG_COLORS[chosen] ?? tagColor(name) : tagColor(name)
   return <span className={`pill c-${color}`}>{name}</span>
 }
 

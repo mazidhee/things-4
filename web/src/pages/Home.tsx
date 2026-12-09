@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react'
-import { api, nativeAction } from '../lib/api'
-import { BriefBody } from './More'
+import { useState } from 'react'
+import { nativeAction } from '../lib/api'
 import { agentNews, todaysEvents, top3 } from '../lib/brief'
 import { useWS } from '../lib/context'
 import { addDays, ago, dayString, MO, MONTHS, minutesText, startOfToday, timeOf, WD, WEEKDAYS } from '../lib/dates'
@@ -33,36 +32,6 @@ export function visible(list: Task[], justDone: Set<string>, all: Task[]) {
   const ids = new Set(list.map(t => t.id))
   const kept = all.filter(t => justDone.has(t.id) && !ids.has(t.id) && t.status !== 'open')
   return [...list, ...kept]
-}
-
-/** Today's brief, at the top of Home. It opens by itself each morning, and again whenever
- *  Plain sends a new one; once you've read it, it folds to one line you can click to reopen. */
-export function BriefSection() {
-  const { state, refresh } = useWS()
-  const stamp = `${state.today}|${state.brief?.written ?? ''}`
-  const read = state.meta?.briefRead === stamp
-  const [open, setOpen] = useState<boolean | null>(null)
-  const expanded = open ?? !read
-  const markRead = async (value: boolean) => {
-    setOpen(value)
-    if (!value && !read) { await api('PATCH', '/ui/meta', { briefRead: stamp }); refresh() }
-  }
-  useEffect(() => {
-    const show = () => setOpen(true)
-    window.addEventListener('things:brief', show)
-    return () => window.removeEventListener('things:brief', show)
-  }, [])
-  if (!expanded) return <BriefTeaser onOpen={() => markRead(true)} />
-  return (
-    <div className="brief-open" id="brief">
-      <div className="brief-head">
-        <span className="xbi">📰</span><b>Today’s brief</b>
-        <span className="grow" />
-        <button className="xlinkb" onClick={() => markRead(false)}>Done reading</button>
-      </div>
-      <BriefBody />
-    </div>
-  )
 }
 
 export function BriefTeaser({ onOpen }: { onOpen: () => void }) {
@@ -111,8 +80,9 @@ export function Home() {
     <Cover coverKey="home" />
     <div className={`page ${cover ? '' : 'nocover'}`}>
       <div className="page-head" style={{ paddingTop: cover ? 24 : 40 }}>
-        <div className="title-tools" style={{ marginTop: 0 }}><AddCoverButton coverKey="home" /></div>
-        <div className="muted" style={{ fontSize: 14, fontWeight: 500 }}>{WEEKDAYS[now.getDay()]} {now.getDate()} {MONTHS[now.getMonth()]}</div>
+        <div className="title-tools xfloat"><AddCoverButton coverKey="home" /></div>
+        <BriefTeaser onOpen={() => nav('brief')} />
+        <div className="muted" style={{ fontSize: 14, fontWeight: 500, marginTop: 22 }}>{WEEKDAYS[now.getDay()]} {now.getDate()} {MONTHS[now.getMonth()]}</div>
         <h1 className="title" style={{ marginTop: 2 }}>{greet}</h1>
         <div className="tsub">
           {open.length} to-do{open.length === 1 ? '' : 's'} today{est ? ` · ${minutesText(est)} planned` : ''}
@@ -125,7 +95,6 @@ export function Home() {
           <button className="tbtn ghost" title="⌥⌘R" onClick={() => nativeAction('review')}><Icon name="check" size={14} /> Weekly review</button>
         </div>
         <EventStrip events={todaysEvents(state)} />
-        <div style={{ marginTop: 18 }}><BriefSection /></div>
       </div>
       <TagBar tasks={all} tag={tag} onTag={setTag} />
       {secH('⭐', 'Today', <button className="ga" title="New to-do (⌘N)" onClick={() => setAddDay(n => n + 1)}><Icon name="plus" size={14} /></button>)}

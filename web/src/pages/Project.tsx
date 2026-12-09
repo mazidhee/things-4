@@ -3,7 +3,8 @@ import { api } from '../lib/api'
 import { EMOJI_CHOICES, iconFor } from '../lib/icons'
 import { Markdown } from '../components/Markdown'
 import { AddCoverButton, Cover, useCoverStore } from '../components/Cover'
-import { Popover, usePop } from '../components/Popover'
+import { MenuItem, Popover, usePop } from '../components/Popover'
+import { TagBar } from '../components/TagBar'
 import { useWS } from '../lib/context'
 import * as A from '../lib/actions'
 import { relativeDay, minutesText } from '../lib/dates'
@@ -42,11 +43,24 @@ export function Project({ id }: { id: string }) {
   const { state, refresh, nav, justDone, openPeek } = useWS()
   const [view, setView] = useState<'list' | 'board' | 'table'>('list')
   const [addTop, setAddTop] = useState(0)
+  const [filter, setFilter] = useState<'all' | 'open' | 'high' | 'today' | 'deadline'>('all')
+  const [group, setGroup] = useState<'headings' | 'status' | 'priority' | 'none'>('headings')
+  const [tag, setTag] = useState<string | null>(null)
+  const [fAnchor, openF, closeF] = usePop()
+  const [gAnchor, openG, closeG] = usePop()
+  const [nAnchor, openN, closeN] = usePop()
+  const [pmAnchor, openPM, closePM] = usePop()
   const cover = useCoverStore('project:' + id).value
   const p = state.tasks.find(t => t.id === id)
   if (!p) return <div className="page nocover"><Empty emoji="🔍" title="This project isn’t here any more." /></div>
   const prog = L.progress(state, id)
-  const kids = L.children(state, id).filter(t => t.status === 'open' || justDone.has(t.id))
+  // As in the prototype: the list shows done to-dos too (ticked), unless a filter hides them.
+  let kids = L.children(state, id).filter(t => t.status !== 'canceled' || justDone.has(t.id))
+  if (filter === 'open') kids = kids.filter(t => t.status === 'open' || justDone.has(t.id))
+  if (filter === 'high') kids = kids.filter(t => t.priority === 'high' || t.priority === 'urgent')
+  if (filter === 'today') kids = kids.filter(t => t.list === 'today' || t.list === 'evening')
+  if (filter === 'deadline') kids = kids.filter(t => !!t.deadline)
+  if (tag) kids = kids.filter(t => t.tags.includes(tag))
   const all = L.children(state, id)
   const heads = L.headings(state, id)
   const area = p['area-id'] ? state.areas.find(a => a.id === p['area-id']) : undefined
@@ -62,14 +76,24 @@ export function Project({ id }: { id: string }) {
           onBlur={async e => { const v = e.currentTarget.textContent?.trim(); if (v && v !== p.title) { await A.update(id, { title: v }); refresh() } }}>{p.title}</h1>
         <div className="tsub">
           <Ring ratio={prog.ratio} size={16} /><span>{prog.done} of {prog.total} done</span>
-          {p.deadline && <span className="due">⚑ {relativeDay(p.deadline, true)}</span>}
+          {p.deadline && <span className="due">⚑ {relativeDay(p.deadline)}</span>}
           {area && <button className="crumb" onClick={() => nav('area:' + area.id)}>{iconFor(state, area.id, area.title, 'area')} {area.title}</button>}
           <span style={{ flex: 1 }} />
+          <button className="tbtn" title="More" onClick={e => openPM(e.currentTarget)}><Icon name="dots" size={14} /></button>
           {p.status === 'open' && <button className="tbtn" onClick={async () => { await A.complete(id); refresh() }}><Icon name="check" size={14} /> Complete Project</button>}
+          {pmAnchor && (
+            <Popover anchor={pmAnchor} onClose={closePM}>
+              <MenuItem onClick={async () => { closePM(); await A.update(id, { when: p.bucket === 'someday' ? 'anytime' : 'someday' }); refresh() }}>{p.bucket === 'someday' ? '📂 Make active' : '📦 Move to Someday'}</MenuItem>
+              <MenuItem onClick={async () => { closePM(); const t = prompt('Heading name'); if (t) { await api('POST', `/projects/${id}/headings`, { title: t }); refresh() } }}>🔤 New heading</MenuItem>
+              <div className="mdiv" />
+              <MenuItem onClick={async () => { closePM(); if (confirm(`Move “${p.title}” and its to-dos to the Trash?`)) { await A.trash(id); nav('home'); refresh() } }}>🗑 Delete project</MenuItem>
+            </Popover>
+          )}
         </div>
       </div>
       <SessionStrip projectID={id} />
       <PageNotes key={p.id} task={p} />
+      <TagBar tasks={L.children(state, id)} tag={tag} onTag={setTag} />
       <div className="db">
         <div className="db-title">To-Dos</div>
         <div className="db-head">
@@ -79,13 +103,47 @@ export function Project({ id }: { id: string }) {
             ))}
           </div>
           <div className="tools">
+            <button className={`ib ${filter !== 'all' ? 'on' : ''}`} title="Filter" onClick={e => openF(e.currentTarget)}><Icon name="filter" /></button>
+            {view === 'list' && <button className="ib" title="Group by" onClick={e => openG(e.currentTarget)}><Icon name="sort" /></button>}
             <button className="ib" title="New heading" onClick={async () => {
               const title = prompt('Heading name'); if (title) { await api('POST', `/projects/${id}/headings`, { title }); refresh() }
             }}><Icon name="text" /></button>
-            <span className="newbtn"><button onClick={() => { setView('list'); setAddTop(n => n + 1) }}>New</button></span>
+            <span className="newbtn"><button onClick={() => { setView('list'); setAddTop(n => n + 1) }}>New</button><button title="More" onClick={e => openN(e.currentTarget)}><Icon name="down" size={12} /></button></span>
+            {fAnchor && (
+              <Popover anchor={fAnchor} onClose={closeF}>
+                <div className="ph">Show</div>
+                {([['all', 'All to-dos'], ['open', 'Hide done'], ['high', 'High priority'], ['today', 'Planned for today'], ['deadline', 'Has a deadline']] as const).map(([k, l]) => (
+                  <MenuItem key={k} checked={filter === k} onClick={() => { closeF(); setFilter(k) }}>{l}</MenuItem>
+                ))}
+              </Popover>
+            )}
+            {gAnchor && (
+              <Popover anchor={gAnchor} onClose={closeG}>
+                <div className="ph">Group by</div>
+                {([['headings', 'Headings'], ['status', 'Status'], ['priority', 'Priority'], ['none', 'No grouping']] as const).map(([k, l]) => (
+                  <MenuItem key={k} checked={group === k} onClick={() => { closeG(); setGroup(k) }}>{l}</MenuItem>
+                ))}
+              </Popover>
+            )}
+            {nAnchor && (
+              <Popover anchor={nAnchor} onClose={closeN}>
+                <MenuItem onClick={() => { closeN(); setView('list'); setAddTop(n => n + 1) }}>☐ New to-do</MenuItem>
+                <MenuItem onClick={async () => { closeN(); const t = prompt('Heading name'); if (t) { await api('POST', `/projects/${id}/headings`, { title: t }); refresh() } }}>🔤 New heading</MenuItem>
+              </Popover>
+            )}
           </div>
         </div>
-        {view === 'list' && (<>
+        {filter !== 'all' && <div className="muted" style={{ fontSize: 12.5, margin: '-4px 0 4px' }}>Filtered · <button style={{ color: 'var(--accent)' }} onClick={() => setFilter('all')}>Clear</button></div>}
+        {view === 'list' && group === 'status' && COLUMNS.map(([k, l]) => {
+          const ks = kids.filter(t => (t.status === 'completed' ? 'done' : t.state) === k)
+          return ks.length ? <div key={k}><div className="tg-h"><FlowPill flow={k} /><span className="gc">{ks.length}</span></div><TaskList tasks={ks} /></div> : <span key={l} />
+        })}
+        {view === 'list' && group === 'priority' && (['urgent', 'high', 'medium', 'low', 'none'] as const).map(pr => {
+          const ks = kids.filter(t => (t.priority ?? 'none') === pr)
+          return ks.length ? <div key={pr}><div className="tg-h">{pr === 'none' ? 'No priority' : <><PriorityMark priority={pr} /> {pr[0].toUpperCase() + pr.slice(1)}</>}<span className="gc">{ks.length}</span></div><TaskList tasks={ks} /></div> : null
+        })}
+        {view === 'list' && group === 'none' && <TaskList tasks={kids} target={{ kind: 'project', id }} startAdding={addTop} />}
+        {view === 'list' && group === 'headings' && (<>
           <TaskList tasks={kids.filter(t => !t['heading-id'])} target={{ kind: 'project', id }} startAdding={addTop} />
           {heads.map(h => {
             const ks = kids.filter(t => t['heading-id'] === h.id)

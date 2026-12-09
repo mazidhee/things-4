@@ -4,7 +4,6 @@ import { useWS } from '../lib/context'
 import { daysFromToday, minutesText, relativeDay, timeOf } from '../lib/dates'
 import { agentNews, todaysEvents, top3 } from '../lib/brief'
 import { Markdown } from '../components/Markdown'
-import { Checkbox } from '../components/TaskRow'
 import type { CalendarEvent } from '../lib/types'
 import * as L from '../lib/lists'
 import type { Task } from '../lib/types'
@@ -17,8 +16,29 @@ import { ChatFrame, useChatContext } from '../components/Chat'
 
 /** The morning brief, as in the prototype. If Plain wrote one today it leads; the rest is
  *  written from to-dos, calendar and agent activity, and updates as things change. */
-export function BriefBody() {
-  const { state, openPeek } = useWS()
+/** The Brief page, as in the prototype: big newspaper icon, date line, "Good evening. Here’s your day." */
+export function Brief() {
+  const { state } = useWS()
+  const now = new Date(), h = now.getHours()
+  const greet = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'
+  const written = state.brief
+  const WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], MO = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+  return (
+    <div className="page nocover">
+      <div className="page-head" style={{ paddingTop: 56 }}>
+        <div className="icon-big" style={{ marginTop: 0 }}>📰</div>
+        <div className="muted" style={{ fontSize: 14, fontWeight: 500, marginTop: 8 }}>
+          {WD[now.getDay()]} {now.getDate()} {MO[now.getMonth()]} · {written ? `written by ${written.source || 'Plain'} at ${timeOf(written.written)}` : 'written for you at 07:30'}
+        </div>
+        <h1 className="title">{greet}. Here’s your day.</h1>
+      </div>
+      <BriefBody full />
+    </div>
+  )
+}
+
+export function BriefBody({ full = false }: { full?: boolean }) {
+  const { state, openPeek, nav, refresh } = useWS()
   const top = top3(state)
   const news = agentNews(state)
   const meetings = todaysEvents(state)
@@ -29,6 +49,13 @@ export function BriefBody() {
   const waits = L.todos(state).filter(t => t.status === 'open' && t.state === 'waiting').sort((a, b) => (b['waiting-days'] ?? 0) - (a['waiting-days'] ?? 0))
   const plan = briefPlan(top.map(x => x.t), today, meetings)
   const written = state.brief
+  // A meeting with someone you owe things to gets a prep note.
+  const prep = (title: string) => {
+    const who = [...new Set(L.todos(state).filter(t => t.status === 'open' && t.person).map(t => t.person!))].find(p => title.includes(p))
+    if (!who) return null
+    const n = L.todos(state).filter(t => t.status === 'open' && t.person === who).length
+    return <span className="muted"> · prep: {n} open for {who}</span>
+  }
   const H = (e: string, t: string) => <div className="blk t-h2"><div className="body h2" style={{ fontSize: '1.3em' }}>{e} {t}</div></div>
   const Li = ({ children }: { children: React.ReactNode }) => <div className="blk t-ul"><div className="mark"><span className="bul" /></div><div className="body">{children}</div></div>
   const Lnk = ({ t }: { t: Task }) => <button className="xbl2" onClick={() => openPeek(t.id)}>{t.title}</button>
@@ -45,10 +72,16 @@ export function BriefBody() {
 
         {H('🎯', 'The 3 things that matter most')}
         {top.length ? top.map((x, i) => (
-          <div key={x.t.id} className="blk t-todo"><div className="mark"><span style={{ marginTop: 5, display: 'inline-flex' }}><Checkbox task={x.t} /></span></div>
+          <div key={x.t.id} className="blk t-todo"><div className="mark"><span className={`tcb ${x.t.status === 'completed' ? 'on' : ''}`} style={{ marginTop: 5 }} onClick={async () => { await api('POST', `/tasks/${x.t.id}/${x.t.status === 'open' ? 'complete' : 'reopen'}`); refresh() }} /></div>
             <div className="body"><b>{i + 1}.</b> <Lnk t={x.t} /> {x.why && <span className="muted">— {x.why}</span>}</div></div>
         )) : <Li>Nothing urgent. Pick something you’ve been putting off.</Li>}
 
+        {full && (<>
+          {H('🗓', 'Meetings')}
+          {meetings.length ? meetings.map(e => (
+            <Li key={e.id}><span className="muted" style={{ fontVariantNumeric: 'tabular-nums' }}>{e['all-day'] ? 'All day' : `${timeOf(e.start)}–${timeOf(e.end)}`}</span>{'  '}{e.title}{prep(e.title)}</Li>
+          )) : <Li>No meetings. A good day for deep work.</Li>}
+        </>)}
         {H('🤖', 'What your agents did since yesterday')}
         {news.length ? news.map(n => (
           <div key={n.task.id + n.at} className="blk"><div className="xbnews"><Face who={n.agent} size="m" /><div>
@@ -57,6 +90,12 @@ export function BriefBody() {
           </div></div></div>
         )) : <Li>Nothing new from your agents.</Li>}
 
+        {full && asks.length > 0 && (<>
+          {H('❓', `Waiting on you (${asks.length})`)}
+          {asks.map(({ task, question }) => (
+            <Li key={task.id}><Face who={question.author} /> <b>{question.author}</b> on <Lnk t={task} />: <span className="muted">“{question.text.length > 120 ? question.text.slice(0, 117) + '…' : question.text}”</span></Li>
+          ))}
+        </>)}
         {H('⚑', 'Overdue and due this week')}
         {dl.length ? dl.map(t => {
           const n = daysFromToday(t.deadline!)
@@ -78,6 +117,7 @@ export function BriefBody() {
         </div>
         <div className="tbtns" style={{ marginTop: 12 }}>
           <button className="tbtn pri" onClick={() => nativeAction('planDay')}><Icon name="sun" size={14} /> Adjust in Plan My Day</button>
+          {full && <button className="tbtn" onClick={() => nav('home')}>Go to Home</button>}
         </div>
         <div className="blk" style={{ marginTop: 14 }}><div className="body muted" style={{ fontSize: 13 }}>
           {written ? `Written by ${written.source || 'Plain'} at ${timeOf(written.written)}; the rest comes from your to-dos, calendar and agents.` : 'Written from your to-dos, calendar and agent activity. It updates as things change.'}
@@ -182,9 +222,9 @@ export function Agent({ name }: { name: string }) {
         <h1 className="title" style={{ marginTop: 14 }}>{name}</h1>
         {PERSONA_ROLE[name] && <div className="muted" style={{ fontSize: 16 }}>{PERSONA_ROLE[name]}</div>}
         {isEngine(name) && <div className="muted" style={{ fontSize: 16 }}>A project session: it works inside a project’s repo. Talk to it through Work.</div>}
-        <div className="callout c-gray" style={{ margin: '16px 0 8px' }}><span className="emo">🔌</span><div className="body" style={{ fontSize: 14 }}>
+        {!persona && <div className="callout c-gray" style={{ margin: '16px 0 8px' }}><span className="emo">🔌</span><div className="body" style={{ fontSize: 14 }}>
           Connected through the Things 4 MCP server. Tell it “check Things” and it picks up what’s assigned here, asks in comments, and posts a summary when it’s done.{' '}
-          <button className="tlink" onClick={() => navigator.clipboard?.writeText(prompt)}>Copy prompt</button></div></div>
+          <button className="tlink" onClick={() => navigator.clipboard?.writeText(prompt)}>Copy prompt</button></div></div>}
       </div>
       {persona && (
         <div className="views" style={{ margin: '4px 0 8px', borderBottom: '1px solid var(--line)', paddingBottom: 8 }}>

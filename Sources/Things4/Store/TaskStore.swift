@@ -59,7 +59,7 @@ final class TaskStore {
         undoManager.groupsByEvent = false
         createSchema()
         loadAll()
-        if tasks.isEmpty && areas.isEmpty { seed() }
+        if tasks.isEmpty && areas.isEmpty && ProcessInfo.processInfo.environment["THINGS4_NO_SEED"] == nil { seed() }
         suppressNotifications = false
     }
 

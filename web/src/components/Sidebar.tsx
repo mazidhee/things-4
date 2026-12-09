@@ -15,7 +15,7 @@ import { childPages } from '../pages/Page'
 // Favorites, Agents as a row of faces, Work, and Personal (Tasks, Scratchpad, Ideas, then
 // areas with their projects).
 export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolean }) {
-  const { state, page, nav, refresh, toggleSidebar } = useWS()
+  const { state, page, nav, refresh, toggleSidebar, toast } = useWS()
   const [shut, setShut] = useState<Record<string, boolean>>({})
   const [newAnchor, openNew, closeNew] = usePop()
   const [wsAnchor, openWs, closeWs] = usePop()
@@ -167,12 +167,14 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
         <div className="sb-actions">
           <button className="ib" title="Search (⌘K)" onClick={onSearch}><Icon name="search" /></button>
           <button className={`ib ${page === 'home' ? 'on' : ''}`} title="Home · Today" onClick={() => nav('home')}><Icon name="home" /></button>
+          <button className={`ib ${page === 'brief' ? 'on' : ''}`} title="Today’s brief" onClick={() => nav('brief')}><Icon name="doc" /></button>
           <button className={`ib ${page === 'inbox' ? 'on' : ''}`} title="Inbox" onClick={() => nav('inbox')}>
             <Icon name="inbox" />{unread > 0 && <span className="dot">{unread}</span>}
           </button>
+          <button className="ib" title="Chat with your agents (⌘J)" onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', metaKey: true }))}><Icon name="chat" /></button>
           <span style={{ flex: 1 }} />
           <button className="ib" title="Settings" onClick={() => nativeAction('settings')}><Icon name="dots" /></button>
-          <button className="ib" title="Hide sidebar (⌘\\)" onClick={toggleSidebar}><span style={{ display: 'inline-flex', transform: 'scaleX(-1)' }}><Icon name="dbl" /></span></button>
+          <button className="ib xhide" title="Hide sidebar (⌘\\)" onClick={toggleSidebar}><span style={{ display: 'inline-flex', transform: 'scaleX(-1)' }}><Icon name="dbl" /></span></button>
         </div>
       </div>
       <div className="sb-scroll">
@@ -188,6 +190,7 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
                 </button>
               )
             })}
+            <button className="xag add" title="Connect an agent" onClick={() => toast('Agents join through MCP: Claude Code, Codex, Copilot and Gemini are already set up. Others can use the Things 4 MCP server.')}><Icon name="plus" size={14} /></button>
           </div>
         ))}
         {sec('work', 'Work', (<>

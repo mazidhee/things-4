@@ -593,7 +593,14 @@ enum ThingsAPI {
         for task in items where !store.comments(task.id).isEmpty { comments[task.id] = store.comments(task.id).map(encode) }
         let calendar = CalendarService.shared
         var events: [[String: Any]] = []
-        if Preferences.calendarsEnabled {
+        if ProcessInfo.processInfo.environment["THINGS4_FAKE_EVENTS"] != nil {
+            // Test fixture: the prototype's three meetings, today.
+            let today = Date().startOfDay
+            for (title, s, e, color) in [("Standup", 570, 585, "#337EA9"), ("1:1 with Feyikemi", 840, 870, "#9065B0"), ("Ops review prep", 960, 1020, "#448361")] {
+                events.append(["id": title, "title": title, "start": timestamp(today.addingTimeInterval(Double(s) * 60)) ?? "",
+                               "end": timestamp(today.addingTimeInterval(Double(e) * 60)) ?? "", "all-day": false, "calendar": "Work", "color": color])
+            }
+        } else if Preferences.calendarsEnabled {
             for offset in 0..<8 {
                 let date = Date().startOfDay.addingDays(offset)
                 for event in calendar.events(on: date) {

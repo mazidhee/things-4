@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { api, nativeAction } from '../lib/api'
 import { HistoryModal } from './History'
-import { Face } from './Face'
 
 export type PageStyle = { font?: 'default' | 'serif' | 'mono'; small?: boolean; locked?: boolean }
 import { favorites, iconFor } from '../lib/icons'
@@ -43,7 +42,7 @@ export function TopBar({ onMenu, onAsk, chatOpen }: { onMenu: () => void; onAsk:
           </span>
         ))}
       </div>
-      {!chatOpen && <button className="xask" title="Ask your agents (⌘J)" onClick={onAsk}><Face who="Plain" size="s" /> Ask <span className="k">⌘J</span></button>}
+      {!chatOpen && <button className="xask" title="Chat with your agents (⌘J)" onClick={onAsk}><Icon name="chat" size={15} /> Ask <kbd>⌘J</kbd></button>}
       <button className="ib" title="Upcoming" onClick={e => openCal(e.currentTarget)}><Icon name="cal" /></button>
       <button className="ib" title="Quick Entry (⌃Space)" onClick={() => nativeAction('quickEntry')}><Icon name="plus" /></button>
       <span className="xtsep" />
@@ -124,6 +123,7 @@ type Crumb = { label: string; icon?: string; svg?: string; to?: string }
 function crumbsFor(page: string, state: ReturnType<typeof useWS>['state']): Crumb[] {
   const personal: Crumb = { label: 'Personal', icon: '🔒', to: 'tasks' }
   if (page === 'home') return [{ label: 'Home', svg: 'home' }]
+  if (page === 'brief') return [{ label: 'Home', svg: 'home', to: 'home' }, { label: 'Today’s brief', icon: '📰' }]
   if (page === 'inbox') return [{ label: 'Inbox', svg: 'inbox' }]
   if (page === 'tasks') return [personal, { label: 'Tasks', icon: '🗂️' }]
   if (page === 'upcoming') return [personal, { label: 'Upcoming', icon: '📅' }]

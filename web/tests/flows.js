@@ -9,6 +9,8 @@
   const $ = s => document.querySelector(s)
   const $$ = s => [...document.querySelectorAll(s)]
   const byText = (sel, text) => $$(sel).find(e => e.textContent.trim().includes(text))
+  /** Clicks a menu item once its menu has opened (menus open after a re-render). */
+  const clickItem = async text => { for (let i = 0; i < 30; i++) { const mi = byText('.pop .mi', text); if (mi) { mi.click(); return } await sleep(100) } throw new Error('menu item not found: ' + text) }
   const state = () => window.__thingsAPI('GET', '/ui/state')
   const setInput = (el, value) => {
     const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
@@ -63,13 +65,13 @@
     check(!!$('.peek.on'), `clicking a to-do opens the side peek (${otherTitle.slice(0, 30)})`)
     const prop = label => $$('.peek .prop').find(p => p.querySelector('.k')?.textContent.trim() === label)
     prop('When').querySelector('.v').click(); await sleep(200)
-    byText('.pop .mi', 'Tomorrow').click(); await sleep(700)
+    await clickItem('Tomorrow'); await sleep(700)
     s = await state()
     const edited = s.tasks.find(t => t.title === otherTitle && t.status === 'open')
     check(edited && edited['start-date'] === ds(tomorrow), 'When › Tomorrow reschedules it')
 
     prop('Priority').querySelector('.v').click(); await sleep(200)
-    byText('.pop .mi', 'High').click(); await sleep(600)
+    await clickItem('High'); await sleep(600)
     s = await state()
     check(s.tasks.find(t => t.id === edited.id)?.priority === 'high', 'Priority › High sets it')
 
@@ -81,7 +83,7 @@
     check(s.tasks.find(t => t.id === edited.id)?.checklist[0]?.completed === true, 'ticking a step completes it')
 
     prop('Agent').querySelector('.v').click(); await sleep(200)
-    byText('.pop .mi', 'Codex').click(); await sleep(600)
+    await clickItem('Codex'); await sleep(600)
     s = await state()
     check(s.tasks.find(t => t.id === edited.id)?.agent === 'Codex', 'Agent › Codex hands it over')
     const box = $('.peek .composer textarea'); check(!!box, 'a comment box appears once an agent is set')
@@ -113,10 +115,10 @@
 
     // Full width and hiding the sidebar.
     $$('.top .ib').find(b => b.title === 'More').click(); await sleep(200)
-    byText('.pop .mi', 'Full width').click(); await sleep(700)
+    await clickItem('Full width'); await sleep(700)
     check(!!$('.main.wide'), 'Full width widens the page')
     $$('.top .ib').find(b => b.title === 'More').click(); await sleep(200)
-    byText('.pop .mi', 'Full width').click(); await sleep(700)
+    await clickItem('Full width'); await sleep(700)
     check(!$('.main.wide'), 'and turns off again')
     key(window, '\\', { metaKey: true }); await sleep(200)
     check(!!$('.app.sb-hidden'), '⌘\\ hides the sidebar')
@@ -126,6 +128,11 @@
     // Inbox.
     await go('inbox')
     check(document.body.textContent.includes('Captured'), 'Inbox opens with Captured and Updates')
+    byText('.views .vt', 'Updates').click(); await sleep(250)
+    check(!!$('.itabs') && document.body.textContent.includes('Mark all as read'), 'Updates has All, Questions, Updates and Mark all as read')
+    byText('.itabs .vt', 'Mark all as read').click(); await sleep(700)
+    check(!$('.it.unread'), 'Mark all as read clears the unread dots')
+    byText('.views .vt', 'Captured').click(); await sleep(250)
     $$('.addline')[0]?.click(); await sleep(150)
     input = $('.tr input'); setInput(input, 'Web test inbox'); key(input, 'Enter'); await sleep(700)
     s = await state()
@@ -150,16 +157,11 @@
 
     // Other pages.
     await go('upcoming'); check(document.body.textContent.includes('Upcoming'), 'Upcoming opens')
-    // The brief is the top of Home: open until read, then one line.
+    // Home shows the brief as one quiet line; Read › opens the Brief page (as in the prototype).
     await go('home')
-    check(!!$('.brief-open') && document.body.textContent.includes('The 3 things that matter most'), 'Home opens with today’s brief expanded')
-    byText('.brief-open .xlinkb', 'Done reading').click(); await sleep(700)
-    check(!$('.brief-open') && !!$('.xbrief'), 'Done reading folds it to one line')
-    s = await state()
-    check(String(s.meta.briefRead ?? '').startsWith(s.today), 'reading it is remembered for today')
-    $('.xbrief').click(); await sleep(250)
-    check(!!$('.brief-open'), 'clicking the line opens it again')
-    await go('brief'); check(location.hash !== '#brief' && !!$('.brief-open'), 'old brief links land on Home with the brief open')
+    check(!!$('.xbrief') && !document.body.textContent.includes('The 3 things that matter most'), 'Home shows the brief as one line')
+    $('.xbrief').click(); await sleep(500)
+    check(location.hash === '#brief' && document.body.textContent.includes('The 3 things that matter most'), 'Read › opens the full brief')
     await go('ideas'); check(document.body.textContent.includes('Ideas'), 'Ideas opens')
     await go('agent:Codex'); check(document.body.textContent.includes(otherTitle), 'Codex’s page lists what it was handed')
 

@@ -35,13 +35,21 @@ final class PlainEmbedSchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDat
     /// Starts Plain in the background (no window) if its server isn't up.
     /// The first, automatic try is hidden; Retry opens Plain's window so a stuck start
     /// (a keychain prompt, an error) shows its reason instead of failing quietly.
+    /// Plain's engine: a background helper Things 4 owns (no Dock icon), installed next to Things' data.
+    static var engineURL: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Things4/PlainEngine.app")
+    }
+    static var engineInstalled: Bool { FileManager.default.fileExists(atPath: engineURL.path) }
+
     func launchPlainIfNeeded(visible: Bool = false) {
         guard Self.readConnect() == nil else { return }
         if !visible, let at = launchedAt, Date().timeIntervalSince(at) < 15 { return }
         launchedAt = Date()
         let open = Process()
         open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        open.arguments = visible ? ["-b", "local.rakazo.desktop"] : ["-g", "-j", "-b", "local.rakazo.desktop"]
+        // By path when the engine is installed (certain); by bundle id otherwise (an older Plain.app).
+        let target = Self.engineInstalled ? [Self.engineURL.path] : ["-b", "local.rakazo.desktop"]
+        open.arguments = (visible ? [] : ["-g", "-j"]) + target
         try? open.run()
     }
 
@@ -60,7 +68,7 @@ final class PlainEmbedSchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDat
         resolve(attempt: 0, visible: retry) { [weak self] connect in
             guard let self else { return }
             guard let connect else {
-                let body = Data(Self.offlinePage.utf8)
+                let body = Data((Self.engineInstalled || Self.legacyPlainInstalled ? Self.offlinePage : Self.notInstalledPage).utf8)
                 urlSchemeTask.didReceive(HTTPURLResponse(url: url, statusCode: 503, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "text/html; charset=utf-8"])!)
                 urlSchemeTask.didReceive(body)
                 urlSchemeTask.didFinish()
@@ -172,6 +180,16 @@ final class PlainEmbedSchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDat
         guard let schemeTask = live.removeValue(forKey: task.taskIdentifier) else { return }
         if let error, (error as NSError).code != NSURLErrorCancelled { schemeTask.didFailWithError(error) } else { schemeTask.didFinish() }
     }
+
+    private static var legacyPlainInstalled: Bool {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: "local.rakazo.desktop") != nil
+    }
+
+    private static let notInstalledPage = """
+    <!doctype html><meta charset="utf-8"><style>body{font:14px -apple-system,sans-serif;color:#787774;display:grid;place-items:center;height:96vh;margin:0;text-align:center}
+    @media (prefers-color-scheme:dark){body{color:#9b9b9b;background:#191919}}</style>
+    <div><b style="color:inherit">Plain's engine isn't installed.</b><br>Chat, the morning brief and planning need it.<br>It lives at ~/Library/Application Support/Things4/PlainEngine.app.</div>
+    """
 
     private static let offlinePage = """
     <!doctype html><meta charset="utf-8"><style>body{font:14px -apple-system,sans-serif;color:#787774;display:grid;place-items:center;height:96vh;margin:0;text-align:center}

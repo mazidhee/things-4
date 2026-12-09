@@ -8,6 +8,8 @@
   const $ = s => document.querySelector(s)
   const $$ = s => [...document.querySelectorAll(s)]
   const byText = (sel, text) => $$(sel).find(e => e.textContent.trim().includes(text))
+  /** Clicks a menu item once its menu has opened (menus open after a re-render). */
+  const clickItem = async text => { for (let i = 0; i < 30; i++) { const mi = byText('.pop .mi', text); if (mi) { mi.click(); return } await sleep(100) } throw new Error('menu item not found: ' + text) }
   const api = (m, p, b) => window.__thingsAPI(m, p, b)
   const waitFor = async (fn, ms = 4000) => { for (let i = 0; i < ms / 100; i++) { if (fn()) return true; await sleep(100) } return false }
 
@@ -66,10 +68,10 @@
     // Favourite and trash.
     const menuBtn = byText('.sb .si', 'Metric definitions').querySelector('.tail span[title^="Delete"]')
     menuBtn.click(); await sleep(200)
-    byText('.pop .mi', 'Add to Favorites').click(); await sleep(600)
+    await clickItem('Add to Favorites'); await sleep(600)
     check(!!$$('.sec').find(s => s.textContent.startsWith('Favorites') && s.textContent.includes('Metric definitions')), 'a page can be a favourite')
     $$('.sb .si').find(r => r.textContent.includes('Metric definitions') && r.querySelector('.tail')).querySelector('.tail span[title^="Delete"]').click(); await sleep(200)
-    byText('.pop .mi', 'Move to Trash').click(); await sleep(700)
+    await clickItem('Move to Trash'); await sleep(700)
     const s3 = await api('GET', '/ui/state')
     check(!s3.pages.some(p => p.id === child.id), 'Move to Trash removes it from the sidebar')
 
@@ -129,11 +131,11 @@
     check(ib < ia && !st2.pages.find(p => p.id === Bp.id)?.parent, 'dropping near the top edge puts it before')
 
     rowOf('Drag A').querySelector('.tail span[title^="Delete"]').click(); await sleep(200)
-    byText('.pop .mi', 'Duplicate').click(); await sleep(900)
+    await clickItem('Duplicate'); await sleep(900)
     st2 = await api('GET', '/ui/state')
     check(st2.pages.some(p => p.title === 'Drag A (copy)'), 'Duplicate makes a copy')
     rowOf('Drag A').querySelector('.tail span[title^="Delete"]').click(); await sleep(200)
-    byText('.pop .mi', 'Move to Trash').click(); await sleep(800)
+    await clickItem('Move to Trash'); await sleep(800)
     byText('.sb-bottom .si', 'Trash').click()
     await waitFor(() => $$('.xtrash').some(r => r.textContent.includes('Drag A')), 4000)
     const trashed = $$('.xtrash').find(r => r.textContent.includes('Drag A'))
@@ -149,7 +151,7 @@
     location.hash = 'page:' + A.id; await waitFor(() => $('.bn-editor')); await sleep(600)
     const more = () => $$('.top .ib').find(b => b.title === 'More').click()
     more(); await sleep(250)
-    byText('.pop .mi', 'Page history').click(); await sleep(800)
+    await clickItem('Page history'); await sleep(800)
     check($$('.xhist-list .mi').length >= 1, 'Page history lists earlier versions')
     check(document.querySelector('.xhist-doc')?.textContent.includes('Version one'), 'and previews them')
     byText('.xhist-bar button', 'Restore version').click(); await sleep(1200)
@@ -158,14 +160,14 @@
     more(); await sleep(250)
     byText('.xfonts button', 'Serif').click(); await sleep(700)
     check(!!$('.page.f-serif'), 'Serif changes the page font')
-    byText('.pop .mi', 'Small text').click(); await sleep(700)
+    await clickItem('Small text'); await sleep(700)
     check(!!$('.page.small-text'), 'Small text makes it smaller')
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(200)
     more(); await sleep(250)
-    byText('.pop .mi', 'Lock page').click(); await sleep(900)
+    await clickItem('Lock page'); await sleep(900)
     check($('.bn-editor')?.getAttribute('contenteditable') === 'false', 'Lock page stops editing')
     more(); await sleep(250)
-    byText('.pop .mi', 'Lock page').click(); await sleep(900)
+    await clickItem('Lock page'); await sleep(900)
     check($('.bn-editor')?.getAttribute('contenteditable') === 'true', 'and unlocking allows it again')
 
     // ⌘K finds pages.

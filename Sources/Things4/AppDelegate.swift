@@ -25,6 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         _ = QuickEntryWindowController.shared
         ReminderService.shared.start()
         if !CommandLine.arguments.contains(where: { $0.hasPrefix("--") }) { RemindersSync.shared.start() }
+        // Plain's engine runs while Things 4 is open, so the brief, alerts and planning keep going.
+        if !CommandLine.arguments.contains(where: { $0.hasPrefix("--") }) { MainWindowController.shared.workspace.plainEmbed.launchPlainIfNeeded() }
         if !CommandLine.arguments.contains(where: { $0.hasPrefix("--") }) || ProcessInfo.processInfo.environment["THINGS4_API_PORT"] != nil {
             APIServer.shared.refresh()
         }
@@ -267,7 +269,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let web = controller.workspace.webView!
         let parts = page.split(separator: "|", maxSplits: 1).map(String.init)
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-            var script = "location.hash = \(Self.jsString(parts[0])); window.dispatchEvent(new HashChangeEvent('hashchange'));"
+            // "click:Some name" clicks the sidebar row with that label (prototype ids are random).
+            var script = parts[0].hasPrefix("click:")
+                ? "[...document.querySelectorAll('.si')].find(e => (e.querySelector('.lbl')||e).textContent.trim() === \(Self.jsString(String(parts[0].dropFirst(6)))))?.click();"
+                : "location.hash = \(Self.jsString(parts[0])); window.dispatchEvent(new HashChangeEvent('hashchange'));"
             if parts.count > 1, parts[1] == "chat" {
                 script += "setTimeout(() => window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', metaKey: true})), 300);"
             } else if parts.count > 1 { script += "setTimeout(() => window.__thingsOpenPeek && window.__thingsOpenPeek(\(Self.jsString(parts[1]))), 300);" }

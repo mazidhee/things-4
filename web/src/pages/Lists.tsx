@@ -1,3 +1,5 @@
+import { api } from '../lib/api'
+import { iconFor } from '../lib/icons'
 import { useState } from 'react'
 import { useWS } from '../lib/context'
 import { addDays, ago, dayString, MONTHS, parseDay, relativeDay, startOfToday, WD } from '../lib/dates'
@@ -19,44 +21,58 @@ export function PageHead({ icon, title, sub, children }: { icon: string; title: 
 }
 
 export function Inbox() {
-  const { state, justDone } = useWS()
-  const [tab, setTab] = useState<'captured' | 'updates'>('captured')
-  const captured = visible(L.inbox(state), justDone, state.tasks)
+  const { state, justDone, refresh } = useWS()
+  const readAt = (state.meta?.inboxRead as string | undefined) ?? ''
   const updates = Object.entries(state.comments)
     .flatMap(([id, cs]) => cs.filter(c => !c['from-user']).map(c => ({ c, task: state.tasks.find(t => t.id === id) })))
     .filter(x => x.task).sort((a, b) => b.c.created.localeCompare(a.c.created)).slice(0, 60)
-  const asks = L.waitingOnYou(state).length
+  const unread = updates.filter(u => u.c.created > readAt).length
+  // As in the prototype: Updates first when something's new, otherwise what you captured.
+  const [tab, setTab] = useState<'captured' | 'updates'>(unread ? 'updates' : 'captured')
+  const [sub, setSub] = useState<'all' | 'q' | 'u'>('all')
+  const captured = visible(L.inbox(state), justDone, state.tasks)
+  const questions = updates.filter(u => u.c.kind === 'question')
+  const shown = sub === 'q' ? questions : sub === 'u' ? updates.filter(u => u.c.kind !== 'question') : updates
   return (
     <div className="page nocover">
       <div className="page-head" style={{ paddingTop: 56 }}>
         <h1 className="title">Inbox</h1>
         <div className="views" style={{ margin: '10px 0 4px', borderBottom: '1px solid var(--line)', paddingBottom: 8 }}>
-          <button className={`vt ${tab === 'captured' ? 'on' : ''}`} onClick={() => setTab('captured')}>📥 Captured {captured.length > 0 && <span className="muted" style={{ fontWeight: 400 }}>{L.inbox(state).length}</span>}</button>
-          <button className={`vt ${tab === 'updates' ? 'on' : ''}`} onClick={() => setTab('updates')}>🔔 Updates {asks > 0 && <span className="xbadge">{asks}</span>}</button>
+          <button className={`vt ${tab === 'captured' ? 'on' : ''}`} onClick={() => setTab('captured')}>📥 Captured {L.inbox(state).length > 0 && <span className="muted" style={{ fontWeight: 400 }}>{L.inbox(state).length}</span>}</button>
+          <button className={`vt ${tab === 'updates' ? 'on' : ''}`} onClick={() => setTab('updates')}>🔔 Updates {unread > 0 && <span className="xbadge">{unread}</span>}</button>
         </div>
       </div>
       {tab === 'captured' ? (<>
-        <div className="muted" style={{ fontSize: 14, margin: '6px 0 2px' }}>To-dos you captured. Give each a When, move it to a project, or hand it to an agent.</div>
-        {captured.length ? <TaskList tasks={captured} target={{ kind: 'list', list: 'inbox' }} />
+        <div className="muted" style={{ fontSize: 14, margin: '6px 0 2px' }}>To-dos you captured. Give each a When (⌘S), move it to a project (⇧⌘M), or hand it to an agent.</div>
+        {captured.length ? <TaskList tasks={captured} o={{ where: true }} target={{ kind: 'list', list: 'inbox' }} />
           : <><Empty emoji="📥" title="Inbox zero." text="Add something below, or press ⌃Space from anywhere." /><TaskList tasks={[]} target={{ kind: 'list', list: 'inbox' }} /></>}
-      </>) : (
-        updates.length ? updates.map(({ c, task }) => <UpdateItem key={c.id} author={c.author} verb={c.kind === 'question' ? (c.answered ? 'asked' : 'asked you') : c.kind === 'update' ? 'posted an update on' : 'commented on'}
-          task={task!} text={c.text} when={c.created} ask={c.kind === 'question' && !c.answered} />)
-          : <div className="muted" style={{ padding: '20px 0' }}>You’re all caught up.</div>
-      )}
+      </>) : (<>
+        <div className="itabs">
+          <button className={`vt ${sub === 'all' ? 'on' : ''}`} onClick={() => setSub('all')}>All</button>
+          <button className={`vt ${sub === 'q' ? 'on' : ''}`} onClick={() => setSub('q')}>Questions {questions.length}</button>
+          <button className={`vt ${sub === 'u' ? 'on' : ''}`} onClick={() => setSub('u')}>Updates</button>
+          <span style={{ flex: 1 }} />
+          <button className="vt" onClick={async () => { await api('PATCH', '/ui/meta', { inboxRead: new Date().toISOString() }); refresh() }}>Mark all as read</button>
+        </div>
+        {shown.length ? shown.map(({ c, task }) => <UpdateItem key={c.id} author={c.author}
+          verb={c.kind === 'question' ? (c.answered ? 'asked' : 'asked you on') : c.kind === 'update' ? 'updated' : 'commented on'}
+          task={task!} text={c.text} when={c.created} ask={c.kind === 'question' && !c.answered} unread={c.created > readAt} />)
+          : <div className="muted" style={{ padding: '20px 0' }}>You’re all caught up.</div>}
+      </>)}
     </div>
   )
 }
 
-function UpdateItem({ author, verb, task, text, when, ask }: { author: string; verb: string; task: Task; text: string; when: string; ask: boolean }) {
-  const { openPeek } = useWS()
+function UpdateItem({ author, verb, task, text, when, ask, unread }: { author: string; verb: string; task: Task; text: string; when: string; ask: boolean; unread: boolean }) {
+  const { state, openPeek } = useWS()
+  const where = task.project ? `${iconFor(state, task.project.id, task.project.title, 'project')} ${task.project.title}` : '🔒 Personal'
   return (
-    <div className={`it ${ask ? 'unread' : ''}`} onClick={() => openPeek(task.id)}>
+    <div className={`it ${unread ? 'unread' : ''}`} onClick={() => openPeek(task.id)}>
       <Face who={author} size="l" />
       <div className="ib2">
         <div className="l1"><b>{author}</b> {verb} <b>{task.title}</b></div>
         <div className={`q ${ask ? 'ask' : ''}`}>{text}</div>
-        <div className="l2">{L.place(task) || 'Personal'} · {ago(when)}</div>
+        <div className="l2">{where} · {ago(when)}</div>
       </div>
     </div>
   )
