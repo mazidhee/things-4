@@ -43,13 +43,16 @@ final class PlainEmbedSchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDat
 
     func launchPlainIfNeeded(visible: Bool = false) {
         guard Self.readConnect() == nil else { return }
-        if !visible, let at = launchedAt, Date().timeIntervalSince(at) < 15 { return }
+        // A start takes a few seconds (it unlocks Plain's keys); never interrupt one in progress.
+        if let at = launchedAt, Date().timeIntervalSince(at) < 30 { return }
         launchedAt = Date()
         let open = Process()
         open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
         // By path when the engine is installed (certain); by bundle id otherwise (an older Plain.app).
         let target = Self.engineInstalled ? [Self.engineURL.path] : ["-b", "local.rakazo.desktop"]
-        open.arguments = (visible ? [] : ["-g", "-j"]) + target
+        // `open -g` (not -j): a hidden launch stalls at the keychain unlock. The engine is an
+        // LSUIElement app, so -g alone shows no window and no Dock icon.
+        open.arguments = ["-g"] + target
         try? open.run()
     }
 
@@ -137,11 +140,11 @@ final class PlainEmbedSchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDat
         return data
     }
 
-    /// Waits up to about 10 seconds for Plain's server, starting Plain if needed.
+    /// Waits up to about 25 seconds for Plain's server, starting it if needed.
     private func resolve(attempt: Int, visible: Bool = false, _ done: @escaping (Connect?) -> Void) {
         if let connect = Self.readConnect() { done(connect); return }
         if attempt == 0 { launchPlainIfNeeded(visible: visible) }
-        guard attempt < 40 else { done(nil); return }
+        guard attempt < 100 else { done(nil); return }   // up to 25 s
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.resolve(attempt: attempt + 1, visible: visible, done) }
     }
 
