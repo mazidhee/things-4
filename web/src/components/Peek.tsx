@@ -10,7 +10,6 @@ import { Icon } from './Icon'
 import { MenuItem, Popover, usePop } from './Popover'
 import { Checkbox, PriorityMark, TagPill } from './TaskRow'
 import { iconFor } from '../lib/icons'
-import { SendToCodeModal } from './SendToCode'
 
 // The prototype's statuses and colours.
 const FLOWS: [string, string, string][] = [
@@ -68,7 +67,6 @@ export function Peek() {
   const ws = useWS()
   const { state, peek, openPeek, refresh, toast, peekMode, setPeekMode } = ws
   const [modeAnchor, openMode, closeMode] = usePop()
-  const [sending, setSending] = useState(false)
   const [moreAnchor, openMore, closeMore] = usePop()
   const task = peek ? state.tasks.find(t => t.id === peek) : undefined
 
@@ -94,7 +92,6 @@ export function Peek() {
   return (
     <>
     {peekMode === 'center' && <div className="xpeekveil on" onClick={() => openPeek(null)} />}
-    {sending && task.repo && <SendToCodeModal task={task} repo={task.repo} onClose={() => setSending(false)} />}
     <div className={`peek on ${peekMode}`}>
       <div className="ptop">
         <button className="ib" title="Close (Esc)" onClick={() => openPeek(null)}><Icon name={peekMode === 'side' ? 'dbl' : 'close'} /></button>
@@ -109,14 +106,12 @@ export function Peek() {
         )}
         <span className="muted" style={{ fontSize: 13, marginLeft: 6 }}>🔒 Personal{project ? ` / ${iconFor(state, project.id, project.title, 'project')} ${project.title}` : task.area ? ` / ${iconFor(state, task.area.id, task.area.title, 'area')} ${task.area.title}` : ''}</span>
         <span style={{ flex: 1 }} />
-        {task.repo && task.status === 'open' && <button className="ib xsendcc" title={`Send to Claude Code in ${task.repo}`} onClick={() => setSending(true)}>✻</button>}
         <button className="ib" title="Start focus timer" onClick={() => nativeAction('focus', { id: task.id })}><Icon name="sun" size={15} /></button>
         <button className="ib" title="More" onClick={e => openMore(e.currentTarget)}><Icon name="dots" /></button>
         {moreAnchor && (
           <Popover anchor={moreAnchor} onClose={closeMore}>
             <MenuItem onClick={() => { closeMore(); nativeAction('focus', { id: task.id }) }}>☀️ Start a 25-minute focus</MenuItem>
             <MenuItem onClick={() => { closeMore(); nativeAction('breakDown', { id: task.id }) }}>🪜 Break it down…</MenuItem>
-            {task.repo && <MenuItem onClick={() => { closeMore(); setSending(true) }}>✻ Send to Claude Code…</MenuItem>}
             <MenuItem onClick={async () => { closeMore(); await A.update(task.id, { 'left-off': prompt('Where did you leave off?', task['left-off'] ?? '') ?? task['left-off'] ?? '' }); refresh() }}>🔖 Where I left off…</MenuItem>
             <div className="mdiv" />
             <MenuItem onClick={async () => { closeMore(); await A.trash(task.id); openPeek(null); refresh(); toast('Moved to Trash') }}>🗑 Move to Trash</MenuItem>

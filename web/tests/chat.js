@@ -39,6 +39,10 @@
     check(!!$('.xcp-threads button'), 'with its chats as tabs')
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', metaKey: true, bubbles: true })); await sleep(300)
     check(!$('.xc.on'), '⌘J closes the panel again')
+    // On an agent's own page the page is the chat: ⌘J goes to its composer, never a second chat.
+    location.hash = 'agent:School'; await sleep(700)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', metaKey: true, bubbles: true })); await sleep(400)
+    check(!$('.xc.on') && document.activeElement?.tagName === 'TEXTAREA', '⌘J on an agent page focuses its chat instead of opening a second one')
     // Claude Code sessions (read-only here: nothing is sent to a real terminal).
     const answer = await window.__thingsAPI('GET', '/plain/api/code-sessions')
     const sessions = Array.isArray(answer) ? answer : answer?.sessions
@@ -47,18 +51,12 @@
     const proj = st.tasks.find(t => t.type === 'project' && t.status === 'open' && st.tasks.some(c => c['project-id'] === t.id && c.status === 'open'))
     await window.__thingsAPI('PATCH', `/tasks/${proj.id}`, { repo: '~/Documents/code/things-4/things4' })
     location.hash = 'project:' + proj.id; await sleep(900)
-    check(document.body.textContent.includes('~/Documents/code/things-4/things4'), 'the project page shows its code folder')
-    await sleep(1500)
-    check(/in Ghostty|no tab open/.test(document.body.textContent), 'and whether its Claude Code tab is working or idle')
+    check(/Code\s*Linked/.test(document.body.textContent), 'the project page says its code is linked')
+    check(!/Ghostty|terminal|no tab open/i.test(document.querySelector('.main, main')?.textContent ?? document.body.textContent), 'and shows no terminal or session controls')
     const child = (await window.__thingsAPI('GET', '/ui/state')).tasks.find(t => t['project-id'] === proj.id && t.status === 'open' && t.type === 'to-do')
     check(child.repo === '~/Documents/code/things-4/things4', 'its to-dos carry the folder for agents')
     window.__thingsOpenPeek(child.id); await sleep(500)
-    $('.xsendcc')?.click(); await sleep(300)
-    const box = $('.tmodal textarea')
-    check(!!box && box.value.includes(child.title) && box.value.includes(child.id), 'Send to Claude Code shows the exact text first')
-    check(document.body.textContent.includes('never types into a plain terminal'), 'and says where it goes and how')
-    $$('.tmodal .tbtn').find(b => b.textContent === 'Cancel').click(); await sleep(200)
-    check(!$('.tmodal textarea'), 'Cancel sends nothing')
+    check(!$('.xsendcc') && !/Send to Claude Code/.test($('.peek')?.textContent ?? ''), 'the task peek has no Send to Claude Code')
   } catch (e) {
     log('FAIL script error: ' + (e && e.stack ? e.stack : e)); failures++
   }

@@ -42,7 +42,7 @@ export function TopBar({ onMenu, onAsk, chatOpen }: { onMenu: () => void; onAsk:
           </span>
         ))}
       </div>
-      {!chatOpen && <button className="xask" title="Chat with your agents (⌘J)" onClick={onAsk}><Icon name="chat" size={15} /> Ask <kbd>⌘J</kbd></button>}
+      {!chatOpen && !page.startsWith('agent:') && <button className="xask" title="Chat with your agents (⌘J)" onClick={onAsk}><Icon name="chat" size={15} /> Ask <kbd>⌘J</kbd></button>}
       <button className="ib" title="Upcoming" onClick={e => openCal(e.currentTarget)}><Icon name="cal" /></button>
       <button className="ib" title="Quick Entry (⌃Space)" onClick={() => nativeAction('quickEntry')}><Icon name="plus" /></button>
       <span className="xtsep" />
