@@ -7,9 +7,9 @@ import { Face } from './Face'
 import { Icon } from './Icon'
 import { MenuItem, Popover, usePop } from './Popover'
 import { Ring } from './TaskRow'
+import { busy, PERSONAS, projectSession, waitingFor } from '../lib/agents'
 import { childPages } from '../pages/Page'
 
-const AGENTS = ['Plain', 'Claude Code', 'Codex', 'Copilot', 'Gemini']
 
 // The sidebar, as in the prototype: workspace switcher, Search / Home / Brief / Inbox,
 // Favorites, Agents as a row of faces, Work, and Personal (Tasks, Scratchpad, Ideas, then
@@ -22,8 +22,8 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
   const toggle = (k: string) => setShut(s => ({ ...s, [k]: !s[k] }))
 
   const waiting = L.waitingOnYou(state)
-  const askedBy = (a: string) => waiting.filter(w => w.question.author === a).length
-  const working = (a: string) => state.tasks.some(t => t.agent === a && t.status === 'open' && t.state === 'in-progress')
+  const askedBy = (a: string) => waitingFor(state, a)
+  const working = (a: string) => busy(state, a)
   const unread = L.inbox(state).length + waiting.length
   const scratch = L.scratchpadOpenLines(state.scratchpad)
   const favs = favorites(state).map(id => {
@@ -84,9 +84,14 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
       )
     })
 
-  const projectRow = (p: (typeof state.tasks)[number], depth: number) =>
-    row('project:' + p.id, iconFor(state, p.id, p.title, 'project'), p.title || 'New Project',
-      { depth, after: <Ring ratio={L.progress(state, p.id).ratio} size={14} color="var(--fg3)" /> })
+  // A project's row shows its session: a red count when it's waiting on you, a spinner while it works.
+  const projectRow = (p: (typeof state.tasks)[number], depth: number) => {
+    const sess = projectSession(state, p.id)
+    const mark = sess.asks ? <span className="xmark" title={`${sess.asks} waiting on you`}>{sess.asks}</span>
+      : sess.working ? <span className="xspin" title={`${sess.engine} is working`} />
+      : <Ring ratio={L.progress(state, p.id).ratio} size={14} color="var(--fg3)" />
+    return row('project:' + p.id, iconFor(state, p.id, p.title, 'project'), p.title || 'New Project', { depth, after: mark })
+  }
 
   const newProject = async (areaID?: string) => {
     const created = await api<{ id: string }[]>('POST', '/projects', { title: 'New Project', ...(areaID ? { area: areaID } : {}) })
@@ -123,7 +128,7 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
         {favs.length > 0 && sec('favorites', 'Favorites', favs.map(f => row(f.id, f.icon, f.title)))}
         {sec('agents', <>Agents{waiting.length > 0 && <span className="beta">{waiting.length} waiting on you</span>}</>, (
           <div className="xagrow">
-            {AGENTS.map(a => {
+            {PERSONAS.map(a => {
               const q = askedBy(a), run = working(a)
               return (
                 <button key={a} className={`xag ${page === 'agent:' + a ? 'on' : ''}`} onClick={() => nav('agent:' + a)}

@@ -17,6 +17,15 @@
   }
   const key = (el, k, extra = {}) => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, ...extra }))
   const go = async page => { location.hash = page; await sleep(500) }
+  /** Opens a menu with `open` and clicks its item, retrying while the page re-renders. */
+  const pick = async (open, item) => {
+    for (let i = 0; i < 8; i++) {
+      open(); await sleep(250)
+      const mi = byText('.pop .mi', item)
+      if (mi) { mi.click(); await sleep(700); return true }
+    }
+    throw new Error('menu item not found: ' + item)
+  }
   const today = new Date(), tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
   const ds = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
@@ -91,15 +100,13 @@
       check(!(s.comments[asked.id] ?? []).some(c => c.kind === 'question' && !c.answered), 'answering resolves the question')
     } else check(false, 'the test data has an open question')
     // Side peek, center peek and full page, like Notion.
-    $$('.peek .ptop .ib')[1].click(); await sleep(200)
-    byText('.pop .mi', 'Center peek').click(); await sleep(700)
+    const modeBtn = () => $$('.peek .ptop .ib')[1]?.click()
+    await pick(modeBtn, 'Center peek')
     check(!!$('.peek.on.center') && !!$('.xpeekveil.on'), 'Center peek opens the to-do in the middle over a veil')
     s = await state(); check(s.meta.peekMode === 'center', 'the peek mode is remembered')
-    $$('.peek .ptop .ib')[1].click(); await sleep(200)
-    byText('.pop .mi', 'Full page').click(); await sleep(700)
+    await pick(modeBtn, 'Full page')
     check(!!$('.peek.on.full'), 'Full page fills the page')
-    $$('.peek .ptop .ib')[1].click(); await sleep(200)
-    byText('.pop .mi', 'Side peek').click(); await sleep(700)
+    await pick(modeBtn, 'Side peek')
     check(!!$('.peek.on.side'), 'Side peek goes back to the side panel')
     $('.peek .ptop .ib')?.click(); await sleep(300)
     check(!$('.peek.on'), 'the close button shuts the peek')

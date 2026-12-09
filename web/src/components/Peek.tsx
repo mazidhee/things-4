@@ -15,7 +15,7 @@ const FLOWS: [string, string, string][] = [
   ['waiting', 'Waiting', 'purple'], ['done', 'Done', 'green'], ['canceled', 'Canceled', 'gray']
 ]
 const PRIORITIES = ['none', 'low', 'medium', 'high', 'urgent']
-const AGENTS = ['Plain', 'Claude Code', 'Codex', 'Copilot', 'Gemini']
+import { ENGINES, PERSONAS } from '../lib/agents'
 
 export function FlowPill({ flow }: { flow?: string }) {
   const f = FLOWS.find(x => x[0] === flow) ?? FLOWS[1]
@@ -175,7 +175,9 @@ export function Peek() {
             <TypeIn placeholder="Who is this for?" initial={task.person ?? ''} onSubmit={v => set({ person: v }, close)} />
           )}>{task.person ?? ''}</Prop>
           <Prop icon="agent" label="Agent" menu={close => (<>
-            {AGENTS.map(a => <MenuItem key={a} checked={task.agent === a} onClick={() => set({ agent: a }, close)}><Face who={a} /> {a}</MenuItem>)}
+            {PERSONAS.map(a => <MenuItem key={a} checked={task.agent === a} onClick={() => set({ agent: a }, close)}><Face who={a} /> {a}</MenuItem>)}
+            <div className="ph">Project sessions</div>
+            {ENGINES.map(a => <MenuItem key={a} checked={task.agent === a} onClick={() => set({ agent: a }, close)}><Face who={a} /> {a}</MenuItem>)}
             {task.agent && <><div className="mdiv" /><MenuItem onClick={() => set({ agent: '' }, close)}>No agent</MenuItem></>}
           </>)}>
             {task.agent ? <Who name={task.agent} /> : ''}

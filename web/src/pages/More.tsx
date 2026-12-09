@@ -12,6 +12,7 @@ import { Face } from '../components/Face'
 import { Icon } from '../components/Icon'
 import { PRIORITY_LEVEL, TaskList } from '../components/TaskRow'
 import { PageHead } from './Lists'
+import { isEngine, PERSONA_ROLE, personaOf } from '../lib/agents'
 
 /** The morning brief, as in the prototype. If Plain wrote one today it leads; the rest is
  *  written from to-dos, calendar and agent activity, and updates as things change. */
@@ -159,7 +160,8 @@ export function Ideas() {
 
 export function Agent({ name }: { name: string }) {
   const { state } = useWS()
-  const mine = state.tasks.filter(t => t.agent === name && (t.type === 'to-do' || t.type === 'project'))
+  // Work's page gathers everything its project sessions are doing.
+  const mine = state.tasks.filter(t => (t.agent === name || (name === 'Work' && personaOf(t.agent) === 'Work')) && (t.type === 'to-do' || t.type === 'project'))
   const qs = (t: Task) => L.openQuestions(state, t.id).length > 0
   const groups: [string, Task[]][] = [
     ['Waiting on your answer', mine.filter(t => t.status === 'open' && qs(t))],
@@ -174,6 +176,8 @@ export function Agent({ name }: { name: string }) {
       <div className="page-head">
         <div style={{ marginTop: 72 }}><Face who={name} size="xl" /></div>
         <h1 className="title" style={{ marginTop: 14 }}>{name}</h1>
+        {PERSONA_ROLE[name] && <div className="muted" style={{ fontSize: 16 }}>{PERSONA_ROLE[name]}</div>}
+        {isEngine(name) && <div className="muted" style={{ fontSize: 16 }}>A project session: it works inside a project’s repo. Talk to it through Work.</div>}
         <div className="callout c-gray" style={{ margin: '16px 0 8px' }}><span className="emo">🔌</span><div className="body" style={{ fontSize: 14 }}>
           Connected through the Things 4 MCP server. Tell it “check Things” and it picks up what’s assigned here, asks in comments, and posts a summary when it’s done.{' '}
           <button className="tlink" onClick={() => navigator.clipboard?.writeText(prompt)}>Copy prompt</button></div></div>

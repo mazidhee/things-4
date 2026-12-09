@@ -42,3 +42,15 @@ h1.title:empty::before{content:attr(data-ph);color:var(--fg3)}
 .xpage{display:flex;align-items:center;gap:8px;padding:3px 4px;border-radius:4px;width:100%;text-align:left;font-size:16px;text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px}
 .xpage:hover{background:var(--hover)}
 .xpage .e{font-size:18px;text-decoration:none}
+/* Coding tools are project sessions: a plain glyph tile, not a face. */
+.xeng{display:inline-grid;place-items:center;border-radius:5px;background:var(--hover2);color:var(--fg2);font-weight:600;flex:none;line-height:1;font-family:var(--font);font-variant-emoji:text}
+.av.xeng.s{width:18px;height:18px;font-size:11px}
+.av.xeng.m{width:22px;height:22px;font-size:12.5px}
+.av.xeng.l{width:28px;height:28px;font-size:15px}
+.av.xeng.xl{width:72px;height:72px;font-size:34px;border-radius:14px}
+.si .xmark{min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:var(--red);color:#fff;font-size:10.5px;font-weight:600;display:grid;place-items:center}
+.si .xspin{width:12px;height:12px;border-radius:50%;border:1.6px solid var(--line2);border-top-color:var(--accent);animation:xspin .9s linear infinite}
+@keyframes xspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion: reduce){.si .xspin{animation:none}}
+.xsess{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13.5px;color:var(--fg2);padding:6px 10px;border-radius:6px;background:var(--hover);margin:10px 0 4px}
+.xsess b{color:var(--fg);font-weight:500}

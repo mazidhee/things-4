@@ -15,12 +15,16 @@ enum Agents {
         Style(name: "Claude Code", symbol: "asterisk", color: NSColor(srgbRed: 0.80, green: 0.45, blue: 0.31, alpha: 1)),
         Style(name: "Codex", symbol: "terminal.fill", color: NSColor(srgbRed: 0.42, green: 0.45, blue: 0.50, alpha: 1)),
         Style(name: "Copilot", symbol: "airplane", color: NSColor(srgbRed: 0.53, green: 0.38, blue: 0.85, alpha: 1)),
-        Style(name: "Gemini", symbol: "sparkle", color: NSColor(srgbRed: 0.26, green: 0.52, blue: 0.93, alpha: 1))
+        Style(name: "Gemini", symbol: "sparkle", color: NSColor(srgbRed: 0.26, green: 0.52, blue: 0.93, alpha: 1)),
+        // Agents you talk to, through Plain: one per part of your life.
+        Style(name: "Work", symbol: "briefcase.fill", color: NSColor(srgbRed: 0.20, green: 0.49, blue: 0.66, alpha: 1)),
+        Style(name: "School", symbol: "graduationcap.fill", color: NSColor(srgbRed: 0.80, green: 0.57, blue: 0.18, alpha: 1)),
+        Style(name: "Career", symbol: "person.crop.square.fill", color: NSColor(srgbRed: 0.56, green: 0.40, blue: 0.69, alpha: 1))
     ]
 
     /// Names MCP clients and agents call themselves, mapped to the agent they are.
     private static let aliases: [String: String] = [
-        "plain": "Plain",
+        "plain": "Plain", "work": "Work", "school": "School", "career": "Career",
         "claude": "Claude Code", "claude code": "Claude Code", "claude-code": "Claude Code", "claudecode": "Claude Code",
         "claude-ai": "Claude Code",
         "codex": "Codex", "codex-mcp-client": "Codex", "openai codex": "Codex", "codex cli": "Codex",

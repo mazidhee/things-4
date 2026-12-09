@@ -8,7 +8,8 @@ import * as A from '../lib/actions'
 import { relativeDay, minutesText } from '../lib/dates'
 import * as L from '../lib/lists'
 import type { Task } from '../lib/types'
-import { Who } from '../components/Face'
+import { Face, Who } from '../components/Face'
+import { projectSession } from '../lib/agents'
 import { Icon } from '../components/Icon'
 import { FlowPill } from '../components/Peek'
 import { Checkbox, Empty, PriorityMark, Ring, TagPill, TaskList } from '../components/TaskRow'
@@ -61,6 +62,7 @@ export function Project({ id }: { id: string }) {
           {p.status === 'open' && <button className="tbtn" onClick={async () => { await A.complete(id); refresh() }}><Icon name="check" size={14} /> Complete Project</button>}
         </div>
       </div>
+      <SessionStrip projectID={id} />
       <PageNotes key={p.id} task={p} />
       <div className="db">
         <div className="db-title">To-Dos</div>
@@ -155,6 +157,23 @@ export function IconPicker({ id, icon }: { id: string; icon: string }) {
       </Popover>
     )}
   </>)
+}
+
+/** The project's coding session, one line under the title: which tool, what it's doing, what it needs. */
+function SessionStrip({ projectID }: { projectID: string }) {
+  const { state, openPeek, nav } = useWS()
+  const s = projectSession(state, projectID)
+  if (!s.used) return null
+  return (
+    <div className="xsess">
+      <Face who={s.engine!} size="s" /><b>{s.engine} session</b>
+      {s.working ? <>· working on <button className="xbl2" onClick={() => openPeek(s.working!.id)}>{s.working.title}</button></>
+        : s.lastDone ? <>· idle · last finished <button className="xbl2" onClick={() => openPeek(s.lastDone!.id)}>{s.lastDone.title}</button></> : <>· idle</>}
+      {s.asks > 0 && <>· <span className="due late">{s.asks} waiting on you</span></>}
+      <span style={{ flex: 1 }} />
+      <button className="xlinkb" onClick={() => nav('agent:Work')}>Ask Work</button>
+    </div>
+  )
 }
 
 export function Area({ id }: { id: string }) {
