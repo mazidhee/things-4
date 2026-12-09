@@ -162,7 +162,8 @@ enum Preferences {
 
     /// The new workspace design (the web interface) instead of the classic Things layout.
     static var newDesign: Bool {
-        get { defaults.object(forKey: "pref.newDesign") as? Bool ?? false }
+        // The workspace design is the default; test runs (launched with --flags) keep the classic one.
+        get { defaults.object(forKey: "pref.newDesign") as? Bool ?? !CommandLine.arguments.dropFirst().contains(where: { $0.hasPrefix("--") }) }
         set { defaults.set(newValue, forKey: "pref.newDesign") }
     }
 
