@@ -552,3 +552,19 @@ h1.title:empty::before{content:attr(data-ph);color:var(--fg3)}
 .xmention .ok{font-size:11px;color:var(--green,#448361)}
 .xproj-body{margin:6px 0 18px}
 .xproj-body .page-editor{min-height:60px}
+
+/* Cover gallery, as in Notion: Gallery / NASA / James Webb / The Met / prints / Upload. */
+.xcov-tabs{display:flex;align-items:center;gap:2px;padding:0 8px 0;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.xcov-tabs button{position:relative;height:32px;padding:0 7px;font-size:13px;color:var(--fg3);white-space:nowrap}
+.xcov-tabs button:hover{color:var(--fg2)}
+.xcov-tabs button.on{color:var(--fg)}
+.xcov-tabs button.on::after{content:'';position:absolute;left:7px;right:7px;bottom:-1px;height:2px;border-radius:1px;background:var(--fg)}
+.xcov-tabs .grow{flex:1}
+.xcov-body{max-height:340px;overflow-y:auto;padding:6px 8px 8px}
+.xcov-pics{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding-top:4px}
+.xcov-pics button{height:64px;border-radius:5px;overflow:hidden;padding:0;background:var(--hover)}
+.xcov-pics img{width:100%;height:100%;object-fit:cover;display:block}
+.xcov-pics button:hover{outline:2px solid var(--accent)}
+.xcov-none{padding:18px 4px;font-size:13px;color:var(--fg3);text-align:center}
+.xcov-up{display:flex;flex-direction:column;align-items:center;gap:4px;padding:18px 0 6px}
+.pop:has(.xcov-tabs){max-width:none;max-height:none;overflow:visible;padding:4px 0}

@@ -48,18 +48,74 @@ function shrink(file: File): Promise<string> {
   })
 }
 
+/** Public-domain image collections, as in Notion's cover gallery (no keys needed; only these
+ *  generic search words leave the Mac). Each gives a dozen pictures; a cover stores the image URL. */
+type Pic = { thumb: string; full: string; title: string }
+const SOURCES: Record<string, { label: string; load: () => Promise<Pic[]> }> = {
+  nasa: { label: 'NASA', load: () => nasa('nebula') },
+  webb: { label: 'James Webb', load: () => nasa('James Webb Space Telescope') },
+  museum: { label: 'Museum', load: () => cma('landscape', 'Painting') },
+  prints: { label: 'Japanese prints', load: () => cma('Hokusai') },
+  paintings: { label: 'Impressionism', load: () => cma('Monet') }
+}
+async function nasa(q: string): Promise<Pic[]> {
+  const r = await (await fetch(`https://images-api.nasa.gov/search?media_type=image&q=${encodeURIComponent(q)}`)).json()
+  return (r.collection?.items ?? []).slice(0, 12).map((it: { links?: { href: string }[]; data?: { title: string }[] }) => {
+    const href = it.links?.[0]?.href ?? ''
+    return { thumb: href, full: href.replace(/~thumb\.jpg$/, '~large.jpg'), title: it.data?.[0]?.title ?? '' }
+  }).filter((p: Pic) => p.thumb)
+}
+/** The Cleveland Museum of Art's open access (CC0) collection. */
+async function cma(q: string, type?: string): Promise<Pic[]> {
+  const r = await (await fetch(`https://openaccess-api.clevelandart.org/api/artworks/?q=${encodeURIComponent(q)}&has_image=1&cc0=1&limit=16${type ? `&type=${encodeURIComponent(type)}` : ''}`)).json()
+  return (r.data ?? []).filter((a: { images?: { web?: { url: string } } }) => a.images?.web?.url).slice(0, 12)
+    .map((a: { title: string; images: { web: { url: string }; print?: { url: string } } }) => ({ thumb: a.images.web.url, full: a.images.print?.url ?? a.images.web.url, title: a.title }))
+}
+const loaded: Record<string, Pic[]> = {}
+
 export function CoverPicker({ coverKey, anchor, onClose }: { coverKey: string; anchor: HTMLElement; onClose: () => void }) {
   const { set } = useCoverStore(coverKey)
   const { toast } = useWS()
   const file = useRef<HTMLInputElement>(null)
+  const [tab, setTab] = useState('gallery')
+  const [pics, setPics] = useState<Pic[] | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (tab === 'gallery' || tab === 'upload') return
+    if (loaded[tab]) { setPics(loaded[tab]); return }
+    setPics(null); setFailed(false)
+    SOURCES[tab].load().then(p => { loaded[tab] = p; setPics(p) }, () => setFailed(true))
+  }, [tab])
   return (
-    <Popover anchor={anchor} onClose={onClose} width={330}>
-      <div className="ph">Gradients</div>
-      <div className="xcovgrid">{GRADIENTS.map(g => <button key={g} style={{ background: g }} onClick={() => { onClose(); set(g) }} />)}</div>
-      <div className="ph">Colours</div>
-      <div className="xcovgrid">{COLORS.map(c => <button key={c} style={{ background: c }} onClick={() => { onClose(); set('color:' + c) }} />)}</div>
-      <div className="mdiv" />
-      <button className="mi" onClick={() => file.current?.click()}>🖼 Upload an image…</button>
+    <Popover anchor={anchor} onClose={onClose} width={500}>
+      <div className="xcov-tabs">
+        {[['gallery', 'Gallery'], ...Object.entries(SOURCES).map(([k, v]) => [k, v.label]), ['upload', 'Upload']].map(([k, l]) => (
+          <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>
+        ))}
+        <span className="grow" />
+        <button onClick={() => { onClose(); set('') }}>Remove</button>
+      </div>
+      <div className="xcov-body">
+        {tab === 'gallery' && (<>
+          <div className="ph">Gradients</div>
+          <div className="xcovgrid">{GRADIENTS.map(g => <button key={g} style={{ background: g }} onClick={() => { onClose(); set(g) }} />)}</div>
+          <div className="ph">Colours</div>
+          <div className="xcovgrid">{COLORS.map(c => <button key={c} style={{ background: c }} onClick={() => { onClose(); set('color:' + c) }} />)}</div>
+        </>)}
+        {tab !== 'gallery' && tab !== 'upload' && (
+          failed ? <div className="xcov-none">Couldn’t reach {SOURCES[tab].label}. Check your connection.</div>
+            : !pics ? <div className="xcov-none">Loading {SOURCES[tab].label}…</div>
+            : <div className="xcov-pics">{pics.map(p => (
+              <button key={p.thumb} title={p.title} onClick={() => { onClose(); set('url:' + p.full) }}><img src={p.thumb} alt="" loading="lazy" /></button>
+            ))}</div>
+        )}
+        {tab === 'upload' && (
+          <div className="xcov-up">
+            <button className="xs-btn pri" onClick={() => file.current?.click()}>Upload an image</button>
+            <div className="xcov-none">Shrunk to 1800px wide and kept on this Mac.</div>
+          </div>
+        )}
+      </div>
       <input ref={file} type="file" accept="image/*" style={{ display: 'none' }} onChange={async e => {
         const f = e.target.files?.[0]; if (!f) return
         try {
@@ -88,7 +144,9 @@ export function Cover({ coverKey }: { coverKey: string }) {
   const y = moving ?? pos
   // Never mix the `background` shorthand with the image longhands: React clearing the
   // shorthand wipes the image.
-  const style: React.CSSProperties = !value.startsWith('image')
+  const style: React.CSSProperties = value.startsWith('url:')
+    ? { backgroundImage: `url(${value.slice(4)})`, backgroundSize: 'cover', backgroundPosition: `center ${y}%`, backgroundColor: 'var(--hover)' }
+    : !value.startsWith('image')
     ? { background: value.startsWith('color:') ? value.slice(6) : value }
     : image
       ? { backgroundImage: `url(${image})`, backgroundSize: 'cover', backgroundPosition: `center ${y}%`, backgroundColor: 'var(--hover)' }
@@ -106,7 +164,7 @@ export function Cover({ coverKey }: { coverKey: string }) {
           <button onClick={() => setMoving(null)}>Cancel</button>
         </> : <>
           <button onClick={e => open(e.currentTarget)}>Change cover</button>
-          {value.startsWith('image') && <button onClick={() => setMoving(pos)}>Reposition</button>}
+          {(value.startsWith('image') || value.startsWith('url:')) && <button onClick={() => setMoving(pos)}>Reposition</button>}
           <button onClick={() => { set(''); if (value.startsWith('image')) api('DELETE', `/covers/${encodeURIComponent(coverKey)}`) }}>Remove</button>
         </>}
       </div>
