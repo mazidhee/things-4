@@ -692,3 +692,24 @@ h1.title:empty::before{content:attr(data-ph);color:var(--fg3)}
 .xrow-prop .v .xdb-pick{min-width:0}
 .xrow-body{min-height:200px}
 .xrow-prop .v .xdb-v{white-space:normal;overflow:visible;padding:5px 8px;line-height:1.45}
+/* Today's brief: how current it is, and Refresh. */
+.xbr-fresh{margin:0 0 18px;padding:10px 12px;border-radius:10px;box-shadow:inset 0 0 0 1px var(--line);font-size:13.5px;line-height:1.5;color:var(--fg2)}
+.xbr-fresh .row{display:flex;align-items:center;gap:8px}
+.xbr-fresh .grow{flex:1}
+.xbr-fresh .dot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--green,#448361)}
+.xbr-fresh.behind .dot{background:var(--orange,#d9730d)}
+.xbr-fresh.writing .dot{background:var(--accent);animation:xbr-pulse 1.2s ease-in-out infinite}
+.xbr-fresh .sub{margin:4px 0 0 15px;color:var(--fg3);font-size:12.5px}
+.xbr-fresh .sub.since{color:var(--fg2)}
+.xbr-fresh .xs-btn{height:26px;padding:0 10px;font-size:12.5px}
+.xbr-fresh .xs-btn:disabled{opacity:.5}
+@keyframes xbr-pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.xbr-fresh.writing .dot{animation:none}}
+.xbr-list{margin:0;padding-left:18px;font-size:15px;line-height:1.6}
+.xbr-list li{margin:2px 0}
+.xbr-list .src{color:var(--fg3);font-size:13px}
+.xbr-list.done li{color:var(--fg3)}
+.xbr-list.done li::marker{content:'✓  ';color:var(--green,#448361)}
+.xbr-full{margin:22px 0 0;font-size:14.5px}
+.xbr-full summary{cursor:pointer;color:var(--fg3);font-size:13px}
+.xbr-note{color:var(--fg3);font-size:12.5px;margin:18px 0 0}

@@ -779,7 +779,7 @@ enum ThingsAPI {
             throw Failure("A monthly period is like 2026-12.")
         }
         var object: [String: Any] = ["markdown": markdown, "source": Self.source(params) ?? source ?? "", "kind": kind, "period": period]
-        for key in ["stats", "sections", "feedback", "next", "summary", "today", "waiting", "coming"] where raw[key] != nil && !(raw[key] is NSNull) {
+        for key in ["stats", "sections", "feedback", "next", "summary", "today", "waiting", "coming", "full", "handled", "basis", "note", "madeAt"] where raw[key] != nil && !(raw[key] is NSNull) {
             object[key] = raw[key]
         }
         store.setBriefObject(briefKey(kind, period), tidyBrief(object))
