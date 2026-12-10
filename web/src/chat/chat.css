@@ -351,7 +351,7 @@ div.xc-tab-frame{height:auto;min-height:0;display:block;border-radius:0;box-shad
 @keyframes xmp-in{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.xmp-menu{animation:none}}
 .xmp-group+.xmp-group{margin-top:2px;padding-top:4px;border-top:1px solid var(--line)}
-.xmp-h{display:flex;align-items:baseline;gap:6px;padding:6px 8px 3px;font-size:12px;font-weight:500;color:var(--fg3)}
+.xmp-h{display:flex;align-items:center;gap:6px;padding:6px 8px 3px;font-size:12px;font-weight:500;color:var(--fg3)}
 .xmp-h span{font-weight:400;opacity:.8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .xmp-row{display:flex;align-items:center;width:100%;height:30px;padding:0 8px;border:0;border-radius:6px;background:none;color:var(--fg);font:inherit;font-size:14px;text-align:left;cursor:pointer}
 .xmp-row:hover:not(:disabled){background:var(--hover)}

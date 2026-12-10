@@ -8,11 +8,12 @@ import { api } from '../lib/api'
 import { useWS } from '../lib/context'
 import type { PageStyle } from '../components/TopBar'
 import { ago } from '../lib/dates'
-import { EMOJI_CHOICES, iconFor } from '../lib/icons'
+import { iconFor } from '../lib/icons'
 import * as L from '../lib/lists'
 import type { PageDoc, PageFull, Task } from '../lib/types'
 import { AddCoverButton, Cover } from '../components/Cover'
-import { MenuItem, Popover, usePop } from '../components/Popover'
+import { usePop } from '../components/Popover'
+import { IconGlyph, IconPicker } from '../components/IconPicker'
 import { Empty, Ring, TaskList } from '../components/TaskRow'
 
 // A Notion-style page: icon, cover, title, then a block editor ("/" menu, Markdown shortcuts,
@@ -41,7 +42,7 @@ function PageLink({ id }: { id: string }) {
   if (!p) return <div className="xpage muted" contentEditable={false}>📄 A page that was moved to Trash</div>
   return (
     <button className="xpage" contentEditable={false} onClick={() => nav('page:' + id)}>
-      {p.icon && <span className="e">{p.icon}</span>}<span className="t">{p.title || 'Untitled'}</span>
+      {p.icon && <span className="e"><IconGlyph icon={p.icon} size={18} /></span>}<span className="t">{p.title || 'Untitled'}</span>
     </button>
   )
 }
@@ -188,17 +189,9 @@ export function PageIcon({ icon, onPick }: { icon?: string; onPick: (icon: strin
   const [anchor, open, close] = usePop()
   return (<>
     {icon
-      ? <div className="icon-big" title="Change icon" onClick={e => open(e.currentTarget)} style={{ cursor: 'pointer' }}>{icon}</div>
+      ? <div className="icon-big" title="Change icon" onClick={e => open(e.currentTarget)} style={{ cursor: 'pointer' }}><IconGlyph icon={icon} size={78} /></div>
       : <div className="title-tools" style={{ opacity: 1, marginTop: 56 }}><button onClick={e => open(e.currentTarget)}>🙂 Add icon</button></div>}
-    {anchor && (
-      <Popover anchor={anchor} onClose={close} width={292}>
-        <div className="ph">Choose an icon</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: 2, padding: '2px 8px 6px' }}>
-          {EMOJI_CHOICES.map(e => <button key={e} className="ib" style={{ fontSize: 20, height: 32 }} onClick={() => { close(); onPick(e) }}>{e}</button>)}
-        </div>
-        {icon && <><div className="mdiv" /><MenuItem onClick={() => { close(); onPick('') }}>Remove icon</MenuItem></>}
-      </Popover>
-    )}
+    {anchor && <IconPicker anchor={anchor} value={icon} onPick={onPick} onClose={close} />}
   </>)
 }
 

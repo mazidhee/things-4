@@ -7,6 +7,7 @@ import { Face } from './Face'
 import { Icon } from './Icon'
 import { MenuItem, Popover, usePop } from './Popover'
 import { busy, PERSONAS, projectSession, waitingFor } from '../lib/agents'
+import { IconGlyph } from './IconPicker'
 import { childPages } from '../pages/Page'
 
 
@@ -47,7 +48,7 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
 
   const row = (id: string, icon: ReactNode, rawLabel: string, opts: { depth?: number; kids?: boolean; tail?: ReactNode; after?: ReactNode; pageID?: string } = {}) => {
     // A title that already starts with its icon ("💼 Work") shows the icon once.
-    const label = typeof icon === 'string' && rawLabel.startsWith(icon + ' ') ? rawLabel.slice(icon.length + 1) : rawLabel
+    const label = typeof icon === 'string' && icon && rawLabel.startsWith(icon + ' ') ? rawLabel.slice(icon.length + 1) : rawLabel
     const openKids = !shut[id]
     const pid = opts.pageID
     const zone = pid && drop?.id === pid ? drop.zone : null
@@ -69,7 +70,7 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
         <span className="tg" onClick={e => { if (opts.kids) { e.stopPropagation(); toggle(id) } }}>
           {opts.kids && <span style={{ display: 'inline-flex', transform: `rotate(${openKids ? 90 : 0}deg)` }}><Icon name="chev" size={12} /></span>}
         </span>
-        <span className={`ic ${icon ? '' : 'none'}`}>{icon || <Icon name="doc" size={16} />}</span><span className="lbl">{label}</span>
+        <span className={`ic ${icon ? '' : 'none'}`}>{typeof icon === 'string' ? (icon ? <IconGlyph icon={icon} size={17} /> : <Icon name="doc" size={16} />) : icon}</span><span className="lbl">{label}</span>
         {opts.tail && <span className="tail">{opts.tail}</span>}
         {opts.after}
       </button>
@@ -310,7 +311,7 @@ function TrashPanel({ anchor, onClose }: { anchor: HTMLElement; onClose: () => v
         : items.length === 0 ? <div className="ph" style={{ fontWeight: 400 }}>No pages in the Trash.</div>
         : items.map(p => (
           <div key={p.id} className="mi xtrash">
-            <span>{p.icon || '📄'}</span><span className="t">{p.title || 'Untitled'}</span>
+            <span><IconGlyph icon={p.icon} size={16} /></span><span className="t">{p.title || 'Untitled'}</span>
             <button title="Restore" onClick={async () => { await api('PATCH', `/pages/${p.id}`, { trashed: false }); refresh(); load() }}>Restore</button>
             <button title="Delete forever" onClick={async () => { if (confirm(`Delete “${p.title || 'Untitled'}” and its sub-pages forever?`)) { await api('DELETE', `/pages/${p.id}?forever=1`); refresh(); load() } }}>Delete</button>
           </div>

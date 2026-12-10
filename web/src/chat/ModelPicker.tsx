@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { PLAIN } from './plain'
+import { BrandMark, PROVIDER_BRAND } from '../lib/brands'
 
 // The model menu in the composer, as in Notion AI: the current model's name, quiet, with a
 // chevron; a menu grouped by account with a check on the one in use, and how hard it thinks.
@@ -49,13 +50,14 @@ export function ModelPicker() {
   return (
     <>
       <button className={`xmp-trigger ${anchor ? 'on' : ''}`} title="Choose the model" onClick={e => { load(); setAnchor(anchor ? null : e.currentTarget) }}>
+        {current && sel && PROVIDER_BRAND[conns.find(c => c.id === sel.connectionId)?.provider ?? ''] && <BrandMark name={PROVIDER_BRAND[conns.find(c => c.id === sel.connectionId)!.provider]} size={13} />}
         <span>{current ? shortName(current.name) : 'Choose a model'}</span>
         <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden><path d="M2.5 4l2.5 2.5L7.5 4" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </button>
       {anchor && createPortal(<Menu anchor={anchor} onClose={() => setAnchor(null)}>
         {conns.map(c => (
           <div key={c.id} className="xmp-group">
-            <div className="xmp-h">{ACCOUNT[c.provider] ?? c.label}<span>{c.label}</span></div>
+            <div className="xmp-h">{PROVIDER_BRAND[c.provider] && <BrandMark name={PROVIDER_BRAND[c.provider]} size={13} />}{ACCOUNT[c.provider] ?? c.label}<span>{c.label}</span></div>
             {c.status !== 'connected' && <div className="xmp-issue">{c.issue?.reason ?? 'Reconnect this account in Settings › Models.'}</div>}
             {c.models.map(m => {
               const on = sel?.connectionId === c.id && sel?.modelId === m.id

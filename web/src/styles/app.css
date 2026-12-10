@@ -231,3 +231,50 @@ h1.title:empty::before{content:attr(data-ph);color:var(--fg3)}
 .xh-inl{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:7px;box-shadow:inset 0 0 0 1px var(--line2);font-size:12.5px;color:var(--fg2);vertical-align:1px;margin-left:4px}
 .xh-inl:hover{background:var(--hover)}
 .si .ic-line{display:grid;place-items:center;color:var(--fg3)}
+
+/* Page icons: emoji, monochrome icons in a colour, or your own image. */
+.xglyph{display:block;flex:none;fill:currentColor}
+.xglyph-img{display:block;object-fit:contain;border-radius:3px;flex:none}
+.xglyph-emoji{display:inline-block}
+.si .ic{display:grid;place-items:center}
+.si .ic .xglyph{color:var(--fg2)}
+.icon-big{display:inline-grid;place-items:center;min-width:78px;min-height:78px;border-radius:6px}
+.icon-big:hover{background:var(--hover)}
+.crumb .e{display:inline-grid;place-items:center;vertical-align:-3px;margin-right:4px}
+
+/* The icon menu (Notion: Emoji / Icons / Upload, Remove; filter, shuffle, colour). */
+.xip{display:flex;flex-direction:column;height:392px;margin:-4px}
+.xip-tabs{display:flex;align-items:center;gap:2px;padding:4px 8px 0;border-bottom:1px solid var(--line)}
+.xip-tabs button{position:relative;height:34px;padding:0 8px;font-size:14px;color:var(--fg3);border:0;background:none;cursor:pointer}
+.xip-tabs button:hover{color:var(--fg2)}
+.xip-tabs button.on{color:var(--fg)}
+.xip-tabs button.on::after{content:'';position:absolute;left:8px;right:8px;bottom:-1px;height:2px;border-radius:1px;background:var(--fg)}
+.xip-tabs .grow{flex:1}
+.xip-tabs .rm{color:var(--fg3)}
+.xip-bar{display:flex;gap:6px;padding:10px 10px 6px;align-items:center}
+.xip-filter{flex:1;display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;border-radius:6px;background:var(--hover);color:var(--fg3);box-shadow:inset 0 0 0 1px var(--line)}
+.xip-filter:focus-within{box-shadow:inset 0 0 0 1px var(--accent),0 0 0 3px rgba(35,131,226,.2)}
+.xip-filter input{flex:1;border:0;outline:0;background:none;font:inherit;font-size:14px;color:var(--fg)}
+.xip-sq{display:grid;place-items:center;width:30px;height:30px;border-radius:6px;border:0;background:none;box-shadow:inset 0 0 0 1px var(--line);color:var(--fg2);cursor:pointer}
+.xip-sq:hover{background:var(--hover)}
+.xip-sq .dot,.xip-colors .dot{display:block;width:14px;height:14px;border-radius:50%}
+.xip-colorwrap{position:relative}
+.xip-colors{position:absolute;right:0;top:36px;z-index:3;display:grid;grid-template-columns:repeat(5,28px);gap:2px;padding:6px;border-radius:8px;background:var(--menu);box-shadow:var(--shadow)}
+.xip-colors button{display:grid;place-items:center;width:28px;height:28px;border-radius:6px;border:0;background:none;cursor:pointer}
+.xip-colors button:hover,.xip-colors button.on{background:var(--hover2)}
+.xip-body{flex:1;overflow-y:auto;padding:0 8px 8px}
+.xip-h{position:sticky;top:0;z-index:1;padding:8px 4px 4px;font-size:12px;font-weight:500;color:var(--fg3);background:var(--menu)}
+.xip-grid{display:grid;grid-template-columns:repeat(12,1fr);gap:0}
+.xip-grid button{display:grid;place-items:center;height:32px;border:0;border-radius:5px;background:none;cursor:pointer;padding:0}
+.xip-grid button:hover{background:var(--hover2)}
+.xip-grid .em{font-size:22px;line-height:1}
+.xip-grid .ic svg{fill:currentColor}
+.xip-none{padding:24px 8px;text-align:center;font-size:13px;color:var(--fg3)}
+.xip-drop{display:flex;flex-direction:column;align-items:center;gap:10px;margin:14px 6px;padding:28px 16px;border-radius:8px;outline:0;box-shadow:inset 0 0 0 1px var(--line)}
+.xip-drop.on{box-shadow:inset 0 0 0 2px var(--accent);background:var(--sel)}
+.xip-upbtn{position:relative;display:inline-flex;align-items:center;height:32px;padding:0 14px;border-radius:6px;background:var(--accent);color:#fff;font-size:14px;font-weight:500;cursor:pointer}
+.xip-upbtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.xip-drop .hint{font-size:12.5px;color:var(--fg3);text-align:center}
+.pop:has(.xip){max-width:none;max-height:none;overflow:visible;padding:4px 0}
+.xeng svg{display:block}
+.av.xeng{background:var(--hover);}

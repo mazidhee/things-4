@@ -246,6 +246,8 @@ final class TaskStore {
         );
         """)
         try? db.run("CREATE INDEX IF NOT EXISTS idx_meetings_project ON meetings(project_id);")
+        // What a meeting produced: [{kind: action|asked|decided, text, who?, quote?, at?, sure}] as JSON.
+        try? db.run("ALTER TABLE meetings ADD COLUMN items TEXT;")
         try? db.run("""
         CREATE TABLE IF NOT EXISTS time_entries (
             id TEXT PRIMARY KEY,
@@ -1193,6 +1195,7 @@ final class TaskStore {
         var out: [String: Any] = [:]
         for key in ["id", "title", "date", "url", "source", "summary", "status", "problem"] { if let v = row[key] { out[key] = v } }
         out["project-id"] = row["project_id"]
+        if let raw = row["items"] as? String, let items = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) { out["items"] = items }
         out["created"] = row["created"]
         out["modified"] = row["modified"]
         return out
@@ -1211,13 +1214,14 @@ final class TaskStore {
         try? db.run("INSERT INTO meetings (id, project_id, title, date, url, source, summary, status, created, modified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     [id, projectID, fields["title"] ?? "", fields["date"], fields["url"], source,
                      fields["summary"] ?? "", fields["status"] ?? (hasDetails ? "ready" : "reading"), now, now])
+        if let items = fields["items"] { try? db.run("UPDATE meetings SET items = ? WHERE id = ?", [items, id]) }
         notifyStoreChange()
         return meeting(id) ?? [:]
     }
 
     func updateMeeting(_ id: String, fields: [String: String]) -> [String: Any]? {
         guard meeting(id) != nil else { return nil }
-        for (key, value) in fields where ["title", "date", "url", "source", "summary", "status", "problem"].contains(key) {
+        for (key, value) in fields where ["title", "date", "url", "source", "summary", "status", "problem", "items"].contains(key) {
             try? db.run("UPDATE meetings SET \(key) = ?, modified = ? WHERE id = ?", [value.isEmpty && key != "summary" && key != "title" ? nil : value, Date().timeIntervalSince1970, id])
         }
         notifyStoreChange()

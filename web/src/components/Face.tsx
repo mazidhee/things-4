@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { ENGINE_GLYPH, isEngine } from '../lib/agents'
+import { isEngine } from '../lib/agents'
+import { BrandMark } from '../lib/brands'
 
 /** Agents (and you) as Notion-style faces. Images live in faces/<id>.png next to the page;
  *  without one, a soft initial stands in. */
@@ -17,7 +18,8 @@ export function Face({ who, size = 's', title }: { who: string; size?: 's' | 'm'
   const ids = IDS[who] ?? []
   const label = title ?? who
   if (isEngine(who)) {
-    return <span className={`av ${size} xeng`} title={`${who} (a project session)`}>{ENGINE_GLYPH[who]}</span>
+    const px = { s: 12, m: 14, l: 18, xl: 44 }[size]
+    return <span className={`av ${size} xeng`} title={who}><BrandMark name={who} size={px} /></span>
   }
   if (tries < ids.length) {
     return (

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { nativeAction } from '../lib/api'
+import { IconGlyph } from './IconPicker'
 import { useWS } from '../lib/context'
 
 type Hit = { key: string; icon: string; label: string; detail?: string; go: () => void }
@@ -51,7 +52,7 @@ export function Search({ onClose }: { onClose: () => void }) {
         <div className="res search-res">
           {hits.map((h, n) => (
             <button key={h.key} className={`mi ${n === i ? 'on' : ''}`} onMouseEnter={() => setI(n)} onClick={h.go}>
-              <span style={{ width: 20, textAlign: 'center' }}>{h.icon}</span>
+              <span style={{ width: 20, display: 'grid', placeItems: 'center' }}><IconGlyph icon={h.icon} size={16} /></span>
               <span style={{ flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{h.label}</span>
               {h.detail && <span className="muted" style={{ fontSize: 12.5 }}>{h.detail}</span>}
             </button>

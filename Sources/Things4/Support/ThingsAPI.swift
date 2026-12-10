@@ -1120,6 +1120,8 @@ enum ThingsAPI {
     static func meetingFields(_ raw: Params) -> [String: String] {
         var out: [String: String] = [:]
         for key in ["title", "date", "url", "source", "summary", "status", "problem"] { if let v = string(normalize(raw), key) { out[key] = v } }
+        // items: a list of {kind, text, who?, quote?, at?, sure}, kept as JSON.
+        if let items = raw["items"] as? [Any], let data = try? JSONSerialization.data(withJSONObject: items) { out["items"] = String(data: data, encoding: .utf8) }
         return out
     }
 

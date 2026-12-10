@@ -8,6 +8,7 @@ import { useWS } from '../lib/context'
 import { addDays, dayString, MO, relativeDay, startOfToday, timeOf, WD } from '../lib/dates'
 import * as L from '../lib/lists'
 import { Icon } from './Icon'
+import { IconGlyph } from './IconPicker'
 import { MenuItem, Popover, usePop } from './Popover'
 
 export function TopBar({ onMenu, onAsk, chatOpen }: { onMenu: () => void; onAsk: () => void; chatOpen: boolean }) {
@@ -37,8 +38,8 @@ export function TopBar({ onMenu, onAsk, chatOpen }: { onMenu: () => void; onAsk:
         {crumbs.map((c, i) => (
           <span key={i} style={{ display: 'contents' }}>
             {i > 0 && <span className="sep">/</span>}
-            {c.to ? <button className="crumb" onClick={() => nav(c.to!)}>{c.svg && <Icon name={c.svg} size={14} />}{c.icon && <span className="e">{c.icon}</span>}{c.svg ? ' ' : ''}{c.label}</button>
-              : <span className="crumb">{c.svg && <Icon name={c.svg} size={14} />}{c.icon && <span className="e">{c.icon}</span>}{c.svg ? ' ' : ''}{c.label}</span>}
+            {c.to ? <button className="crumb" onClick={() => nav(c.to!)}>{c.svg && <Icon name={c.svg} size={14} />}{c.icon && <span className="e"><IconGlyph icon={c.icon} size={15} /></span>}{c.svg ? ' ' : ''}{c.label}</button>
+              : <span className="crumb">{c.svg && <Icon name={c.svg} size={14} />}{c.icon && <span className="e"><IconGlyph icon={c.icon} size={15} /></span>}{c.svg ? ' ' : ''}{c.label}</span>}
           </span>
         ))}
       </div>

@@ -11,6 +11,7 @@ import { Block, pieces } from './blocks'
 import { Squiggle } from './Squiggle'
 import { ModelPicker } from './ModelPicker'
 import { FilesView, MessageFiles, filesOf } from './files'
+import { IconGlyph, isEmojiIcon } from '../components/IconPicker'
 import './chat.css'
 
 export type ChatContext = { title: string; icon?: string; pageId?: string; kind?: string }
@@ -35,7 +36,7 @@ function when(iso: string) {
   return d >= today ? hm : `${d.toLocaleDateString(undefined, { weekday: 'short' })} ${hm}`
 }
 /** The model gets what's attached in front of the owner's words: "[In Things 4: 🧾 recon (project id) | 📄 Spec (page id)]". */
-const ctxWords = (c: ChatContext) => `${c.icon ? c.icon + ' ' : ''}${c.title.replace(/[|\]]/g, ' ')}${c.kind || c.pageId ? ` (${[c.kind, c.pageId].filter(Boolean).join(' ')})` : ''}`
+const ctxWords = (c: ChatContext) => `${isEmojiIcon(c.icon) ? c.icon + ' ' : ''}${c.title.replace(/[|\]]/g, ' ')}${c.kind || c.pageId ? ` (${[c.kind, c.pageId].filter(Boolean).join(' ')})` : ''}`
 const framed = (text: string, cs: ChatContext[]) => (cs.length ? `[In Things 4: ${cs.map(ctxWords).join(' | ')}]\n${text}` : text)
 const CTX = /^\[In Things 4[^\]]*\]\n?/
 /** What the owner sees of their own message: never the context line Things added. */
@@ -302,7 +303,7 @@ function MentionMenu({ items, at, choose }: { items: Pick[]; at: number; choose:
           <div key={p.group + (p.pageId ?? p.title)}>
             {head}
             <div className={`o ${i === at ? 'on' : ''}`} role="option" aria-selected={i === at} onMouseDown={e => { e.preventDefault(); choose(p) }}>
-              {p.kind === 'agent' ? <Face who={p.title} size="s" /> : <span className="e">{p.icon}</span>}<span className="t">{p.title}</span>{p.sub && <span className="m">{p.sub}</span>}
+              {p.kind === 'agent' ? <Face who={p.title} size="s" /> : <span className="e"><IconGlyph icon={p.icon} size={16} /></span>}<span className="t">{p.title}</span>{p.sub && <span className="m">{p.sub}</span>}
             </div>
           </div>
         )
@@ -609,7 +610,7 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
             const sentWith = sentContexts(m)
             return (
               <div key={m.id} className="xm-youwrap">
-                {sentWith.length > 0 && <div className="xm-sentctx">{sentWith.map((c, j) => <span key={j} className="xc-chip">{c.icon} <b>{c.title}</b></span>)}</div>}
+                {sentWith.length > 0 && <div className="xm-sentctx">{sentWith.map((c, j) => <span key={j} className="xc-chip"><IconGlyph icon={c.icon} size={14} /> <b>{c.title}</b></span>)}</div>}
                 <div className="xm-you">
                 <Said text={shownText(m)} />
                 {m.attachments?.length ? <MessageFiles files={filesOf(m)} /> : null}
@@ -671,7 +672,7 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
               <div className="cr">
                 {attached.map((c, i) => (
                   <span key={(c.pageId ?? c.title) + i} className="xc-chip" title={c.kind === 'agent' ? `Brings ${c.title} in` : 'The agent can see this'}>
-                    {c.kind === 'agent' ? <Face who={c.title} size="s" /> : c.icon} <b>{c.title}</b>
+                    {c.kind === 'agent' ? <Face who={c.title} size="s" /> : <IconGlyph icon={c.icon} size={14} />} <b>{c.title}</b>
                     <span className="x" title="Remove" onClick={() => (context && i === 0 ? onDropContext?.() : setMentions(ms => ms.filter(x => x !== c)))}><Icon name="close" size={10} /></span>
                   </span>
                 ))}

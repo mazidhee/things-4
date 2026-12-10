@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api } from '../lib/api'
-import { EMOJI_CHOICES, iconFor } from '../lib/icons'
+import { iconFor } from '../lib/icons'
 import { Markdown } from '../components/Markdown'
 import { AddCoverButton, Cover, useCoverStore } from '../components/Cover'
 import { MenuItem, Popover, usePop } from '../components/Popover'
@@ -15,6 +15,7 @@ import { Icon } from '../components/Icon'
 import { FlowPill } from '../components/Peek'
 import { shownTags } from '../lib/agents'
 import { Meetings, ProjectHomeTop, ProjectProps, SubPages, useProjectHome } from './ProjectHome'
+import { IconGlyph, IconPicker as IconMenu } from '../components/IconPicker'
 import { Checkbox, Empty, PriorityMark, TagPill, TaskList } from '../components/TaskRow'
 
 const COLUMNS = [['backlog', 'Backlog'], ['todo', 'To Do'], ['in-progress', 'In Progress'], ['waiting', 'Waiting'], ['done', 'Done']] as const
@@ -213,26 +214,16 @@ export function Project({ id }: { id: string }) {
   )
 }
 
-/** The page icon: click for a choice of emoji, like Notion. */
+/** A project's or group's icon: emoji, a monochrome icon or your own image, as in Notion. */
 export function IconPicker({ id, icon }: { id: string; icon: string }) {
   const { state, refresh } = useWS()
   const [anchor, open, close] = usePop()
   const icons = (state.meta?.icons as Record<string, string> | undefined) ?? {}
   return (<>
     {icon
-      ? <div className="icon-big" title="Change icon" onClick={e => open(e.currentTarget)} style={{ cursor: 'pointer' }}>{icon}</div>
+      ? <div className="icon-big" title="Change icon" onClick={e => open(e.currentTarget)} style={{ cursor: 'pointer' }}><IconGlyph icon={icon} size={78} /></div>
       : <div className="title-tools" style={{ opacity: 1, marginTop: 56 }}><button onClick={e => open(e.currentTarget)}>🙂 Add icon</button></div>}
-    {anchor && (
-      <Popover anchor={anchor} onClose={close} width={292}>
-        <div className="ph">Choose an icon</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: 2, padding: '2px 8px 6px' }}>
-          {EMOJI_CHOICES.map(e => (
-            <button key={e} className="ib" style={{ fontSize: 20, height: 32 }} onClick={async () => { close(); await api('PATCH', '/ui/meta', { icons: { ...icons, [id]: e } }); refresh() }}>{e}</button>
-          ))}
-        </div>
-        {icon && <><div className="mdiv" /><MenuItem onClick={async () => { close(); await api('PATCH', '/ui/meta', { icons: { ...icons, [id]: '' } }); refresh() }}>Remove icon</MenuItem></>}
-      </Popover>
-    )}
+    {anchor && <IconMenu anchor={anchor} value={icon} onClose={close} onPick={async v => { await api('PATCH', '/ui/meta', { icons: { ...icons, [id]: v } }); refresh() }} />}
   </>)
 }
 

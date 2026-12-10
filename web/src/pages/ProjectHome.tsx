@@ -5,6 +5,7 @@ import { Markdown } from '../components/Markdown'
 import { MenuItem, Popover, usePop } from '../components/Popover'
 import { Face } from '../components/Face'
 import { PERSONAS } from '../lib/agents'
+import { IconGlyph } from '../components/IconPicker'
 import type { PageDoc, Task } from '../lib/types'
 
 /** A project's home, as in the approved design: properties, the owner's Priorities,
@@ -118,7 +119,7 @@ export function SubPages({ p, pages }: { p: Task; pages: PageDoc[] }) {
     <div className="xsubpages">
       {pages.sort((a, b) => a.index - b.index).map(pg => (
         <button key={pg.id} className="xsubpage" onClick={() => nav('page:' + pg.id)}>
-          <span className="ic">{pg.icon || ''}</span><span className="u">{pg.title || 'Untitled'}</span>
+          <span className="ic"><IconGlyph icon={pg.icon} size={18} /></span><span className="u">{pg.title || 'Untitled'}</span>
         </button>
       ))}
       <button className="xsubpage muted" onClick={async () => {
