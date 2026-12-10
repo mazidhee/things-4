@@ -92,7 +92,7 @@ export function TopBar({ onMenu, onAsk, chatOpen }: { onMenu: () => void; onAsk:
             <div className="mdiv" />
             <MenuItem onClick={() => { closeMore(); exportPDF(pageDoc.title) }}>📄 Export as PDF…</MenuItem>
             <MenuItem onClick={() => { closeMore(); if (editorEnv.editor) exportMarkdown(editorEnv.editor as never, pageDoc.title) }}>⬇︎ Export as Markdown…</MenuItem>
-            <MenuItem onClick={() => { closeMore(); nativeAction('importNotion', { section: pageDoc.section }) }}>📥 Import from Notion…</MenuItem>
+            <MenuItem onClick={() => { closeMore(); nativeAction('importNotion', { section: pageDoc.section, parent: pageDoc.id }) }}>📥 Import from Notion…</MenuItem>
           </>}
           <MenuItem hint="⌘\\" onClick={() => { closeMore(); toggleSidebar() }}>{sidebarHidden ? '◧ Show sidebar' : '◧ Hide sidebar'}</MenuItem>
           <MenuItem hint="⌃⌘F" onClick={() => { closeMore(); nativeAction('fullscreen') }}>⛶ Full screen</MenuItem>

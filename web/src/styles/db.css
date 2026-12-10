@@ -139,6 +139,16 @@ body.xdb-dragging, body.xdb-dragging *{cursor:grabbing!important;user-select:non
 .xdb-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;padding:12px 0}
 .xdb-gallery .xdb-card{padding:0;overflow:hidden}
 .xdb-card-top{height:64px;background:var(--hover);border-bottom:1px solid var(--line);display:flex;align-items:flex-end;padding:0 10px 6px;color:var(--fg3);font-size:13px}
+.xdb-gallery .xdb-card-top{height:120px}
+.xdb-card-top.img{padding:0;align-items:stretch;background:var(--hover)}
+.xdb-card-top.img img{width:100%;height:100%;object-fit:cover;display:block}
+.xdb-card-top.text{align-items:flex-start;padding:10px 12px 0;overflow:hidden;background:color-mix(in srgb,var(--bg) 96%,var(--fg));color:var(--fg2)}
+.xdb-card-lines{font-size:9.5px;line-height:1.45;width:100%;-webkit-mask-image:linear-gradient(#000 70%,transparent);mask-image:linear-gradient(#000 70%,transparent);max-height:110px;overflow:hidden}
+.xdb-card-lines p{margin:0 0 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xdb-card-lines p:first-child{font-weight:600;font-size:10.5px;color:var(--fg)}
+.xdb-twoway{display:flex;gap:7px;align-items:flex-start;font-size:13px;color:var(--fg2);padding:2px 2px 6px;cursor:pointer;line-height:1.35}
+.xdb-twoway input{margin-top:2px}
+.xdb-twoway em{font-style:normal;color:var(--fg3)}
 .xdb-gallery .xdb-card-title{padding:9px 10px 0}
 .xdb-gallery .xdb-card-props{padding:0 10px 10px}
 .xdb-gallery .xdb-card-title:last-child{padding-bottom:10px}
