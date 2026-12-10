@@ -1,6 +1,7 @@
 import { api } from '../lib/api'
 import { iconFor } from '../lib/icons'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { plain, subscribe } from '../chat/plain'
 import { useWS } from '../lib/context'
 import { addDays, ago, dayString, daysFromToday, MONTHS, parseDay, relativeDay, startOfToday, WD } from '../lib/dates'
 import * as L from '../lib/lists'
@@ -23,19 +24,70 @@ export function PageHead({ icon, title, sub, children }: { icon: string; title: 
   )
 }
 
+/** Agents' latest chat replies (Dee's server), live: they belong in Updates beside comments on to-dos. */
+interface ChatUpdate { id: string; persona: string; text: string; created: string; asking: boolean }
+function useChatUpdates(): ChatUpdate[] {
+  const [out, setOut] = useState<ChatUpdate[]>([])
+  useEffect(() => {
+    let dead = false, timer: number | undefined
+    const look = async () => {
+      const agents = await plain.agents().catch(() => [])
+      const all: ChatUpdate[] = []
+      await Promise.all(PERSONAS.map(async (p, i) => {
+        const id = i === 0 ? null : agents.find(a => a.name.toLowerCase() === p.toLowerCase())?.id
+        if (id === undefined) return
+        const st = await plain.state(id).catch(() => null)
+        for (const m of (st?.messages ?? []).filter(m => m.role === 'assistant' && m.text?.trim()).slice(-8)) {
+          const text = (m.displayText ?? m.text).replace(/```[\s\S]*?```/g, ' ').replace(/[*_`#>]+/g, '').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim()
+          all.push({ id: m.id, persona: p, text: text.length > 240 ? text.slice(0, 237).replace(/\s+\S*$/, '') + '…' : text, created: m.createdAt, asking: !!m.answerChoices || !!m.approval })
+        }
+      }))
+      if (!dead) setOut(all)
+    }
+    void look()
+    const stop = subscribe(e => { if (e.type === 'refresh') { window.clearTimeout(timer); timer = window.setTimeout(() => void look(), 500) } }, () => {})
+    const every = window.setInterval(() => void look(), 30_000)
+    return () => { dead = true; stop(); window.clearTimeout(timer); window.clearInterval(every) }
+  }, [])
+  return out
+}
+
+type Update = { key: string; created: string; question: boolean; unreadable?: boolean; render: (unread: boolean) => React.ReactNode }
+
 export function Inbox() {
-  const { state, justDone, refresh } = useWS()
+  const { state, justDone, refresh, nav } = useWS()
   const readAt = (state.meta?.inboxRead as string | undefined) ?? ''
-  const updates = Object.entries(state.comments)
-    .flatMap(([id, cs]) => cs.filter(c => !c['from-user']).map(c => ({ c, task: state.tasks.find(t => t.id === id) })))
-    .filter(x => x.task).sort((a, b) => b.c.created.localeCompare(a.c.created)).slice(0, 60)
-  const unread = updates.filter(u => u.c.created > readAt).length
+  const chats = useChatUpdates()
+  const updates: Update[] = [
+    ...Object.entries(state.comments)
+      .flatMap(([id, cs]) => cs.filter(c => !c['from-user']).map(c => ({ c, task: state.tasks.find(t => t.id === id) })))
+      .filter(x => x.task).map(({ c, task }) => ({
+        key: c.id, created: c.created, question: c.kind === 'question',
+        render: (unread: boolean) => <UpdateItem key={c.id} author={c.author}
+          verb={c.kind === 'question' ? (c.answered ? 'asked' : 'asked you on') : c.kind === 'update' ? 'updated' : 'commented on'}
+          task={task!} text={c.text} when={c.created} ask={c.kind === 'question' && !c.answered} unread={unread} />
+      })),
+    ...chats.map(m => ({
+      key: m.id, created: m.created, question: m.asking,
+      render: (unread: boolean) => (
+        <div key={m.id} className={`it ${unread ? 'unread' : ''}`} onClick={() => nav(`agent:${m.persona}` as never)}>
+          <Face who={m.persona} size="l" />
+          <div className="ib2">
+            <div className="l1"><b>{m.persona}</b> {m.asking ? 'is asking you' : 'wrote to you'}</div>
+            <div className={`q ${m.asking ? 'ask' : ''}`}>{m.text}</div>
+            <div className="l2">Chat · {ago(m.created)}</div>
+          </div>
+        </div>
+      )
+    }))
+  ].sort((a, b) => b.created.localeCompare(a.created)).slice(0, 80)
+  const unread = updates.filter(u => u.created > readAt).length
   // As in the prototype: Updates first when something's new, otherwise what you captured.
   const [tab, setTab] = useState<'captured' | 'updates'>(unread ? 'updates' : 'captured')
   const [sub, setSub] = useState<'all' | 'q' | 'u'>('all')
   const captured = visible(L.inbox(state), justDone, state.tasks)
-  const questions = updates.filter(u => u.c.kind === 'question')
-  const shown = sub === 'q' ? questions : sub === 'u' ? updates.filter(u => u.c.kind !== 'question') : updates
+  const questions = updates.filter(u => u.question)
+  const shown = sub === 'q' ? questions : sub === 'u' ? updates.filter(u => !u.question) : updates
   return (
     <div className="page nocover">
       <div className="page-head" style={{ paddingTop: 56 }}>
@@ -57,9 +109,7 @@ export function Inbox() {
           <span style={{ flex: 1 }} />
           <button className="vt" onClick={async () => { await api('PATCH', '/ui/meta', { inboxRead: new Date().toISOString() }); refresh() }}>Mark all as read</button>
         </div>
-        {shown.length ? shown.map(({ c, task }) => <UpdateItem key={c.id} author={c.author}
-          verb={c.kind === 'question' ? (c.answered ? 'asked' : 'asked you on') : c.kind === 'update' ? 'updated' : 'commented on'}
-          task={task!} text={c.text} when={c.created} ask={c.kind === 'question' && !c.answered} unread={c.created > readAt} />)
+        {shown.length ? shown.map(u => u.render(u.created > readAt))
           : <div className="muted" style={{ padding: '20px 0' }}>You’re all caught up.</div>}
       </>)}
     </div>

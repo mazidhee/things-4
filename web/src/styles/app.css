@@ -597,3 +597,5 @@ h1.title:empty::before{content:attr(data-ph);color:var(--fg3)}
 .xcals-btn .n{margin-left:auto;font-size:12px;color:var(--fg3)}
 .xcals-pop{padding:6px 10px;max-height:380px;overflow-y:auto}
 .xcals-pop .acct{margin-left:auto;font-size:11px;color:var(--fg3);max-width:80px}
+.xcov-up.over{outline:2px dashed var(--blue,#2383e2);outline-offset:-4px;border-radius:8px}
+.cover.over{outline:2px dashed #2383e2;outline-offset:-6px}

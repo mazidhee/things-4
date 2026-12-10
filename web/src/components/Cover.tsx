@@ -73,6 +73,11 @@ async function cma(q: string, type?: string): Promise<Pic[]> {
 }
 const loaded: Record<string, Pic[]> = {}
 
+/** Saves an image file as this page's cover (shrunk, kept on this Mac). */
+export async function uploadCover(coverKey: string, f: File) {
+  await api('PUT', `/covers/${encodeURIComponent(coverKey)}`, { data: await shrink(f) })
+}
+
 export function CoverPicker({ coverKey, anchor, onClose }: { coverKey: string; anchor: HTMLElement; onClose: () => void }) {
   const { set } = useCoverStore(coverKey)
   const { toast } = useWS()
@@ -80,6 +85,11 @@ export function CoverPicker({ coverKey, anchor, onClose }: { coverKey: string; a
   const [tab, setTab] = useState('gallery')
   const [pics, setPics] = useState<Pic[] | null>(null)
   const [failed, setFailed] = useState(false)
+  const [over, setOver] = useState(false)
+  const use = async (f: File) => {
+    if (!f.type.startsWith('image/')) { toast('That isn’t an image'); return }
+    try { await uploadCover(coverKey, f); onClose(); await set('image:' + Date.now()) } catch { toast('That image couldn’t be used') }
+  }
   useEffect(() => {
     if (tab === 'gallery' || tab === 'upload') return
     if (loaded[tab]) { setPics(loaded[tab]); return }
@@ -110,19 +120,14 @@ export function CoverPicker({ coverKey, anchor, onClose }: { coverKey: string; a
             ))}</div>
         )}
         {tab === 'upload' && (
-          <div className="xcov-up">
+          <div className={`xcov-up ${over ? 'over' : ''}`} onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
+            onDrop={e => { e.preventDefault(); setOver(false); const f = e.dataTransfer.files[0]; if (f) use(f) }}>
             <button className="xs-btn pri" onClick={() => file.current?.click()}>Upload an image</button>
-            <div className="xcov-none">Shrunk to 1800px wide and kept on this Mac.</div>
+            <div className="xcov-none">or drop one here. Shrunk to 1800px wide and kept on this Mac.</div>
           </div>
         )}
       </div>
-      <input ref={file} type="file" accept="image/*" style={{ display: 'none' }} onChange={async e => {
-        const f = e.target.files?.[0]; if (!f) return
-        try {
-          await api('PUT', `/covers/${encodeURIComponent(coverKey)}`, { data: await shrink(f) })
-          onClose(); await set('image:' + Date.now())
-        } catch { toast('That image couldn’t be used') }
-      }} />
+      <input ref={file} type="file" accept="image/*" style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) use(f) }} />
     </Popover>
   )
 }
@@ -134,6 +139,8 @@ export function Cover({ coverKey }: { coverKey: string }) {
   const [anchor, open, close] = usePop()
   const [moving, setMoving] = useState<number | null>(null)
   const drag = useRef<{ y: number; start: number } | null>(null)
+  const [over, setOver] = useState(false)
+  const { toast } = useWS()
 
   useEffect(() => {
     if (!value.startsWith('image')) { setImage(null); return }
@@ -153,10 +160,24 @@ export function Cover({ coverKey }: { coverKey: string }) {
       : { backgroundColor: 'var(--hover)' }
 
   return (
-    <div className={`cover ${moving !== null ? 'moving' : ''}`} style={style}
-      onMouseDown={e => { if (moving === null) return; drag.current = { y: e.clientY, start: moving }; e.preventDefault() }}
-      onMouseMove={e => { if (!drag.current) return; setMoving(Math.max(0, Math.min(100, drag.current.start - (e.clientY - drag.current.y) / 2))) }}
-      onMouseUp={() => { drag.current = null }}>
+    <div className={`cover ${moving !== null ? 'moving' : ''} ${over ? 'over' : ''}`} style={style}
+      onMouseDown={e => {
+        if (moving === null || (e.target as HTMLElement).closest('button')) return
+        drag.current = { y: e.clientY, start: moving }; e.preventDefault()
+        // Followed on the window, so the drag keeps going when the pointer leaves the band.
+        const move = (ev: MouseEvent) => { if (drag.current) setMoving(Math.max(0, Math.min(100, drag.current.start - (ev.clientY - drag.current.y) / 2))) }
+        const up = () => { drag.current = null; window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up) }
+        window.addEventListener('mousemove', move); window.addEventListener('mouseup', up)
+      }}
+      onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }}
+      onDragLeave={() => setOver(false)}
+      onDrop={async e => {
+        const f = e.dataTransfer.files[0]; setOver(false); if (!f) return
+        e.preventDefault()
+        if (!f.type.startsWith('image/')) { toast('That isn’t an image'); return }
+        try { await uploadCover(coverKey, f); await set('image:' + Date.now()) } catch { toast('That image couldn’t be used') }
+      }}>
+      {over && <div className="xcovhint">Drop to use as the cover</div>}
       {moving !== null && <div className="xcovhint">Drag image to reposition</div>}
       <div className="cover-btns" style={moving !== null ? { display: 'flex' } : undefined}>
         {moving !== null ? <>
