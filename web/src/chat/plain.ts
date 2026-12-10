@@ -50,13 +50,15 @@ export interface TurnSteps { turnId: string; ms: number | null; steps: TurnStep[
 
 export class PlainError extends Error { constructor(message: string, readonly status: number) { super(message) } }
 
+const isRaw = (b: unknown): b is { raw: ArrayBuffer; type: string } => typeof b === 'object' && b !== null && (b as { raw?: unknown }).raw instanceof ArrayBuffer
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   let res: Response
   try {
     res = await fetch(PLAIN + path, {
       method,
-      headers: body === undefined || body instanceof FormData ? undefined : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : body instanceof FormData ? body : JSON.stringify(body),
+      headers: body === undefined || body instanceof FormData ? undefined : { 'Content-Type': isRaw(body) ? body.type : 'application/json' },
+      body: body === undefined ? undefined : body instanceof FormData ? body : isRaw(body) ? body.raw : JSON.stringify(body),
     })
   } catch {
     throw new PlainError('Plain isn’t answering.', 0)
@@ -78,7 +80,17 @@ export const plain = {
   stop: (agentId: string | null) => call<unknown>('POST', '/api/thread/stop', agentId ? { agentId } : {}),
   steps: (turnIds: string[]) =>
     turnIds.length ? call<{ turns: TurnSteps[] }>('GET', `/api/turn-steps?ids=${turnIds.map(encodeURIComponent).join(',')}`).then(r => r.turns ?? []) : Promise.resolve([]),
-  upload: (file: File) => { const f = new FormData(); f.append('file', file, file.name); return call<Artifact>('POST', '/api/uploads', f) },
+  upload: async (file: File) => {
+    // Built by hand as bytes: WebKit hands a FormData body to the app's scheme handler empty, so Dee saw no file.
+    const boundary = '----things4' + Math.random().toString(36).slice(2)
+    const name = file.name.replace(/["\r\n]/g, '_')
+    const head = new TextEncoder().encode(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: ${file.type || 'application/octet-stream'}\r\n\r\n`)
+    const tail = new TextEncoder().encode(`\r\n--${boundary}--\r\n`)
+    const data = new Uint8Array(await file.arrayBuffer())
+    const body = new Uint8Array(head.length + data.length + tail.length)
+    body.set(head); body.set(data, head.length); body.set(tail, head.length + data.length)
+    return call<Artifact>('POST', '/api/uploads', { raw: body.buffer, type: `multipart/form-data; boundary=${boundary}` })
+  },
   send: (input: {
     agentId: string | null
     threadId: string

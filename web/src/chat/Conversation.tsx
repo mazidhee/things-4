@@ -557,15 +557,23 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
     setDraft(''); setFiles([])
     if (!(await send(text, { attachmentIds: ids }))) { setDraft(text) }
   }
+  const addFiles = async (list: File[]) => {
+    for (const f of list) {
+      try { const a = await plain.upload(f); setFiles(x => [...x, { id: a.id, name: f.name }]) } catch (e) { toast(e instanceof Error ? e.message : 'Couldn’t attach that.') }
+    }
+  }
   const attach = () => {
     const input = document.createElement('input')
     input.type = 'file'; input.multiple = true
-    input.onchange = async () => {
-      for (const f of Array.from(input.files ?? [])) {
-        try { const a = await plain.upload(f); setFiles(x => [...x, { id: a.id, name: f.name }]) } catch (e) { toast(e instanceof Error ? e.message : 'Couldn’t attach that.') }
-      }
-    }
+    input.onchange = () => void addFiles(Array.from(input.files ?? []))
     input.click()
+  }
+  // Files dropped or pasted into the composer are attached (WebKit would otherwise type their path).
+  const [dropping, setDropping] = useState(false)
+  const dropProps = {
+    onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDropping(true) } },
+    onDragLeave: () => setDropping(false),
+    onDrop: (e: React.DragEvent) => { setDropping(false); const fs = Array.from(e.dataTransfer.files); if (fs.length) { e.preventDefault(); void addFiles(fs) } },
   }
 
   // To-dos an agent made while answering show under that answer, live.
@@ -673,7 +681,7 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
           {skipped.some(id => messages.some(q => q.id === id && isOpenQuestion(q))) && (
             <button className="xdock-back" onClick={() => setSkipped([])}><i />{agent} is waiting on {skipped.filter(id => messages.some(q => q.id === id && isOpenQuestion(q))).length === 1 ? 'a question' : 'questions'} · Answer</button>
           )}
-          <div className={`xcomp ${draft.trim() || files.length ? 'has' : ''}`}>
+          <div className={`xcomp ${draft.trim() || files.length ? 'has' : ''} ${dropping ? 'dropping' : ''}`} {...dropProps}>
             {atQuery !== null && <MentionMenu items={picks} at={Math.min(atIndex, picks.length - 1)} choose={choose} />}
             {attached.length > 0 && (
               <div className="cr">
@@ -686,6 +694,7 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
               </div>
             )}
             <textarea ref={box} rows={1} value={draft} placeholder={`Ask ${agent}…`}
+              onPaste={e => { const fs = Array.from(e.clipboardData.files); if (fs.length) { e.preventDefault(); void addFiles(fs) } }}
               onChange={e => typed(e.target.value, e.target.selectionStart)}
               onKeyDown={e => {
                 if (atQuery !== null && picks.length) {
