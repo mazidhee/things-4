@@ -10,7 +10,7 @@ import * as L from '../lib/lists'
 import type { Task } from '../lib/types'
 import { Face } from '../components/Face'
 import { Icon } from '../components/Icon'
-import { PRIORITY_LEVEL, TaskList } from '../components/TaskRow'
+import { Empty, PRIORITY_LEVEL, TaskList } from '../components/TaskRow'
 import { PageHead } from './Lists'
 import { isEngine, PERSONA_ROLE, PERSONAS, personaOf } from '../lib/agents'
 import { ChatFrame, useChatContext } from '../components/Chat'
@@ -242,7 +242,8 @@ export function Agent({ name }: { name: string }) {
       ) : null)}
       {tab === 'sessions' && <CodeSessions title="Claude Code sessions" />}
       {name === 'Claude Code' && tab === 'overview' && <CodeSessions title="Claude Code sessions" />}
-      {tab === 'overview' && !mine.length && <p className="muted">Nothing assigned yet. Open any to-do and set its Agent to {name}.</p>}
+      {tab === 'overview' && !mine.length && <Empty title={`Nothing assigned to ${name} yet`} text={`Open any to-do and set its Assignee to ${name}; it shows here as ${name} works through it.`}
+        action={persona ? { label: `Chat with ${name}`, run: () => setTab('chat') } : undefined} />}
     </div>
   )
 }

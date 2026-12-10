@@ -254,6 +254,15 @@ final class TaskStore {
         try? db.run("CREATE TABLE IF NOT EXISTS dbs (id TEXT PRIMARY KEY, page_id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', columns TEXT NOT NULL DEFAULT '[]', position REAL NOT NULL DEFAULT 0, created REAL NOT NULL, modified REAL NOT NULL, modified_by TEXT);")
         try? db.run("CREATE TABLE IF NOT EXISTS db_rows (id TEXT PRIMARY KEY, db_id TEXT NOT NULL, vals TEXT NOT NULL DEFAULT '{}', position REAL NOT NULL DEFAULT 0, created REAL NOT NULL, modified REAL NOT NULL, modified_by TEXT);")
         try? db.run("CREATE INDEX IF NOT EXISTS idx_db_rows ON db_rows(db_id);")
+        // Database views (table, board, calendar, list, gallery with their filters and sorts), row
+        // templates, soft delete (so a delete can be undone) and a change log of every write.
+        try? db.run("ALTER TABLE dbs ADD COLUMN views TEXT;")
+        try? db.run("ALTER TABLE dbs ADD COLUMN templates TEXT;")
+        try? db.run("ALTER TABLE dbs ADD COLUMN deleted REAL;")
+        try? db.run("ALTER TABLE db_rows ADD COLUMN deleted REAL;")
+        try? db.run("CREATE TABLE IF NOT EXISTS db_changes (id TEXT PRIMARY KEY, db_id TEXT NOT NULL, row_id TEXT, who TEXT, at REAL NOT NULL, kind TEXT NOT NULL, before TEXT, after TEXT);")
+        try? db.run("CREATE INDEX IF NOT EXISTS idx_db_changes ON db_changes(db_id, at);")
+        purgeDeletedDatabaseItems()
         // What a meeting produced: [{kind: action|asked|decided, text, who?, quote?, at?, sure}] as JSON.
         try? db.run("ALTER TABLE meetings ADD COLUMN items TEXT;")
         try? db.run("""

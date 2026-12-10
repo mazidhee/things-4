@@ -8,6 +8,7 @@ window.addEventListener('error', e => (window as unknown as { __errs: string[] }
 import { api } from './lib/api'
 import './styles/prototype.css'
 import './styles/app.css'
+import './styles/ux.css'
 
 // Lets the in-app test script (web/tests/flows.js) read Things' state.
 ;(window as unknown as { __thingsAPI: typeof api }).__thingsAPI = api

@@ -492,7 +492,9 @@ h1.title:empty::before{content:attr(data-ph);color:var(--fg3)}
 .xblk .tm{display:block;font-size:11px;opacity:.75}
 .xblk.ev{background:color-mix(in srgb,var(--c) 22%,transparent);border-left:3px solid var(--c);color:var(--fg)}
 .xblk.plan.filled{color:var(--fg)}
-.xblk.plan.proposed{background:transparent;border:1.5px dashed currentColor}
+.xblk.plan.proposed{background:color-mix(in srgb,currentColor 7%,var(--bg));border:1.5px dashed color-mix(in srgb,currentColor 70%,transparent)}
+.xblk.short{padding-top:1px;padding-bottom:0;display:flex;align-items:center}
+.xblk:hover{z-index:3}
 .xblk.plan.conflict{box-shadow:inset 0 0 0 2px var(--red,#e5484d)}
 .xblk.k-work{color:#5a9bd5}.xblk.k-work.filled{background:rgba(51,126,169,.22);border-left:3px solid #337ea9}
 .xblk.k-class{color:#d9a52f}.xblk.k-class.filled{background:rgba(203,145,47,.22);border-left:3px solid #cb912f}

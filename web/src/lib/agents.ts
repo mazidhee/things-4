@@ -18,7 +18,8 @@ export const PERSONA_ROLE: Record<string, string> = {
 /** Which agent you talk to about a to-do: coding sessions answer through Work. */
 export function personaOf(agent?: string) {
   if (!agent) return undefined
-  if (agent === 'Plain') return 'Dee'
+  // Dee's engine has gone by Plain/plain/Wren; any of them is Dee.
+  if (/^(plain|wren|dee)$/i.test(agent.trim())) return 'Dee'
   return isEngine(agent) ? 'Work' : agent
 }
 

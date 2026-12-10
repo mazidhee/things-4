@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { trashTask } from '../lib/undo'
 import { api } from '../lib/api'
 import { iconFor } from '../lib/icons'
 import { Markdown } from '../components/Markdown'
@@ -42,7 +43,8 @@ export function PageNotes({ task, placeholder = 'Write a brief: what this is, wh
 }
 
 export function Project({ id }: { id: string }) {
-  const { state, refresh, nav, justDone, openPeek } = useWS()
+  const ws = useWS()
+  const { state, refresh, justDone, openPeek } = ws
   const [view, setView] = useState<'list' | 'board' | 'table'>('board')
   const { home, load } = useProjectHome(id)
   const [addTop, setAddTop] = useState(0)
@@ -91,7 +93,7 @@ export function Project({ id }: { id: string }) {
               <MenuItem onClick={async () => { closePM(); await A.update(id, { when: p.bucket === 'someday' ? 'anytime' : 'someday' }); refresh() }}>{p.bucket === 'someday' ? '📂 Make active' : '📦 Move to Someday'}</MenuItem>
               <MenuItem onClick={async () => { closePM(); const t = prompt('Heading name'); if (t) { await api('POST', `/projects/${id}/headings`, { title: t }); refresh() } }}>🔤 New heading</MenuItem>
               <div className="mdiv" />
-              <MenuItem onClick={async () => { closePM(); if (confirm(`Move “${p.title}” and its to-dos to the Trash?`)) { await A.trash(id); nav('home'); refresh() } }}>🗑 Delete project</MenuItem>
+              <MenuItem onClick={() => { closePM(); void trashTask(ws, p) }}>🗑 Move to Trash</MenuItem>
             </Popover>
           )}
         </div>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { trashTask } from '../lib/undo'
 import { useWS } from '../lib/context'
 import * as A from '../lib/actions'
 import { nativeAction } from '../lib/api'
@@ -114,7 +115,7 @@ export function Peek() {
             <MenuItem onClick={() => { closeMore(); nativeAction('breakDown', { id: task.id }) }}>🪜 Break it down…</MenuItem>
             <MenuItem onClick={async () => { closeMore(); await A.update(task.id, { 'left-off': prompt('Where did you leave off?', task['left-off'] ?? '') ?? task['left-off'] ?? '' }); refresh() }}>🔖 Where I left off…</MenuItem>
             <div className="mdiv" />
-            <MenuItem onClick={async () => { closeMore(); await A.trash(task.id); openPeek(null); refresh(); toast('Moved to Trash') }}>🗑 Move to Trash</MenuItem>
+            <MenuItem onClick={() => { closeMore(); void trashTask(ws, task) }}>🗑 Move to Trash</MenuItem>
           </Popover>
         )}
       </div>

@@ -23,7 +23,7 @@ import { iconFor } from '../lib/icons'
 import * as L from '../lib/lists'
 import type { PageDoc, PageFull, Task } from '../lib/types'
 import { AddCoverButton, Cover } from '../components/Cover'
-import { PageDatabases } from '../components/Database'
+import { DatabaseBlock, PageDatabases } from '../components/Database'
 import { usePop } from '../components/Popover'
 import { IconGlyph, IconPicker } from '../components/IconPicker'
 import { Empty, Ring, TaskList } from '../components/TaskRow'
@@ -45,6 +45,25 @@ const TasksBlock = createReactBlockSpec(
   { render: ({ block, editor }) => <LinkedTasks projectId={block.props.projectId} onPick={id => editor.updateBlock(block, { props: { projectId: id } })} /> }
 )
 
+/** A database placed in the page (a table, board, calendar… that agents can fill in). */
+const DbBlock = createReactBlockSpec(
+  { type: 'database', propSchema: { dbId: { default: '' } }, content: 'none' },
+  {
+    render: ({ block, editor }) => <DatabaseBlock dbId={block.props.dbId} locked={!editor.isEditable} onRemove={() => editor.removeBlocks([block])} />,
+    // What the page's Markdown (what agents read) says in its place.
+    toExternalHTML: ({ block }) => <p>▦ Database (id {block.props.dbId}): read it with MAC_DATABASE_READ</p>
+  }
+)
+
+/** The database blocks in a page body, and whether the body is nothing else (a full-page database). */
+function databasesIn(doc: { type: string; props?: unknown; content?: unknown; children?: unknown[] }[]) {
+  const ids: string[] = []
+  const walk = (bs: typeof doc) => bs.forEach(b => { if (b.type === 'database') ids.push((b.props as { dbId: string }).dbId); walk((b.children ?? []) as typeof doc) })
+  walk(doc)
+  const only = ids.length === 1 && doc.every(b => b.type === 'database' || (b.type === 'paragraph' && !(b.content as unknown[] | undefined)?.length && !b.children?.length))
+  return { ids, only }
+}
+
 /** @Agent in a page: the line it's on goes to that agent, who answers on the page. */
 const Mention = createReactInlineContentSpec(
   { type: 'mention', propSchema: { agent: { default: 'Work' }, sent: { default: 'no' } }, content: 'none' },
@@ -55,7 +74,7 @@ const Mention = createReactInlineContentSpec(
   ) }
 )
 
-const schema = BlockNoteSchema.create({ blockSpecs: { ...defaultBlockSpecs, ...editorBlockSpecs, page: PageBlock(), tasks: TasksBlock() }, inlineContentSpecs: { ...defaultInlineContentSpecs, ...editorInlineSpecs, mention: Mention }, styleSpecs: { ...defaultStyleSpecs, ...editorStyleSpecs } })
+const schema = BlockNoteSchema.create({ blockSpecs: { ...defaultBlockSpecs, ...editorBlockSpecs, page: PageBlock(), tasks: TasksBlock(), database: DbBlock() }, inlineContentSpecs: { ...defaultInlineContentSpecs, ...editorInlineSpecs, mention: Mention }, styleSpecs: { ...defaultStyleSpecs, ...editorStyleSpecs } })
 type Editor = typeof schema.BlockNoteEditor
 
 function PageLink({ id }: { id: string }) {
@@ -113,6 +132,9 @@ export function Page({ id }: { id: string }) {
   const [full, setFull] = useState<PageFull | null>(null)
   const [missing, setMissing] = useState(false)
   const summary = state.pages.find(p => p.id === id)
+  // Databases placed in the body as blocks (the rest show under it); null until the editor has filled.
+  const [inBody, setInBody] = useState<{ ids: string[]; only: boolean } | null>(null)
+  useEffect(() => setInBody(null), [id])
   const style = ((state.meta?.pageStyle as Record<string, PageStyle> | undefined) ?? {})[id] ?? {}
 
   useEffect(() => {
@@ -138,7 +160,7 @@ export function Page({ id }: { id: string }) {
   return (
     <>
       <Cover coverKey={'page:' + id} />
-      <div className={`page ${summary.cover ? '' : 'nocover'} f-${style.font ?? 'default'} ${style.small ? 'small-text' : ''}`}>
+      <div className={`page ${summary.cover ? '' : 'nocover'} ${inBody?.only ? 'xdb-fullpage' : ''} f-${style.font ?? 'default'} ${style.small ? 'small-text' : ''}`}>
         <div className="page-head">
           <PageIcon icon={summary.icon} onPick={icon => patch({ icon })} />
           <div className="title-tools">
@@ -151,8 +173,9 @@ export function Page({ id }: { id: string }) {
           </h1>
           <div className="muted page-meta" style={{ fontSize: 12.5, marginTop: 4 }}>Edited {ago(summary.modified)}{summary['modified-by'] ? ` by ${summary['modified-by']}` : ''}{style.locked ? ' · 🔒 Locked' : ''}<CommentsSummary /></div>
         </div>
-        <PageEditor key={id + ':' + full.modified} page={full} locked={!!style.locked} />
-        <PageDatabases pageId={id} locked={!!style.locked} />
+        <PageEditor key={id + ':' + full.modified} page={full} locked={!!style.locked}
+          onDatabases={d => setInBody(x => (x && x.only === d.only && x.ids.join() === d.ids.join() ? x : d))} />
+        <PageDatabases pageId={id} locked={!!style.locked} skip={inBody?.ids ?? null} />
         <Backlinks pageId={id} />
       </div>
     </>
@@ -160,7 +183,11 @@ export function Page({ id }: { id: string }) {
 }
 
 /** onSave replaces the page save (a database row's page saves to its row). */
-export function PageEditor({ page, locked, onSave }: { page: PageFull; locked: boolean; onSave?: (blocks: unknown[], markdown: string) => Promise<unknown> }) {
+export function PageEditor({ page, locked, onSave, onDatabases }: {
+  page: PageFull; locked: boolean; onSave?: (blocks: unknown[], markdown: string) => Promise<unknown>
+  /** The database blocks in the body, after it fills and on every change. */
+  onDatabases?: (d: { ids: string[]; only: boolean }) => void
+}) {
   const { state, refresh, nav } = useWS()
   const dark = useDark(state.preferences.appearance)
   const timer = useRef<number | undefined>(undefined)
@@ -201,9 +228,11 @@ export function PageEditor({ page, locked, onSave }: { page: PageFull; locked: b
     if (missing.length) editor.insertBlocks(missing.map(c => ({ type: 'page', props: { pageId: c.id } })), editor.document[editor.document.length - 1], 'after')
     // Comments: load this page's threads; ones an agent started get their highlight.
     if (isPage) void threadStore.load(page.id).then(() => { if (!locked) anchorThreads(editor as never) })
+    onDatabases?.(databasesIn(editor.document))
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = () => {
+    onDatabases?.(databasesIn(editor.document))
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(async () => {
       await sendMentions()
@@ -268,8 +297,20 @@ export function PageEditor({ page, locked, onSave }: { page: PageFull; locked: b
     ...getDefaultReactSlashMenuItems(editor),
     ...editorSlashItems(editor as never, { pageId: isPage ? page.id : undefined }),
     ...(onSave ? [] : [{ title: 'Page', subtext: 'Embed a sub-page inside this page', aliases: ['page', 'subpage', 'doc'], group: 'Basic blocks', icon: <span>📄</span>, onItemClick: newSubPage },
-    { title: 'Database', subtext: 'A table with your own columns; agents can fill it in', aliases: ['database', 'db', 'table', 'tracker'], group: 'Things', icon: <span>▦</span>,
-      onItemClick: async () => { await api('POST', '/databases', { page: page.id, title: '' }); refresh() } }]),
+    { title: 'Database', subtext: 'A table, board or calendar here; agents can fill it in', aliases: ['database', 'db', 'table', 'tracker', 'inline', 'board', 'kanban', 'calendar'], group: 'Things', icon: <span>▦</span>,
+      onItemClick: async () => {
+        const d = await api<{ id: string }>('POST', '/databases', { page: page.id, title: '' })
+        insertOrUpdateBlockForSlashMenu(editor, { type: 'database', props: { dbId: d.id } })
+        save(); refresh()
+      } },
+    { title: 'Database – full page', subtext: 'A new page that is a database', aliases: ['database', 'db', 'fullpage', 'full page'], group: 'Things', icon: <span>▦</span>,
+      onItemClick: async () => {
+        const child = await api<PageDoc>('POST', '/pages', { title: 'Untitled database', parent: page.id })
+        const d = await api<{ id: string }>('POST', '/databases', { page: child.id, title: 'Untitled database' })
+        await api('PATCH', `/pages/${child.id}`, { blocks: [{ type: 'database', props: { dbId: d.id } }], markdown: `▦ Database (id ${d.id})` })
+        insertOrUpdateBlockForSlashMenu(editor, { type: 'page', props: { pageId: child.id } })
+        save(); refresh()
+      } }]),
     { title: 'Linked to-dos', subtext: 'Show a project’s to-dos, live', aliases: ['tasks', 'todos'], group: 'Things', icon: <span>☑️</span>,
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'tasks', props: { projectId: '' } }) }
   ], query), [editor]) // eslint-disable-line react-hooks/exhaustive-deps

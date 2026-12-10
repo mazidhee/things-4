@@ -1,4 +1,4 @@
-import { api } from '../lib/api'
+import { api, nativeAction } from '../lib/api'
 import { iconFor } from '../lib/icons'
 import { useEffect, useState } from 'react'
 import { plain, subscribe } from '../chat/plain'
@@ -67,15 +67,19 @@ export function Inbox() {
           verb={c.kind === 'question' ? (c.answered ? 'asked' : 'asked you on') : c.kind === 'update' ? 'updated' : 'commented on'}
           task={task!} text={c.text} when={c.created} ask={c.kind === 'question' && !c.answered} unread={unread} />
       })),
-    ...chats.map(m => ({
-      key: m.id, created: m.created, question: m.asking,
+    // One card per agent: its latest message, with how many came before it (five "School wrote to
+    // you" cards in a row said less than one).
+    ...PERSONAS.map(p => chats.filter(m => m.persona === p).sort((a, b) => b.created.localeCompare(a.created)))
+      .filter(list => list.length).map(([m, ...rest]) => ({ m, newer: rest.filter(r => r.created > readAt).length, more: rest.length, asking: m.asking || rest.some(r => r.asking && r.created > readAt) }))
+      .map(({ m, more, newer, asking }) => ({
+      key: m.id, created: m.created, question: asking,
       render: (unread: boolean) => (
         <div key={m.id} className={`it ${unread ? 'unread' : ''}`} onClick={() => nav(`agent:${m.persona}` as never)}>
           <Face who={m.persona} size="l" />
           <div className="ib2">
-            <div className="l1"><b>{m.persona}</b> {m.asking ? 'is asking you' : 'wrote to you'}</div>
+            <div className="l1"><b>{m.persona}</b> {asking ? 'is asking you' : 'wrote to you'}</div>
             <div className={`q ${m.asking ? 'ask' : ''}`}>{m.text}</div>
-            <div className="l2">Chat · {ago(m.created)}</div>
+            <div className="l2">Chat · {ago(m.created)}{more > 0 && ` · ${unread && newer ? `${newer} more new` : `${more} earlier`} message${(unread && newer ? newer : more) === 1 ? '' : 's'}`}</div>
           </div>
         </div>
       )
@@ -88,6 +92,7 @@ export function Inbox() {
   const captured = visible(L.inbox(state), justDone, state.tasks)
   const questions = updates.filter(u => u.question)
   const shown = sub === 'q' ? questions : sub === 'u' ? updates.filter(u => !u.question) : updates
+  const [adding, setAdding] = useState(0)
   return (
     <div className="page nocover">
       <div className="page-head" style={{ paddingTop: 56 }}>
@@ -100,7 +105,8 @@ export function Inbox() {
       {tab === 'captured' ? (<>
         <div className="muted" style={{ fontSize: 14, margin: '6px 0 2px' }}>To-dos you captured. Give each a When (⌘S), move it to a project (⇧⌘M), or hand it to an agent.</div>
         {captured.length ? <TaskList tasks={captured} o={{ where: true }} target={{ kind: 'list', list: 'inbox' }} />
-          : <><Empty emoji="📥" title="Inbox zero." text="Add something below, or press ⌃Space from anywhere." /><TaskList tasks={[]} target={{ kind: 'list', list: 'inbox' }} /></>}
+          : <><Empty title="Your Inbox is empty" text="New to-dos wait here until you give them a day or a project. Press ⌃Space in any app to capture one."
+              action={adding ? undefined : { label: 'Add a to-do', run: () => setAdding(n => n + 1) }} /><TaskList tasks={[]} target={{ kind: 'list', list: 'inbox' }} startAdding={adding} hideAddLine /></>}
       </>) : (<>
         <div className="itabs">
           <button className={`vt ${sub === 'all' ? 'on' : ''}`} onClick={() => setSub('all')}>All</button>
@@ -110,7 +116,9 @@ export function Inbox() {
           <button className="vt" onClick={async () => { await api('PATCH', '/ui/meta', { inboxRead: new Date().toISOString() }); refresh() }}>Mark all as read</button>
         </div>
         {shown.length ? shown.map(u => u.render(u.created > readAt))
-          : <div className="muted" style={{ padding: '20px 0' }}>You’re all caught up.</div>}
+          : <Empty title={sub === 'q' ? 'No questions waiting' : 'You’re all caught up'}
+              text="When an agent comments on a to-do, asks you something or writes to you, it shows up here."
+              action={{ label: 'Chat with your agents', run: () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', metaKey: true })) }} />}
       </>)}
     </div>
   )
@@ -152,6 +160,8 @@ export function Tasks() {
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 }>({ key: 'when', dir: 1 })
   const [moreAnchor, openMore, closeMore] = usePop()
   const [tagAnchor, openTags, closeTags] = usePop()
+  const [adding, setAdding] = useState(0)
+  const addOne = { label: 'Add a to-do', run: () => nativeAction('quickEntry') }
   const filter = (ts: Task[]) => (tag ? ts.filter(t => t.tags.includes(tag)) : ts)
   const open = filter(L.todos(state).filter(t => t.status === 'open' && t.type === 'to-do'))
   const persona = (t: Task) => personaOf(t.agent) ?? t.agent ?? ''
@@ -163,7 +173,9 @@ export function Tasks() {
     body = (<>
       <div className="xt-h"><span>You</span><span className="gc">{mine.filter(t => t.status === 'open').length}</span></div>
       {mine.length ? <TaskList tasks={mine} o={{ where: true }} target={{ kind: 'list', list: 'today' }} />
-        : <TaskList tasks={[]} target={{ kind: 'list', list: 'today' }} />}
+        : <><div className="xt-none" data-empty>Nothing for you today{tag ? ` tagged ${tag}` : ''}. Set a to-do’s When to Today, or add one.{' '}
+            {!adding && <button className="xlinkb" onClick={() => setAdding(n => n + 1)}>Add a to-do</button>}</div>
+          <TaskList tasks={[]} target={{ kind: 'list', list: 'today' }} startAdding={adding} hideAddLine /></>}
       <div className="xt-h"><span>Your agents</span><span className="gc">{theirs.filter(t => t.status === 'open').length}</span></div>
       {theirs.length ? theirs.map(t => <AgentRow key={t.id} t={t} />) : <div className="xt-none">Nothing handed to an agent for today. Set a to-do’s Assignee to hand it over.</div>}
     </>)
@@ -182,7 +194,8 @@ export function Tasks() {
     }
     const groups = [['overdue', 'Overdue'], ['today', 'Today'], ['tomorrow', 'Tomorrow'], ['week', 'Next 7 days'], ['later', 'Later'],
       ['anytime', 'Anytime · no date yet'], ['someday', 'Someday'], ['inbox', 'Inbox · not sorted yet']] as const
-    body = groups.map(([k, l]) => {
+    body = !all.length ? <Empty title="No open to-dos" text="To-dos you add show here, grouped by when they’re due: overdue, today, this week, later." action={addOne} />
+      : groups.map(([k, l]) => {
       const ts = all.filter(t => when(t) === k).sort((a, b) => (a['start-date'] ?? a.deadline ?? '').localeCompare(b['start-date'] ?? b.deadline ?? ''))
       return ts.length ? (
         <div key={k}>
@@ -202,14 +215,14 @@ export function Tasks() {
         <button className="xt-h agent" onClick={() => nav('agent:' + a)}><Face who={a} size="s" /><span>{a}</span><span className="gc">{groups.get(a)!.length}</span></button>
         {groups.get(a)!.map(t => <AgentRow key={t.id} t={t} />)}
       </div>
-    )) : <Empty emoji="🤝" title="Nothing handed to an agent." text="Open a to-do and set its Assignee to Work, School, Career or Dee." />
+    )) : <Empty title="Nothing handed to an agent" text="Open a to-do and set its Assignee to Dee, Work, School or Career; it shows here while they work on it." action={{ label: 'Chat with an agent', run: () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', metaKey: true })) }} />
   } else if (view === 'table') {
     const val = (t: Task, k: string): string => k === 'title' ? t.title.toLowerCase() : k === 'when' ? (t.list === 'today' || t.list === 'evening' ? '0' : t['start-date'] ?? (t.bucket === 'someday' ? '~' : 'z'))
       : k === 'project' ? (t.project?.title ?? t.area?.title ?? '~').toLowerCase() : k === 'agent' ? persona(t) || '~' : k === 'deadline' ? t.deadline ?? '~'
       : k === 'priority' ? String(5 - (['none', 'low', 'medium', 'high', 'urgent'].indexOf(t.priority ?? 'none'))) : ''
     const rows = [...open].sort((a, b) => val(a, sort.key).localeCompare(val(b, sort.key)) * sort.dir)
     const th = (k: string, l: string) => <th key={k} onClick={() => setSort(s => ({ key: k, dir: s.key === k ? (s.dir === 1 ? -1 : 1) : 1 }))}><span className="h">{l}{sort.key === k ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}</span></th>
-    body = (
+    body = !rows.length ? <Empty title="No open to-dos" text="Every open to-do shows here as a row you can sort by name, date, project or priority." action={addOne} /> : (
       <div className="tbl-wrap">
         <table className="tbl xt-tbl">
           <thead><tr>{th('title', 'Name')}{th('when', 'When')}{th('project', 'Project')}{th('agent', 'Assignee')}{th('deadline', 'Deadline')}{th('priority', 'Priority')}</tr></thead>
@@ -234,16 +247,16 @@ export function Tasks() {
     list.forEach(t => { const k = t['completed-at']?.slice(0, 10) ?? ''; byDay.set(k, [...(byDay.get(k) ?? []), t]) })
     body = list.length ? [...byDay.entries()].map(([d, ts]) => (
       <div key={d}><div className="tg-h sub">{d ? relativeDay(d, true) : 'Earlier'}<span className="gc">{ts.length}</span></div><TaskList tasks={ts} o={{ where: true }} /></div>
-    )) : <Empty emoji="📗" title="Nothing done yet." text="Completed and canceled to-dos end up here." />
+    )) : <Empty title="Nothing done yet" text="Completed and canceled to-dos end up here, newest first, like Things’ Logbook." action={{ label: 'See today’s to-dos', run: () => setView('today') }} />
   } else if (view === 'trash') {
     const list = L.trashed(state)
-    body = list.length ? <TaskList tasks={list} /> : <Empty emoji="🗑️" title="Trash is empty." />
+    body = list.length ? <TaskList tasks={list} /> : <Empty title="The Trash is empty" text="To-dos and projects you delete wait here. Open one to put it back." action={{ label: 'See today’s to-dos', run: () => setView('today') }} />
   } else {
     const people = new Map<string, Task[]>()
     open.forEach(t => { for (const who of [t.person, t.state === 'waiting' ? t['waiting-on'] : undefined]) if (who) people.set(who, [...(people.get(who) ?? []), t]) })
     body = people.size ? [...people.entries()].sort((a, b) => b[1].length - a[1].length).map(([who, ts]) => (
       <div key={who}><div className="tg-h">{who}<span className="gc">{ts.length}</span></div><TaskList tasks={ts} o={{ where: true }} /></div>
-    )) : <Empty emoji="👥" title="No one here yet." text="Set For or Waiting on a person and they appear here." />
+    )) : <Empty title="No one here yet" text="Open a to-do and set For or Waiting on to a person; they appear here with everything you owe each other." />
   }
 
   const tags = [...new Set(L.todos(state).filter(t => t.status === 'open').flatMap(t => shownTags(t)))].sort()
@@ -323,7 +336,7 @@ function Grouped({ tasks, view }: { tasks: Task[]; view: 'anytime' | 'someday' }
     const ts = tasks.filter(t => t['project-id'] === p.id)
     if (ts.length) groups.push({ key: p.id, title: p.title, to: 'project:' + p.id, tasks: ts })
   }
-  if (!tasks.length) return <Empty emoji={view === 'anytime' ? '🗂️' : '📦'} title={view === 'anytime' ? 'Nothing here.' : 'Someday is empty.'} />
+  if (!tasks.length) return <GroupedEmpty view={view} />
   return (<>
     <TaskList tasks={loose} target={{ kind: 'list', list: view }} />
     {groups.map(g => (
@@ -335,25 +348,44 @@ function Grouped({ tasks, view }: { tasks: Task[]; view: 'anytime' | 'someday' }
   </>)
 }
 
+/** Anytime (Mine) and Someday with nothing in them: what belongs there, and add one in place. */
+function GroupedEmpty({ view }: { view: 'anytime' | 'someday' }) {
+  const [adding, setAdding] = useState(0)
+  return (<>
+    {view === 'anytime'
+      ? <Empty title="Nothing on your list" text="Your own open to-dos (not handed to an agent) show here, grouped by area and project." action={adding ? undefined : { label: 'Add a to-do', run: () => setAdding(n => n + 1) }} />
+      : <Empty title="Someday is empty" text="Park things you might do one day here, so they stay out of Today until you’re ready." action={adding ? undefined : { label: 'Add a Someday to-do', run: () => setAdding(n => n + 1) }} />}
+    <TaskList tasks={[]} target={{ kind: 'list', list: view }} startAdding={adding} hideAddLine />
+  </>)
+}
+
 export function Upcoming() {
+  const [dayAdd, setDayAdd] = useState<Record<string, number>>({})
   const { state } = useWS()
   const list = L.upcoming(state)
   const days = Array.from({ length: 7 }, (_, i) => addDays(startOfToday(), i + 1))
   const later = list.filter(t => t['start-date'] && parseDay(t['start-date']) > days[6])
+  const [adding, setAdding] = useState(0)
+  const nothing = !list.length && !state.events.some(e => new Date(e.start) >= days[0])
   const months = new Map<string, Task[]>()
   later.forEach(t => { const d = parseDay(t['start-date']!); const k = `${MONTHS[d.getMonth()]} ${d.getFullYear()}`; months.set(k, [...(months.get(k) ?? []), t]) })
   return (
     <div className="page nocover">
       <PageHead icon="" title="Upcoming" sub="Scheduled to-dos and events, by the day they start." />
+      {nothing && <Empty title="Nothing scheduled" text="Give a to-do a start date and it shows here on that day, next to your calendar events." action={adding ? undefined : { label: 'Add one for tomorrow', run: () => setAdding(n => n + 1) }} />}
       {days.map((d, i) => {
         const key = dayString(d)
         const ts = list.filter(t => t['start-date'] === key)
         const evs = state.events.filter(e => dayString(new Date(e.start)) === key)
+        // A day with nothing on it is one quiet line; its + opens the add line there.
+        const empty = !ts.length && !evs.length && !(dayAdd[key] || (i === 0 && adding))
         return (
-          <div key={key}>
-            <div className="tg-h"><span className="num">{d.getDate()}</span>{i === 0 ? 'Tomorrow' : WD[d.getDay()]}</div>
-            <EventStrip events={evs} />
-            <TaskList tasks={ts} target={{ kind: 'date', day: key }} addLabel="New" />
+          <div key={key} className={empty ? 'up-empty' : undefined}>
+            <div className="tg-h"><span className="num">{d.getDate()}</span>{i === 0 ? 'Tomorrow' : WD[d.getDay()]}
+              {empty && <><span className="up-none">Nothing planned</span><button className="up-add" title="Add a to-do on this day" onClick={() => setDayAdd(x => ({ ...x, [key]: (x[key] ?? 0) + 1 }))}>+</button></>}
+            </div>
+            {!empty && <EventStrip events={evs} />}
+            {!empty && <TaskList tasks={ts} target={{ kind: 'date', day: key }} addLabel="New" startAdding={dayAdd[key] || (i === 0 ? adding : undefined)} />}
           </div>
         )
       })}
@@ -365,12 +397,13 @@ export function Upcoming() {
 }
 
 export function TagPage({ tag }: { tag: string }) {
-  const { state } = useWS()
+  const { state, nav } = useWS()
   const list = L.todos(state).filter(t => t.status === 'open' && t.tags.includes(tag))
   return (
     <div className="page nocover">
       <PageHead icon="" title={tag} sub={`${list.length} open`} />
-      <TaskList tasks={list} o={{ where: true }} />
+      {list.length ? <TaskList tasks={list} o={{ where: true }} />
+        : <Empty title={`Nothing tagged ${tag}`} text={`Open to-dos tagged ${tag} show here. Open a to-do and add the tag in its Tags field.`} action={{ label: 'Go to Tasks', run: () => nav('tasks') }} />}
     </div>
   )
 }

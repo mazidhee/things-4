@@ -718,6 +718,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     @objc private func showShortcuts() {
+        // The workspace design lists its own shortcuts in a sheet.
+        if MainWindowController.shared.showsWorkspace {
+            MainWindowController.shared.showWindow(nil)
+            MainWindowController.shared.workspace.webView.evaluateJavaScript("window.__thingsShortcuts && window.__thingsShortcuts()")
+            return
+        }
         ShortcutsWindowController.shared.showWindow(nil)
         ShortcutsWindowController.shared.window?.makeKeyAndOrderFront(nil)
     }

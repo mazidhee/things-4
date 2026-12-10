@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { trashMany } from '../lib/undo'
+import { markOnboarding } from '../lib/onboarding'
 import { useWS } from '../lib/context'
 import { isEngine, PERSONA_ROLE, PERSONAS, personaOf } from '../lib/agents'
-import { api } from '../lib/api'
 import { iconFor } from '../lib/icons'
 import type { Task } from '../lib/types'
 import { Face } from '../components/Face'
@@ -207,7 +208,10 @@ function ResultCard({ tasks, worked }: { tasks: Task[]; worked: string[] }) {
   // Nothing to undo or list: one quiet line, not a card.
   if (!tasks.length) return <div className="xm-did"><Icon name="check" size={12} />{worked.join(' · ')}</div>
   const undo = async () => {
-    try { for (const t of tasks) await api('DELETE', `/tasks/${t.id}`); setUndone(true); refresh(); toast('Moved to Trash') } catch { toast('Couldn’t undo that') }
+    try {
+      setUndone(true)
+      await trashMany({ refresh, toast }, tasks, `Moved ${tasks.length === 1 ? 'the to-do' : `${tasks.length} to-dos`} to the Trash`, () => setUndone(false))
+    } catch { setUndone(false); toast('Couldn’t undo that') }
   }
   const head = tasks.length ? `Created ${tasks.length} to-do${tasks.length === 1 ? '' : 's'}` : worked[0]
   return (
@@ -435,7 +439,8 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
   thread?: string | null
   onThread?: (t: { id: string; title: string }) => void
 }) {
-  const { state: ws, toast } = useWS()
+  const wsAll = useWS()
+  const { state: ws, toast } = wsAll
   const [agentId, setAgentId] = useState<string | null | undefined>(undefined)
   const [chat, setChat] = useState<ChatState | null>(null)
   const [past, setPast] = useState<Message[] | null>(null)
@@ -448,15 +453,29 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
   useEffect(() => {
     if (where !== 'panel') return
     const take = () => {
-      const w = window as unknown as { __thingsAsk?: { agent: string; text: string } }
-      if (w.__thingsAsk?.agent !== agent) return
-      setDraft(w.__thingsAsk.text); w.__thingsAsk = undefined
+      const w = window as unknown as { __thingsAsk?: { agent: string; text: string; files?: File[]; send?: boolean }; __thingsDryRun?: boolean; __thingsSent?: string[] }
+      const ask = w.__thingsAsk
+      if (ask?.agent !== agent) return
+      w.__thingsAsk = undefined
+      // Files handed over (dropped on a database) are attached; `send` sends it straight away.
+      if (ask.files?.length || ask.send) {
+        if (w.__thingsDryRun) { (w.__thingsSent ??= []).push(`${agent}: ${ask.text} [${(ask.files ?? []).map(f => f.name).join(', ')}]`); return }
+        setDraft(ask.text)
+        void (async () => {
+          await addFilesRef.current(ask.files ?? [])
+          if (ask.send) setAutoSend(true)
+        })()
+        return
+      }
+      setDraft(ask.text)
     }
     take()
     window.addEventListener('things:ask-ready', take)
     return () => window.removeEventListener('things:ask-ready', take)
   }, [agent, where])
   const [files, setFiles] = useState<Array<{ id: string; name: string }>>([])
+  const [autoSend, setAutoSend] = useState(false)
+  const addFilesRef = useRef<(list: File[]) => Promise<void>>(async () => {})
   const [sending, setSending] = useState(false)
   const [mentions, setMentions] = useState<ChatContext[]>([])
   const [skipped, setSkipped] = useState<string[]>([])
@@ -571,6 +590,7 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
     if (!text && !files.length) return
     const ids = files.map(f => f.id)
     setDraft(''); setFiles([])
+    markOnboarding(wsAll, 'talked')
     if (!(await send(text, { attachmentIds: ids }))) { setDraft(text) }
   }
   const addFiles = async (list: File[]) => {
@@ -578,6 +598,13 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
       try { const a = await plain.upload(f); setFiles(x => [...x, { id: a.id, name: f.name }]) } catch (e) { toast(e instanceof Error ? e.message : 'Couldn’t attach that.') }
     }
   }
+  addFilesRef.current = addFiles
+  // A message handed over with `send` goes once the chat has loaded (and its files are attached).
+  useEffect(() => {
+    if (!autoSend || !chat || agentId === undefined || sending) return
+    setAutoSend(false)
+    void submit()
+  }, [autoSend, chat, agentId, sending]) // eslint-disable-line react-hooks/exhaustive-deps
   const attach = () => {
     const input = document.createElement('input')
     input.type = 'file'; input.multiple = true
@@ -632,6 +659,7 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
         {!messages.length && !live.length ? (
           <div className="xm-empty">
             {where === 'panel' && <><Face who={agent} size="l" /><h3>{agent}</h3><p>{PERSONA_ROLE[agent] ?? ''}</p></>}
+            <p className="xm-first">No messages yet. Pick a starter or type below: {agent} can read your to-dos, pages and calendar, and add to them.</p>
             <div className="xm-starts">{(starts[agent] ?? []).map(s => <button key={s} onClick={() => setDraft(s.endsWith('…') ? s.slice(0, -1) : s)}><Icon name="chev" size={12} /> {s}</button>)}</div>
           </div>
         ) : messages.map((m, i) => {

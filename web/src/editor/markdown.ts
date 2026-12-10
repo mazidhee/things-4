@@ -266,6 +266,9 @@ function parsePlain(editor: MDEditor, md: string, opts: { subPagesOf?: string })
       const id = String((content[0] as Inline).props?.pageId)
       if (pageById(id)?.parent === opts.subPagesOf) return { type: 'page', props: { pageId: id }, children: kids }
     }
+    // A database's line ("▦ Database (id …)") is the database itself.
+    const db = b.type === 'paragraph' && Array.isArray(content) && content.length === 1 ? /^▦ Database \(id ([\w-]+)\)/.exec((content[0] as Inline).text ?? '') : null
+    if (db) return { type: 'database', props: { dbId: db[1] }, children: kids }
     if (b.type === 'table' && b.content && typeof b.content === 'object') {
       const t = b.content as { rows: { cells: unknown[] }[] }
       return { ...b, content: { ...t, rows: t.rows.map(r => ({ ...r, cells: r.cells.map(cell => Array.isArray(cell) ? restore(cell) : (cell && typeof cell === 'object' && 'content' in cell ? { ...cell, content: restore((cell as { content: unknown }).content) } : cell)) })) }, children: kids }
