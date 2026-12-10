@@ -26,6 +26,11 @@ if [ -d icon/AppIcon.icon ] && xcrun --find actool >/dev/null 2>&1 && xcrun acto
   else
     echo "   actool couldn't compile icon/AppIcon.icon: using the flat icon only"
   fi
+elif [ -f icon/prebuilt/Assets.car ]; then
+  # Compiled on GitHub's Xcode (.github/workflows/icon.yml): rerun it after changing icon/AppIcon.icon.
+  rm -rf build/icon-car && mkdir -p build/icon-car && cp icon/prebuilt/* build/icon-car/
+  ICON_CAR=build/icon-car
+  echo "   layered icon from icon/prebuilt (compiled with Xcode on GitHub)"
 else
   echo "   no actool (Xcode): using the flat icon only (macOS still tints it for Clear and Tinted)"
 fi
