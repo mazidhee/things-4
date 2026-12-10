@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { exportMarkdown, exportPDF } from '../editor/PageExtras'
+import { editorEnv } from '../editor/env'
 import { api, nativeAction } from '../lib/api'
 import { HistoryModal } from './History'
 
-export type PageStyle = { font?: 'default' | 'serif' | 'mono'; small?: boolean; locked?: boolean }
+export type PageStyle = { font?: 'default' | 'serif' | 'mono'; small?: boolean; locked?: boolean; wide?: boolean }
 import { favorites, iconFor } from '../lib/icons'
 import { useWS } from '../lib/context'
 import { addDays, dayString, MO, relativeDay, startOfToday, timeOf, WD } from '../lib/dates'
@@ -13,7 +15,22 @@ import { PageActivity } from './PageActivity'
 import { MenuItem, Popover, usePop } from './Popover'
 
 export function TopBar({ onMenu, onAsk, chatOpen }: { onMenu: () => void; onAsk: () => void; chatOpen: boolean }) {
-  const { state, page, nav, refresh, isWide, setWide, sidebarHidden, toggleSidebar } = useWS()
+  const { state, page, nav, refresh, isWide, setWide, sidebarHidden, toggleSidebar, toast } = useWS()
+  // The Mac app reports back on exports and imports.
+  useEffect(() => {
+    const w = window as unknown as { __thingsNativeDone?: (r: Record<string, unknown>) => void; __thingsLastNative?: Record<string, unknown> }
+    w.__thingsNativeDone = r => {
+      w.__thingsLastNative = r
+      if (r.cancelled) return
+      if (!r.ok) { toast(String(r.error ?? 'That didn’t work.')); return }
+      if (r.action === 'importNotion') {
+        refresh()
+        toast(`Imported ${r.pages} page${r.pages === 1 ? '' : 's'}${r.databases ? ` and ${r.databases} database${r.databases === 1 ? '' : 's'}` : ''} from Notion`)
+        if (r.page) nav('page:' + r.page)
+      } else toast(`Saved ${String(r.path ?? '').split('/').pop()}`)
+    }
+    return () => { if (w.__thingsNativeDone) w.__thingsNativeDone = undefined }
+  }, [toast, nav, refresh])
   const [cal, , closeCal] = usePop()
   const [more, openMore, closeMore] = usePop()
   const favs = favorites(state)
@@ -72,6 +89,10 @@ export function TopBar({ onMenu, onAsk, chatOpen }: { onMenu: () => void; onAsk:
           {pageDoc && <>
             <MenuItem checked={!!style.locked} onClick={() => { closeMore(); setStyle({ locked: !style.locked }) }}>🔒 Lock page</MenuItem>
             <MenuItem onClick={() => { closeMore(); setHistory(true) }}>🕘 Page history</MenuItem>
+            <div className="mdiv" />
+            <MenuItem onClick={() => { closeMore(); exportPDF(pageDoc.title) }}>📄 Export as PDF…</MenuItem>
+            <MenuItem onClick={() => { closeMore(); if (editorEnv.editor) exportMarkdown(editorEnv.editor as never, pageDoc.title) }}>⬇︎ Export as Markdown…</MenuItem>
+            <MenuItem onClick={() => { closeMore(); nativeAction('importNotion', { section: pageDoc.section }) }}>📥 Import from Notion…</MenuItem>
           </>}
           <MenuItem hint="⌘\\" onClick={() => { closeMore(); toggleSidebar() }}>{sidebarHidden ? '◧ Show sidebar' : '◧ Hide sidebar'}</MenuItem>
           <MenuItem hint="⌃⌘F" onClick={() => { closeMore(); nativeAction('fullscreen') }}>⛶ Full screen</MenuItem>

@@ -1,0 +1,142 @@
+/* Page editor: Things 4's own blocks (callouts, columns, equations, contents), page links,
+   comments, backlinks and the floating outline. Colours come from the app's tokens, so light
+   and dark both follow the theme. */
+
+/* ---------- Page links ---------- */
+.xplink{display:inline-flex;align-items:baseline;gap:3px;padding:0 2px;margin:0 1px;border-radius:4px;cursor:pointer;color:var(--fg);white-space:normal;line-height:1.4}
+.xplink:hover{background:var(--hover2)}
+.xplink .ic{display:inline-grid;place-items:center;align-self:center;width:18px;height:18px;color:var(--fg2);flex:none}
+.xplink .ic .xglyph-img{border-radius:3px}
+.xplink .t{text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px;text-decoration-thickness:1px;font-weight:500}
+.xplink:hover .t{text-decoration-color:var(--fg2)}
+.xplink.gone{color:var(--fg3);cursor:default}
+.xplink.gone .t{text-decoration:line-through}
+.xpick-ic{display:grid;place-items:center;width:20px;height:20px;color:var(--fg2);font-size:15px}
+.xslash-ic{display:grid;place-items:center;width:100%;height:100%;font-size:17px;color:var(--fg2);font-family:var(--font)}
+
+/* ---------- Callout ---------- */
+.page-editor .bn-block:has(> .react-renderer > [data-content-type="callout"]){--xc:var(--gray-bg);background:transparent!important;margin:4px 0}
+.page-editor .bn-block[data-background-color="brown"]:has(> .react-renderer > [data-content-type="callout"]){--xc:var(--brown-bg)}
+.page-editor .bn-block[data-background-color="red"]:has(> .react-renderer > [data-content-type="callout"]){--xc:var(--red-bg)}
+.page-editor .bn-block[data-background-color="orange"]:has(> .react-renderer > [data-content-type="callout"]){--xc:var(--orange-bg)}
+.page-editor .bn-block[data-background-color="yellow"]:has(> .react-renderer > [data-content-type="callout"]){--xc:var(--yellow-bg)}
+.page-editor .bn-block[data-background-color="green"]:has(> .react-renderer > [data-content-type="callout"]){--xc:var(--green-bg)}
+.page-editor .bn-block[data-background-color="blue"]:has(> .react-renderer > [data-content-type="callout"]){--xc:var(--blue-bg)}
+.page-editor .bn-block[data-background-color="purple"]:has(> .react-renderer > [data-content-type="callout"]){--xc:var(--purple-bg)}
+.page-editor .bn-block[data-background-color="pink"]:has(> .react-renderer > [data-content-type="callout"]){--xc:var(--pink-bg)}
+.page-editor [data-content-type="callout"]{width:100%;border-radius:6px;background:var(--xc,var(--gray-bg))!important;padding:14px 16px 14px 12px}
+.page-editor [data-content-type="callout"] .xcallout{display:flex;align-items:flex-start;gap:10px;width:100%}
+.xcallout-ic{display:grid;place-items:center;width:26px;height:26px;margin-top:-1px;border-radius:5px;flex:none;cursor:pointer;user-select:none;font-size:19px;line-height:1}
+.xcallout-ic:hover{background:var(--hover2)}
+.xcallout-text{flex:1;min-width:0}
+/* A callout's nested blocks sit inside its box. */
+.page-editor .bn-block:has(> .react-renderer > [data-content-type="callout"]) > .bn-block-group{margin:0;padding:0 16px 12px 48px;border-radius:0 0 6px 6px;background:var(--xc)}
+.page-editor .bn-block:has(> .react-renderer > [data-content-type="callout"] ) > .react-renderer:has(+ .bn-block-group) > [data-content-type="callout"]{border-radius:6px 6px 0 0;padding-bottom:6px}
+
+/* ---------- Columns ---------- */
+.page-editor .xcols{display:flex;gap:0;width:100%;margin:2px 0}
+.page-editor .xcols .node-column,.page-editor .xcols .xcol{flex:1 1 0;min-width:0}
+.page-editor .xcol{padding:0 23px;position:relative;height:100%}
+.page-editor .xcols .node-column:first-child .xcol{padding-left:0}
+.page-editor .xcols .node-column:last-child .xcol{padding-right:0}
+.page-editor .xcols .node-column + .node-column .xcol::before{content:'';position:absolute;left:-1px;top:6px;bottom:6px;width:2px;border-radius:1px;background:transparent;transition:background .15s}
+.page-editor .xcols:hover .node-column + .node-column .xcol::before{background:var(--line)}
+
+/* ---------- Equations ---------- */
+.xeq-block{width:100%;position:relative}
+.xeq-view{padding:10px 8px;border-radius:4px;cursor:pointer;text-align:center;overflow-x:auto;overflow-y:hidden;min-height:24px}
+.xeq-view:hover,.xeq-block.open .xeq-view{background:var(--hover)}
+.xeq-view .katex-display{margin:4px 0}
+.xeq-view .katex{font-size:1.18em;color:var(--fg)}
+.xeq-empty{display:inline-flex;align-items:center;gap:8px;color:var(--fg3);font-size:14px}
+.xeq-block .xeq-empty{width:100%;justify-content:flex-start;padding:4px 2px}
+.xeq-empty b{font-weight:500;font-family:var(--mono)}
+.xeq-inline{display:inline;padding:0 2px;border-radius:3px;cursor:pointer}
+.xeq-inline:hover,.xeq-inline.open{background:var(--hover2)}
+.xeq-inline .katex{font-size:1.05em;color:var(--fg)}
+.xeq-inline .xeq-empty{font-size:.9em;padding:1px 4px;background:var(--hover);border-radius:3px}
+.xeq-src{display:flex;gap:8px;align-items:flex-end;padding:8px;background:var(--menu);border-radius:8px;box-shadow:var(--shadow);font-size:14px}
+.xeq-src.block{margin:6px 0 4px}
+.xeq-src.inline{position:fixed;z-index:60;width:360px}
+.xeq-src textarea{flex:1;resize:none;min-height:32px;border:0;outline:0;border-radius:5px;padding:6px 8px;background:var(--hover);box-shadow:inset 0 0 0 1px var(--line);font:13.5px/1.5 var(--mono);color:var(--fg)}
+.xeq-src textarea:focus{box-shadow:inset 0 0 0 1px var(--accent),0 0 0 3px rgba(35,131,226,.18)}
+.xeq-src .done{height:30px;padding:0 10px;border-radius:6px;background:var(--accent);color:#fff;font-size:13px;font-weight:500;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.xeq-src .done kbd{font:inherit;opacity:.75;font-size:12px}
+
+/* ---------- Table of contents ---------- */
+.xtoc{width:100%;display:flex;flex-direction:column;padding:2px 0}
+.xtoc-i{display:block;width:100%;text-align:left;padding-top:3px;padding-bottom:3px;padding-right:4px;border-radius:4px;font-size:14.5px;line-height:1.45;color:var(--fg2);text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px}
+.xtoc-i:hover{background:var(--hover);color:var(--fg)}
+.xtoc-empty{color:var(--fg3);font-size:14px;padding:4px 2px}
+.page-editor .bn-block-outer.xflash > .bn-block > .bn-block-content,.page-editor .xflash{animation:xflash 1.2s ease}
+@keyframes xflash{0%,30%{background:var(--sel)}100%{background:transparent}}
+
+/* ---------- Toggle headings (BlockNote's) ---------- */
+.page-editor .bn-toggle-button{color:var(--fg2);border-radius:4px}
+.page-editor .bn-toggle-button:hover{background:var(--hover2)}
+.page-editor .bn-toggle-add-block-button{color:var(--fg3);font-size:14px}
+
+/* ---------- Comments ---------- */
+:root{--xcm:rgba(255,212,0,.16);--xcm-line:rgba(255,203,0,.6);--xcm-on:rgba(255,212,0,.34)}
+:root[data-theme="dark"]{--xcm:rgba(255,212,0,.11);--xcm-line:rgba(255,212,0,.45);--xcm-on:rgba(255,212,0,.22)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--xcm:rgba(255,212,0,.11);--xcm-line:rgba(255,212,0,.45);--xcm-on:rgba(255,212,0,.22)}}
+.xcmark{transition:background .15s}
+.xcomment-btn{gap:4px}
+.xthread-pop{position:fixed;z-index:70;width:360px;max-height:min(460px,70vh);overflow:auto;background:var(--menu);border-radius:10px;box-shadow:var(--shadow);font-size:14px;color:var(--fg)}
+.xthread-tools{display:flex;align-items:center;gap:2px;padding:6px 6px 0 12px}
+.xthread-tools .lbl{flex:1;font-size:12px;font-weight:500;color:var(--fg3)}
+.xthread-tools button{height:26px;padding:0 8px;border-radius:5px;font-size:12.5px;color:var(--fg2)}
+.xthread-tools button:hover{background:var(--hover);color:var(--fg)}
+.xthread{padding:8px 12px 10px}
+.xthread-q{display:flex;margin:0 0 8px;font-size:13px;color:var(--fg2);line-height:1.45}
+.xthread-q span{border-left:3px solid rgba(255,203,0,.8);padding-left:8px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.xthread.resolved .xthread-q span{border-left-color:var(--line2)}
+.xthread-c{padding:6px 0}
+.xthread-h{display:flex;align-items:center;gap:7px;font-size:13.5px}
+.xthread-h b{font-weight:600}
+.xthread-h .when{color:var(--fg3);font-size:12px}
+.xthread-h .x{margin-left:auto;width:20px;height:20px;border-radius:4px;color:var(--fg3);opacity:0}
+.xthread-c:hover .x{opacity:1}
+.xthread-h .x:hover{background:var(--hover2);color:var(--fg)}
+.xthread-av{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--hover2);color:var(--fg2);font-size:11px;font-weight:600}
+.xthread-b{padding:3px 0 0 27px;white-space:pre-wrap;line-height:1.5;word-break:break-word}
+.xthread-new{display:flex;align-items:flex-end;gap:6px;margin-top:6px;padding:4px 4px 4px 10px;border-radius:8px;box-shadow:inset 0 0 0 1px var(--line2);background:var(--bg)}
+.xthread-new:focus-within{box-shadow:inset 0 0 0 1px var(--accent),0 0 0 3px rgba(35,131,226,.15)}
+.xthread-new textarea{flex:1;resize:none;border:0;outline:0;background:none;color:var(--fg);font:inherit;font-size:14px;line-height:1.45;padding:4px 0;max-height:160px}
+.xthread-new textarea::placeholder{color:var(--fg3)}
+.xthread-new .send{width:26px;height:26px;border-radius:50%;background:var(--accent);color:#fff;font-size:15px;font-weight:600;flex:none}
+.xthread-new .send:disabled{background:var(--hover2);color:var(--fg3)}
+.xcomments-sum{display:inline-flex;align-items:center;gap:5px;margin-left:10px;height:22px;padding:0 6px;border-radius:5px;color:var(--fg2);font-size:12.5px;vertical-align:middle}
+.xcomments-sum:hover{background:var(--hover);color:var(--fg)}
+.xcomments-list{padding-bottom:6px}
+.xcomments-item{display:block;width:100%;text-align:left;border-top:1px solid var(--line)}
+.xcomments-item:hover{background:var(--hover)}
+.xcomments-item .xthread{padding:10px 12px}
+.xcomments-none{padding:10px 12px 8px;color:var(--fg3);font-size:13.5px}
+
+/* ---------- Backlinks ---------- */
+.xbacklinks{margin:40px 0 0;padding-top:14px;border-top:1px solid var(--line)}
+.xbacklinks-h{font-size:13px;font-weight:500;color:var(--fg3);margin:0 0 6px 2px}
+.xbacklinks-h span{margin-left:4px;font-weight:400}
+.xbacklink{display:flex;align-items:center;gap:8px;width:100%;text-align:left;min-height:30px;padding:3px 6px;border-radius:5px;font-size:14.5px;color:var(--fg)}
+.xbacklink:hover{background:var(--hover)}
+.xbacklink .ic{display:grid;place-items:center;width:20px;color:var(--fg2);flex:none}
+.xbacklink .t{text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none;max-width:45%}
+.xbacklink .ctx{flex:1;min-width:0;color:var(--fg3);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ---------- Floating outline (right edge, Notion-style) ---------- */
+.xoutline{position:fixed;top:132px;z-index:20;display:flex;justify-content:flex-end}
+.xoutline-bars{display:flex;flex-direction:column;align-items:flex-end;gap:9px;padding:10px 6px;border-radius:8px;cursor:pointer}
+.xoutline-bars .bar{display:block;width:16px;height:2px;border-radius:1px;background:var(--line2);transition:background .15s}
+.xoutline-bars .bar.l1{width:11px}
+.xoutline-bars .bar.l2{width:7px}
+.xoutline-bars .bar.on{background:var(--fg)}
+.xoutline-card{position:absolute;right:0;top:-6px;width:240px;max-height:min(70vh,560px);overflow:auto;padding:8px 6px;border-radius:10px;background:var(--menu);box-shadow:var(--shadow);opacity:0;pointer-events:none;transform:translateX(6px);transition:opacity .14s,transform .14s}
+.xoutline:hover .xoutline-card{opacity:1;pointer-events:auto;transform:none}
+.xoutline:hover .xoutline-bars{visibility:hidden}
+.xoutline-i{display:block;width:100%;text-align:left;padding:4px 8px;border-radius:5px;font-size:13.5px;line-height:1.35;color:var(--fg2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xoutline-i.l1{padding-left:20px}
+.xoutline-i.l2{padding-left:32px}
+.xoutline-i:hover{background:var(--hover);color:var(--fg)}
+.xoutline-i.on{color:var(--accent)}
+@media (max-width:900px){.xoutline{display:none}}

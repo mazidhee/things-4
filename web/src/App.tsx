@@ -133,10 +133,19 @@ export default function App() {
   const peekMode = ((state?.meta?.peekMode as string) ?? 'side') as 'side' | 'center' | 'full'
   const setPeekMode = useCallback(async (m: 'side' | 'center' | 'full') => { await api('PATCH', '/ui/meta', { peekMode: m }); refresh() }, [refresh])
   const wideList = (state?.meta?.fullWidth as string[] | undefined) ?? []
-  const isWide = useCallback((p: string) => wideList.includes(p), [wideList])
+  // A page's own setting lives in its page style (like Lock page); other views use the list.
+  const pageStyles = (state?.meta?.pageStyle as Record<string, { wide?: boolean }> | undefined) ?? {}
+  const isWide = useCallback((p: string) => {
+    const own = p.startsWith('page:') ? pageStyles[p.slice(5)]?.wide : undefined
+    return own ?? (wideList.includes(p) || (p.startsWith('page:') && !!state?.pages.find(x => x.id === p.slice(5))?.['full-width']))
+  }, [wideList, pageStyles, state?.pages])
   const setWide = useCallback(async (p: string, wide: boolean) => {
+    if (p.startsWith('page:')) {
+      const id = p.slice(5)
+      await api('PATCH', '/ui/meta', { pageStyle: { ...pageStyles, [id]: { ...pageStyles[id], wide } }, fullWidth: wideList.filter(x => x !== p) }); refresh(); return
+    }
     await api('PATCH', '/ui/meta', { fullWidth: wide ? [...wideList.filter(x => x !== p), p] : wideList.filter(x => x !== p) }); refresh()
-  }, [wideList, refresh])
+  }, [wideList, pageStyles, refresh])
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {

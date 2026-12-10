@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BlockNoteSchema, defaultBlockSpecs, defaultInlineContentSpecs, filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from '@blocknote/core'
-import { createReactBlockSpec, createReactInlineContentSpec, getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlockNote } from '@blocknote/react'
+import { BlockNoteSchema, defaultBlockSpecs, defaultInlineContentSpecs, defaultStyleSpecs, filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from '@blocknote/core'
+import { createReactBlockSpec, createReactInlineContentSpec, FormattingToolbar, FormattingToolbarController, getDefaultReactSlashMenuItems, getFormattingToolbarItems, SuggestionMenuController, useCreateBlockNote } from '@blocknote/react'
+import { editorBlockSpecs, editorInlineSpecs, editorStyleSpecs, pagesStore } from '../editor/blocks'
+import { anchorThreads, CommentButton, CommentsSummary, isOpenThread, ThreadPopover, ThreadStyles } from '../editor/comments'
+import { editorEnv } from '../editor/env'
+import { fromMarkdown, toMarkdown } from '../editor/markdown'
+import { Backlinks, editorSlashItems, exportPDF, Outline, pageItems } from '../editor/PageExtras'
+import { threadStore } from '../editor/threads'
+import { attachColumnDrop, columnDropCursor, placeInColumns } from '../editor/columnDrop'
+import '../styles/editor.css'
 import { Face } from '../components/Face'
 import { PERSONAS, PERSONA_ROLE } from '../lib/agents'
 import { sendToAgent } from '../chat/Conversation'
@@ -47,7 +55,7 @@ const Mention = createReactInlineContentSpec(
   ) }
 )
 
-const schema = BlockNoteSchema.create({ blockSpecs: { ...defaultBlockSpecs, page: PageBlock(), tasks: TasksBlock() }, inlineContentSpecs: { ...defaultInlineContentSpecs, mention: Mention } })
+const schema = BlockNoteSchema.create({ blockSpecs: { ...defaultBlockSpecs, ...editorBlockSpecs, page: PageBlock(), tasks: TasksBlock() }, inlineContentSpecs: { ...defaultInlineContentSpecs, ...editorInlineSpecs, mention: Mention }, styleSpecs: { ...defaultStyleSpecs, ...editorStyleSpecs } })
 type Editor = typeof schema.BlockNoteEditor
 
 function PageLink({ id }: { id: string }) {
@@ -141,10 +149,11 @@ export function Page({ id }: { id: string }) {
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); (e.currentTarget as HTMLElement).blur(); document.querySelector<HTMLElement>('.bn-editor')?.focus() } }}>
             {summary.title}
           </h1>
-          <div className="muted" style={{ fontSize: 12.5, marginTop: 4 }}>Edited {ago(summary.modified)}{summary['modified-by'] ? ` by ${summary['modified-by']}` : ''}{style.locked ? ' · 🔒 Locked' : ''}</div>
+          <div className="muted page-meta" style={{ fontSize: 12.5, marginTop: 4 }}>Edited {ago(summary.modified)}{summary['modified-by'] ? ` by ${summary['modified-by']}` : ''}{style.locked ? ' · 🔒 Locked' : ''}<CommentsSummary /></div>
         </div>
         <PageEditor key={id + ':' + full.modified} page={full} locked={!!style.locked} />
         <PageDatabases pageId={id} locked={!!style.locked} />
+        <Backlinks pageId={id} />
       </div>
     </>
   )
@@ -152,29 +161,53 @@ export function Page({ id }: { id: string }) {
 
 /** onSave replaces the page save (a database row's page saves to its row). */
 export function PageEditor({ page, locked, onSave }: { page: PageFull; locked: boolean; onSave?: (blocks: unknown[], markdown: string) => Promise<unknown> }) {
-  const { state, refresh } = useWS()
+  const { state, refresh, nav } = useWS()
   const dark = useDark(state.preferences.appearance)
   const timer = useRef<number | undefined>(undefined)
-  const editor = useCreateBlockNote({ schema }) as Editor
+  const editor = useCreateBlockNote({ schema, dropCursor: columnDropCursor as never }) as Editor
+  const isPage = !onSave
+  // Blocks read pages (titles, icons) and navigate outside React too.
+  editorEnv.pages = state.pages
+  useEffect(() => { pagesStore.changed() }, [state.pages])
+  // Drop a block on another's left/right edge: columns.
+  useEffect(() => {
+    const dom = editor.domElement
+    return dom ? attachColumnDrop(editor as never, dom) : undefined
+  }, [editor, editor.domElement])
+  // Comments change from elsewhere too (an agent replies): reload them with the workspace.
+  const loaded = useRef(false)
+  useEffect(() => { if (isPage && loaded.current) void threadStore.load(page.id); loaded.current = true }, [state]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    editorEnv.nav = nav
+    if (!isPage) return
+    editorEnv.pageId = page.id; editorEnv.editor = editor
+    return () => { if (editorEnv.editor === editor) { editorEnv.editor = null; editorEnv.pageId = '' } }
+  }, [editor, nav, isPage, page.id])
 
   // Fill the editor: saved blocks, or the Markdown an agent wrote. Sub-pages without a link
   // in the content get one at the end, like Notion.
   useEffect(() => {
     let blocks = (Array.isArray(page.blocks) && page.blocks.length ? page.blocks : null) as Editor['document'] | null
-    if (!blocks) blocks = page.markdown.trim() ? (editor.tryParseMarkdownToBlocks(page.markdown) as Editor['document']) : null
+    if (!blocks) blocks = page.markdown.trim() ? (fromMarkdown(editor, page.markdown, { subPagesOf: isPage ? page.id : undefined }) as Editor['document']) : null
     if (blocks) editor.replaceBlocks(editor.document, blocks)
     const linked = new Set<string>()
-    const walk = (bs: Editor['document']) => bs.forEach(b => { if (b.type === 'page') linked.add(b.props.pageId); walk(b.children as Editor['document']) })
+    const walk = (bs: Editor['document']) => bs.forEach(b => {
+      if (b.type === 'page') linked.add(b.props.pageId)
+      if (Array.isArray(b.content)) (b.content as { type: string; props?: { pageId?: string } }[]).forEach(c => { if (c.type === 'pageLink' && c.props?.pageId) linked.add(c.props.pageId) })
+      walk(b.children as Editor['document'])
+    })
     walk(editor.document)
     const missing = page.children.filter(c => !linked.has(c.id))
     if (missing.length) editor.insertBlocks(missing.map(c => ({ type: 'page', props: { pageId: c.id } })), editor.document[editor.document.length - 1], 'after')
+    // Comments: load this page's threads; ones an agent started get their highlight.
+    if (isPage) void threadStore.load(page.id).then(() => { if (!locked) anchorThreads(editor as never) })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = () => {
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(async () => {
       await sendMentions()
-      const markdown = await editor.blocksToMarkdownLossy(editor.document)
+      const markdown = toMarkdown(editor, editor.document as never)
       if (onSave) await onSave(editor.document, markdown)
       else await api('PATCH', `/pages/${page.id}`, { blocks: editor.document, markdown })
     }, 600)
@@ -205,13 +238,25 @@ export function PageEditor({ page, locked, onSave }: { page: PageFull; locked: b
     }
   }
 
-  const mentionItems = (query: string) => PERSONAS
+  const agentItems = (query: string) => PERSONAS
     .filter(a => a.toLowerCase().startsWith(query.toLowerCase()))
-    .map(a => ({ title: a, subtext: PERSONA_ROLE[a], icon: <Face who={a} size="s" />,
+    .map(a => ({ title: a, subtext: PERSONA_ROLE[a], icon: <Face who={a} size="s" />, group: 'Agents',
       onItemClick: () => editor.insertInlineContent([{ type: 'mention', props: { agent: a, sent: 'no' } } as never, ' ']) }))
+  /** A new page from a name typed after [[ or @: a sub-page of this one. */
+  const createLinked = async (title: string) => {
+    try { const p = await api<PageDoc>('POST', '/pages', { title, parent: page.id }); refresh(); editorEnv.pages = [...editorEnv.pages, p]; return p } catch { return null }
+  }
+  const linkOpts = { exclude: isPage ? page.id : undefined, create: isPage ? createLinked : undefined }
+  const mentionItems = (query: string) => [...agentItems(query), ...pageItems(editor as never, query, { ...linkOpts, limit: query ? 6 : 4, group: 'Pages' })]
   useEffect(() => () => window.clearTimeout(timer.current), [])
   // Test hook: the open page's editor.
-  useEffect(() => { (window as unknown as { __thingsEditor?: unknown }).__thingsEditor = editor }, [editor])
+  useEffect(() => {
+    const w = window as unknown as { __thingsEditor?: unknown; __thingsMarkdown?: unknown }
+    w.__thingsEditor = editor
+    if (isPage) (w as { __thingsPDF?: unknown }).__thingsPDF = (path: string) => exportPDF(page.title, path)
+    ;(w as { __thingsColumns?: unknown }).__thingsColumns = (target: string, ids: string[], where: 'left' | 'right') => placeInColumns(editor as never, target, ids, where)
+    w.__thingsMarkdown = { to: () => toMarkdown(editor, editor.document as never), from: (md: string) => fromMarkdown(editor, md, { subPagesOf: page.id }) }
+  }, [editor]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const newSubPage = async () => {
     const child = await api<PageDoc>('POST', '/pages', { title: '', parent: page.id })
@@ -221,6 +266,7 @@ export function PageEditor({ page, locked, onSave }: { page: PageFull; locked: b
 
   const items = useMemo(() => (query: string) => filterSuggestionItems([
     ...getDefaultReactSlashMenuItems(editor),
+    ...editorSlashItems(editor as never, { pageId: isPage ? page.id : undefined }),
     ...(onSave ? [] : [{ title: 'Page', subtext: 'Embed a sub-page inside this page', aliases: ['page', 'subpage', 'doc'], group: 'Basic blocks', icon: <span>📄</span>, onItemClick: newSubPage },
     { title: 'Database', subtext: 'A table with your own columns; agents can fill it in', aliases: ['database', 'db', 'table', 'tracker'], group: 'Things', icon: <span>▦</span>,
       onItemClick: async () => { await api('POST', '/databases', { page: page.id, title: '' }); refresh() } }]),
@@ -229,11 +275,22 @@ export function PageEditor({ page, locked, onSave }: { page: PageFull; locked: b
   ], query), [editor]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="page-editor">
-      <BlockNoteView editor={editor} editable={!locked} theme={dark ? 'dark' : 'light'} slashMenu={false} onChange={save}>
+    <div className="page-editor" onClick={e => {
+      // A highlighted comment opens its thread.
+      const mark = (e.target as HTMLElement).closest<HTMLElement>('.xcmark[data-thread]')
+      if (mark?.dataset.thread && isOpenThread(mark.dataset.thread)) threadStore.setActive(mark.dataset.thread)
+    }}>
+      <BlockNoteView editor={editor} editable={!locked} theme={dark ? 'dark' : 'light'} slashMenu={false} formattingToolbar={false} onChange={save}>
         <SuggestionMenuController triggerCharacter="/" getItems={async q => items(q)} />
         <SuggestionMenuController triggerCharacter="@" getItems={async q => mentionItems(q)} />
+        <SuggestionMenuController triggerCharacter="[[" getItems={async q => pageItems(editor as never, q, linkOpts)} />
+        <FormattingToolbarController formattingToolbar={() => (
+          <FormattingToolbar>{[...getFormattingToolbarItems(), ...(isPage ? [<CommentButton key="xcomment" />] : [])]}</FormattingToolbar>
+        )} />
       </BlockNoteView>
+      {isPage && <ThreadPopover editor={editor as never} />}
+      {isPage && <ThreadStyles />}
+      {isPage && <Outline editor={editor as never} />}
     </div>
   )
 }

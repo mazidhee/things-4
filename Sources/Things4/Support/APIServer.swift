@@ -177,6 +177,7 @@ final class APIServer {
         }
 
         do {
+            if let extra = try ThingsAPI.pageExtras(method, parts, object, query: request.query, source: source) { return extra }
             switch (method, parts.first ?? "", parts.count) {
             case ("GET", "", 0):
                 return HTTPResponse(status: 200, body: Self.index)
@@ -251,7 +252,7 @@ final class APIServer {
                 guard let copy = TaskStore.shared.duplicateDoc(try ThingsAPI.page(parts[1]).id) else { throw ThingsAPI.Failure("Couldn't duplicate that page.") }
                 return HTTPResponse(status: 201, body: ThingsAPI.encode(copy))
             case ("GET", "pages", 2):
-                return .ok(ThingsAPI.encode(try ThingsAPI.page(parts[1]), full: true))
+                return .ok(ThingsAPI.pageForAgents(try ThingsAPI.page(parts[1])))
             case ("POST", "pages", 1):
                 return HTTPResponse(status: 201, body: try ThingsAPI.addPage(object, source: source))
             case ("PATCH", "pages", 2), ("PUT", "pages", 2):
@@ -412,7 +413,8 @@ final class APIServer {
             "POST /v1/tasks  {title | titles, notes, when, deadline, reminder, tags, checklist-items, list, area, heading, source, completed}  (or an array)",
             "GET /v1/tasks/{id}  (with comments and the project's brief)",
             "GET /v1/databases?page= · GET /v1/databases/{id or title} · POST /v1/databases {page, title, columns, rows} · PATCH /v1/databases/{id} {title, columns, add-columns} · POST /v1/databases/{id}/rows {values} · GET /v1/databases/{id}/rows/{row id or name} (values, markdown: the row's own page) · PATCH /v1/databases/{id}/rows/{row} {values, markdown, append-markdown}",
-            "GET /v1/pages · GET /v1/pages/{id or title} (markdown, children, path) · POST /v1/pages {title, parent, section: work|private, markdown, icon} · PATCH /v1/pages/{id} {title, markdown, append-markdown, parent, icon, cover, trashed} · DELETE moves it to Trash",
+            "GET /v1/pages/{id}/backlinks · GET /v1/pages/{id}/comments · POST /v1/pages/{id}/comments {body, quote? (text it's about), thread? (reply)} · PATCH /v1/pages/{id}/comments/{thread} {resolved} · DELETE …/comments/{thread}[?comment=id] · page Markdown: [[Page name]] links, $x$ / $$…$$ math, <aside>💡 …</aside> callouts, <details><summary>## …</summary>…</details> toggles, <columns><column>…</column></columns>, [TOC]",
+            "GET /v1/pages · GET /v1/pages/{id or title} (markdown, children, path, backlinks, comments) · POST /v1/pages {title, parent, section: work|private, markdown, icon} · PATCH /v1/pages/{id} {title, markdown, append-markdown, parent, icon, cover, trashed} · DELETE moves it to Trash",
             "PUT /v1/brief {date?, markdown, source?} · GET /v1/brief?date=  (the day's brief, shown on Home and the Brief page)",
             "GET /v1/tasks?status=all&modified-since=<ISO>  lists everything changed since then (poll it to follow ticks and edits)",
             "GET /v1/agents · GET /v1/agents/{name}/tasks?project= · GET /v1/projects/{id or title}/overview",

@@ -149,6 +149,19 @@ final class WorkspaceViewController: NSViewController, WKScriptMessageHandler, W
             NSWorkspace.shared.activateFileViewerSelecting([target])
         case "classicSettings": SettingsWindowController.shared.showWindow(nil)
         case "classic": MainWindowController.setDesign(newDesign: false)
+        case "exportPDF", "saveFile", "importNotion":
+            PageTransfer.handle(action, object, window: view.window) { [weak self] result in
+                let payload = (try? JSONSerialization.data(withJSONObject: result)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+                self?.webView.evaluateJavaScript("window.__thingsNativeDone && window.__thingsNativeDone(\(payload))")
+            }
+        case "snap":
+            // Web tests: a PNG of the web view (works with the display asleep).
+            guard let path = object["path"] as? String else { break }
+            webView.takeSnapshot(with: nil) { image, _ in
+                if let tiff = image?.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let data = rep.representation(using: .png, properties: [:]) {
+                    try? data.write(to: URL(fileURLWithPath: path))
+                }
+            }
         case "log": print(object["text"] as? String ?? ""); fflush(stdout)
         case "done":
             let failures = object["failures"] as? Int ?? 1
