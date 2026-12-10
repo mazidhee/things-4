@@ -851,8 +851,10 @@ enum ThingsAPI {
             for offset in 0..<8 {
                 let date = Date().startOfDay.addingDays(offset)
                 for event in calendar.events(on: date) {
-                    events.append(["id": event.id, "title": event.title, "start": timestamp(event.start) ?? "", "end": timestamp(event.end) ?? "",
-                                   "all-day": event.isAllDay, "calendar": event.calendarTitle, "color": event.color.hexString])
+                    var row: [String: Any] = ["id": event.id, "title": event.title, "start": timestamp(event.start) ?? "", "end": timestamp(event.end) ?? "",
+                                              "all-day": event.isAllDay, "calendar": event.calendarTitle, "color": event.color.hexString]
+                    if let link = event.tideLink { row["tide"] = link }
+                    events.append(row)
                 }
             }
         }

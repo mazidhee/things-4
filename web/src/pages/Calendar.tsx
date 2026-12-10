@@ -6,6 +6,7 @@ import type { CalendarEvent, Task } from '../lib/types'
 import { Face } from '../components/Face'
 import { Checkbox } from '../components/TaskRow'
 import { Popover, usePop } from '../components/Popover'
+import { openInTide, tideLink } from '../lib/tide'
 
 // The Calendar page (design v1, screens 7–8): Week by default, Day and Month; meetings, classes,
 // Dee's plan and timed to-dos on one grid. Dee's proposals are outlined until you accept them.
@@ -13,7 +14,7 @@ import { Popover, usePop } from '../components/Popover'
 // (drag them in), and the calendars to show tucked into one button at the bottom.
 
 type View = 'day' | 'week' | 'month'
-interface Block { id: string; day: string; kind: string; title: string; start: string; end: string; reason: string; state: 'proposed' | 'accepted' | 'dropped'; conflict?: string; link?: string; proposal: string }
+interface Block { id: string; day: string; kind: string; title: string; start: string; end: string; reason: string; state: 'proposed' | 'accepted' | 'dropped'; conflict?: string; link?: string; note?: string; proposal: string }
 interface Proposal { id: string; blocks: Omit<Block, 'proposal'>[]; summary?: string; stale?: boolean }
 interface Cal { id: string; title: string; account: string; color: string; shown: boolean }
 
@@ -28,6 +29,14 @@ const mins = (t: string) => { if (t.includes('T')) { const d = new Date(t); retu
 const isoMins = (iso: string) => { const d = new Date(iso); return d.getHours() * 60 + d.getMinutes() }
 const hm = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`
 const mondayOf = (d: Date) => addDays(d, -((d.getDay() + 6) % 7))
+/** Dee's plan for a day. Tests (window.__thingsDryRun) answer from window.__thingsPlan and never reach Dee. */
+const planFor = (day: string) => {
+  const w = window as unknown as { __thingsDryRun?: boolean; __thingsPlan?: Record<string, Proposal> }
+  if (w.__thingsDryRun) return Promise.resolve({ proposal: w.__thingsPlan?.[day] ?? null })
+  return api<{ proposal: Proposal | null }>('GET', `/plain/api/mac/plan?day=${day}`)
+}
+/** A study block's Tide link: Wren puts it in the block's link or its notes (a `tide://` line). */
+const blockTide = (b: { link?: string; note?: string }) => tideLink(b.link, b.note)
 
 export function CalendarPage() {
   const { state, openPeek, refresh, toast } = useWS()
@@ -56,7 +65,7 @@ export function CalendarPage() {
     // Dee's plan: the newest proposal covering each day.
     const seen = new Map<string, Block>()
     let failed: string | null = null
-    await Promise.all(days.map(d => api<{ proposal: Proposal | null }>('GET', `/plain/api/mac/plan?day=${dayString(d)}`).then(r => {
+    await Promise.all(days.map(d => planFor(dayString(d)).then(r => {
       // Only this day's blocks from this day's newest proposal: older proposals' blocks never mix in.
       for (const b of r.proposal?.blocks ?? []) if (b.day === dayString(d) && b.state !== 'dropped') seen.set(b.id, { ...b, proposal: r.proposal!.id })
     }, (e: Error & { status?: number }) => { failed = e.status === 503 ? 'Dee’s planner isn’t running.' : e.status === 501 ? 'Dee’s engine is too old to plan.' : null })))
@@ -224,21 +233,39 @@ export function CalendarPage() {
 function EventBox({ e, place }: { e: CalendarEvent; place: React.CSSProperties }) {
   const [anchor, open, close] = usePop()
   const s = isoMins(e.start), en = Math.max(s + 15, isoMins(e.end))
+  const tide = tideLink(e.tide)
   return (<>
-    <div className={`xblk ev ${en - s < 30 ? 'short' : ''}`} title={`${e.title} · ${hm(s)}–${hm(en)}`} style={{ top: (s / 60 - FIRST) * HOUR, height: ((en - s) / 60) * HOUR - 2, ['--c' as string]: e.color, ...place }} onClick={ev => open(ev.currentTarget)}>
-      <span className="tt" style={clamp(((en - s) / 60) * HOUR - 2, en - s >= 45)}>{e.title}</span>{en - s >= 45 && <span className="tm">{hm(s)}–{hm(en)}</span>}
+    <div className={`xblk ev ${en - s < 30 ? 'short' : ''} ${tide ? 'tide' : ''}`} data-tide={tide} title={tide ? `${e.title} · ${hm(s)}–${hm(en)} · opens in Tide` : `${e.title} · ${hm(s)}–${hm(en)}`}
+      style={{ top: (s / 60 - FIRST) * HOUR, height: ((en - s) / 60) * HOUR - 2, ['--c' as string]: e.color, ...place }}
+      onClick={ev => tide ? openInTide(tide, e.title) : open(ev.currentTarget)}>
+      <span className="tt" style={clamp(((en - s) / 60) * HOUR - 2, en - s >= 45)}>{e.title}</span>{en - s >= 45 && !tide && <span className="tm">{hm(s)}–{hm(en)}</span>}
+      {/* A study block shows Open in Tide where the time goes (the time is in its tooltip). */}
+      {tide && <TideButton link={tide} title={e.title} short={en - s < 45} />}
     </div>
     {anchor && <Popover anchor={anchor} onClose={close}><div className="xcal-pop"><b>{e.title}</b><span>{hm(s)}–{hm(en)} · {e.calendar}</span></div></Popover>}
   </>)
 }
 
+/** "Open in Tide" on a study block: Tide opens on that block's lesson. */
+function TideButton({ link, title, short }: { link: string; title: string; short?: boolean }) {
+  // Short blocks have room for a mark only (the block itself opens Tide, or its card does).
+  if (short) return <span className="xtide-mark" aria-label="Opens in Tide">↗</span>
+  return <button className="xtide" title="Open in Tide" onClick={ev => { ev.stopPropagation(); openInTide(link, title) }}>Open in Tide ↗</button>
+}
+
 function PlanBox({ b, place, onAccept }: { b: Block; place: React.CSSProperties; onAccept: () => void }) {
   const [anchor, open, close] = usePop()
   const s = mins(b.start), en = Math.max(s + 15, mins(b.end))
+  const tide = blockTide(b)
+  // A study block in your plan opens Tide; a proposed one opens its card first (it still needs your yes).
+  const direct = tide && b.state !== 'proposed'
   return (<>
-    <div className={`xblk plan ${KIND_CLASS[b.kind] ?? 'k-work'} ${b.state === 'proposed' ? 'proposed' : 'filled'} ${b.conflict ? 'conflict' : ''} ${en - s < 30 ? 'short' : ''}`}
-      title={`${b.title} · ${hm(s)}–${hm(en)}`} style={{ top: (s / 60 - FIRST) * HOUR, height: ((en - s) / 60) * HOUR - 2, ...place }} onClick={ev => open(ev.currentTarget)}>
-      <span className="tt" style={clamp(((en - s) / 60) * HOUR - 2, en - s >= 45)}>{b.title}</span>{en - s >= 45 && <span className="tm">{hm(s)}–{hm(en)}</span>}
+    <div className={`xblk plan ${KIND_CLASS[b.kind] ?? 'k-work'} ${b.state === 'proposed' ? 'proposed' : 'filled'} ${b.conflict ? 'conflict' : ''} ${en - s < 30 ? 'short' : ''} ${tide ? 'tide' : ''}`}
+      data-tide={tide} title={`${b.title} · ${hm(s)}–${hm(en)}${direct ? ' · opens in Tide' : ''}`} style={{ top: (s / 60 - FIRST) * HOUR, height: ((en - s) / 60) * HOUR - 2, ...place }}
+      onClick={ev => direct ? openInTide(tide, b.title) : open(ev.currentTarget)}>
+      <span className="tt" style={clamp(((en - s) / 60) * HOUR - 2, en - s >= 45)}>{b.title}</span>{en - s >= 45 && !tide && <span className="tm">{hm(s)}–{hm(en)}</span>}
+      {/* A study block shows Open in Tide where the time goes (the time is in its tooltip). */}
+      {tide && <TideButton link={tide} title={b.title} short={en - s < 45} />}
     </div>
     {anchor && (
       <Popover anchor={anchor} onClose={close} width={300}>
@@ -246,7 +273,12 @@ function PlanBox({ b, place, onAccept }: { b: Block; place: React.CSSProperties;
           <b>{b.title}</b><span>{hm(s)}–{hm(en)} · {b.state === 'proposed' ? 'proposed by Dee' : 'in your plan'}</span>
           {b.reason && <p>{b.reason}</p>}
           {b.conflict && <p className="bad">{b.conflict}</p>}
-          {b.state === 'proposed' && <button className="xs-btn pri" onClick={() => { close(); onAccept() }}>Accept this block</button>}
+          {(b.state === 'proposed' || tide) && (
+            <div className="xcal-pop-acts">
+              {b.state === 'proposed' && <button className="xs-btn pri" onClick={() => { close(); onAccept() }}>Accept this block</button>}
+              {tide && <button className="xs-btn" onClick={() => { close(); openInTide(tide, b.title) }}>Open in Tide</button>}
+            </div>
+          )}
         </div>
       </Popover>
     )}
@@ -305,7 +337,7 @@ function TodayRail({ tasks, openPeek }: { tasks: Task[]; openPeek: (id: string) 
   const day = dayString(startOfToday())
   useEffect(() => {
     api<CalendarEvent[]>('GET', `/events?from=${day}&to=${day}`).then(setEvs, () => setEvs([]))
-    api<{ proposal: Proposal | null }>('GET', `/plain/api/mac/plan?day=${day}`)
+    planFor(day)
       .then(r => setPlan((r.proposal?.blocks ?? []).filter(b => b.day === day && b.state !== 'dropped').map(b => ({ ...b, proposal: r.proposal!.id }))), () => setPlan([]))
     const t = window.setInterval(() => setNow(new Date()), 60_000)
     return () => window.clearInterval(t)
@@ -313,8 +345,8 @@ function TodayRail({ tasks, openPeek }: { tasks: Task[]; openPeek: (id: string) 
   const nowM = now.getHours() * 60 + now.getMinutes()
   type Item = { key: string; title: string; s: number; e: number; kind: 'meet' | 'plan' | 'todo'; color?: string; proposed?: boolean; onClick?: () => void }
   const items: Item[] = [
-    ...evs.filter(e => !e['all-day'] && dayString(new Date(e.start)) === day).map(e => ({ key: 'e' + e.id, title: e.title, s: isoMins(e.start), e: Math.max(isoMins(e.start) + 15, isoMins(e.end)), kind: 'meet' as const, color: e.color })),
-    ...plan.map(b => ({ key: 'b' + b.id, title: b.title, s: mins(b.start), e: Math.max(mins(b.start) + 15, mins(b.end)), kind: 'plan' as const, proposed: b.state === 'proposed' })),
+    ...evs.filter(e => !e['all-day'] && dayString(new Date(e.start)) === day).map(e => { const t = tideLink(e.tide); return { key: 'e' + e.id, title: e.title, s: isoMins(e.start), e: Math.max(isoMins(e.start) + 15, isoMins(e.end)), kind: 'meet' as const, color: e.color, onClick: t ? () => openInTide(t, e.title, 'up next') : undefined } }),
+    ...plan.map(b => { const t = blockTide(b); return { key: 'b' + b.id, title: b.title, s: mins(b.start), e: Math.max(mins(b.start) + 15, mins(b.end)), kind: 'plan' as const, proposed: b.state === 'proposed', onClick: t && b.state !== 'proposed' ? () => openInTide(t, b.title, 'up next') : undefined } }),
     ...tasks.filter(t => t.status === 'open' && t.reminder?.slice(0, 10) === day).map(t => ({ key: 't' + t.id, title: t.title, s: isoMins(t.reminder!), e: isoMins(t.reminder!) + Math.max(20, t.estimate_minutes ?? 30), kind: 'todo' as const, onClick: () => openPeek(t.id) }))
   ].sort((a, b) => a.s - b.s)
   const next = items.filter(i => i.e > nowM).slice(0, 4)

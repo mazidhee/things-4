@@ -20,6 +20,8 @@ final class CalendarService {
         let color: NSColor
         let calendarTitle: String
         var attendees: [String] = []
+        /// A study block Wren put on the calendar carries its tide:// link in the notes (or url).
+        var tideLink: String? = nil
     }
 
     let store = EKEventStore()
@@ -100,7 +102,8 @@ final class CalendarService {
                          end: $0.endDate, isAllDay: $0.isAllDay,
                          color: NSColor(cgColor: $0.calendar.cgColor) ?? Theme.accent,
                          calendarTitle: $0.calendar.title,
-                         attendees: ($0.attendees ?? []).compactMap(\.name)) }
+                         attendees: ($0.attendees ?? []).compactMap(\.name),
+                         tideLink: TideLink.find($0.notes, $0.url?.absoluteString)) }
             .sorted { first, second in
                 if first.isAllDay != second.isAllDay { return first.isAllDay }
                 return first.start < second.start

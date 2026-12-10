@@ -60,7 +60,8 @@ export interface Comment {
   answered?: boolean
 }
 
-export interface CalendarEvent { id: string; title: string; start: string; end: string; 'all-day': boolean; calendar: string; color: string }
+/** `tide`: the tide:// link a study block Wren put on the calendar carries in its notes. */
+export interface CalendarEvent { id: string; title: string; start: string; end: string; 'all-day': boolean; calendar: string; color: string; tide?: string }
 
 /** A page's properties (AFFiNE's doc properties): tags, the day it's the journal for, custom values. */
 export interface PageProps { tags?: string[]; journal?: string; custom?: Record<string, unknown> }

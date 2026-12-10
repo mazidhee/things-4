@@ -131,8 +131,12 @@ final class APIServer {
             if let data { buffer.append(data) }
             switch HTTPRequest.parse(buffer) {
             case .complete(let request):
-                let response = DispatchQueue.main.sync { self.respond(to: request) }
-                self.send(response, on: connection)
+                if Self.answersLater(request) {
+                    self.respondLater(to: request) { self.send($0, on: connection) }
+                } else {
+                    let response = DispatchQueue.main.sync { self.respond(to: request) }
+                    self.send(response, on: connection)
+                }
             case .invalid:
                 self.send(HTTPResponse(status: 400, body: ["error": "Malformed HTTP request."]), on: connection)
             case .incomplete:
@@ -147,6 +151,21 @@ final class APIServer {
     }
 
     // MARK: - Routing
+
+    /// Routes that wait on another app (Tide), answered off the main thread so a slow Tide never holds the app.
+    static func answersLater(_ request: HTTPRequest) -> Bool {
+        request.method == "GET" && ["/v1/tide/now", "/tide/now"].contains(request.path)
+    }
+
+    /// GET /v1/tide/now: what Tide is open on right now ({now: {lesson, itemId, startedAt}} or {now: null}).
+    /// Null whenever Tide is closed, its API is off or it doesn't have /v1/now yet. `done` runs on any queue.
+    func respondLater(to request: HTTPRequest, trusted: Bool = false, _ done: @escaping (HTTPResponse) -> Void) {
+        let allowed = trusted || DispatchQueue.main.sync { authorized(request) }
+        guard allowed else {
+            return done(HTTPResponse(status: 401, body: ["error": "Missing or wrong token. Send Authorization: Bearer <token> — the token is in \(APIConfig.fileURL.path) and Settings › API."]))
+        }
+        TideClient.now { now in done(.ok(["now": now.map { $0 as Any } ?? NSNull()])) }
+    }
 
     /// `trusted` is the in-app web interface: same routes, no token needed.
     func respond(to request: HTTPRequest, trusted: Bool = false) -> HTTPResponse {
@@ -305,6 +324,19 @@ final class APIServer {
                     throw ThingsAPI.Failure("No Claude Code transcript for that folder.", status: 404)
                 }
                 return .ok(out)
+            case ("GET", "tide", 2) where parts[1] == "sync-log":
+                let limit = (request.query["limit"] as? String).flatMap { Int($0) } ?? 200
+                return .ok(["file": TideSyncLog.fileURL.lastPathComponent, "entries": TideSyncLog.read(limit: limit)])
+            case ("POST", "tide", 2) where parts[1] == "open":
+                // Opens a study block in Tide (Calendar's Open in Tide). Only tide:// links; Tide is told nothing else.
+                guard let link = object["url"] as? String, TideLink.isLink(link) else { throw ThingsAPI.Failure("Send url: a tide:// link.") }
+                let dry = (object["dryRun"] as? Bool) == true
+                var entry: [String: Any] = ["link": link, "from": String((object["from"] as? String ?? "calendar").prefix(40))]
+                if let title = object["title"] as? String { entry["title"] = String(title.prefix(120)) }
+                if dry { entry["dryRun"] = true }
+                TideSyncLog.append("opened", entry)
+                if !dry, let url = URL(string: link) { NSWorkspace.shared.open(url) }
+                return .ok(["ok": true, "opened": !dry])
             case ("GET", "events", 1):
                 return .ok(try CalendarAPI.events(from: request.query["from"] as? String, to: request.query["to"] as? String))
             case ("GET", "calendars", 1):
@@ -417,6 +449,7 @@ final class APIServer {
             "GET /v1/tasks?q=&status=open|completed|canceled|all&tags=&list=&completed-since=&modified-since=&limit=",
             "POST /v1/tasks  {title | titles, notes, when, deadline, reminder, tags, checklist-items, list, area, heading, source, completed}  (or an array)",
             "GET /v1/tasks/{id}  (with comments and the project's brief)",
+            "GET /v1/tide/now  (what Tide is studying now, or null) · GET /v1/tide/sync-log?limit=  (Things' append-only log of what it received from Tide and what was ticked) · POST /v1/tide/open {url: tide://…}",
             "GET /v1/databases?page= · GET /v1/databases/{id or title} · POST /v1/databases {page, title, columns, rows} · PATCH /v1/databases/{id} {title, columns, add-columns} · POST /v1/databases/{id}/rows {values} · GET /v1/databases/{id}/rows/{row id or name} (values, markdown: the row's own page) · PATCH /v1/databases/{id}/rows/{row} {values, markdown, append-markdown, position} · DELETE /v1/databases/{id}/rows/{row} (returns change: its undo id)",
             "Database columns: text|status|select|date|number|checkbox|url|person, relation {db: other database id; a cell is a list of row ids, and you may write row names; \"two-way\": true adds a partner column in that database (its id is back) that is kept in step both ways}, rollup {relation: relation column id, target: column id there, fn: count|count_values|sum|average|min|max|percent_done|show}, formula {expr: e.g. if(prop(\"Status\") == \"Done\", 1, 0), concat(), dateBetween(prop(\"Due\"), now(), \"days\"), + - * /}. GET returns each row's computed {column id: value} for relation names, rollups and formulas.",
             "Database templates: PATCH /v1/databases/{id} {templates: [{name, values, markdown}]} or {add-template: {name, values, markdown}} or {remove-template: name} · POST /v1/databases/{id}/rows {values, template: name or id} fills a new row (and its page) from it · views: PATCH {views: [{id, name, type: table|board|calendar|list|gallery, filter, sort, group, by}]}",

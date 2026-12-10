@@ -94,19 +94,29 @@ enum CalendarAPI {
               let end = to.flatMap(f.date(from:)) ?? Optional(Date().startOfDay.addingDays(7)) else { throw ThingsAPI.Failure("from and to are YYYY-MM-DD.") }
         let days = Calendar.current.dateComponents([.day], from: start, to: end).day ?? 0
         guard days >= 0, days <= 45 else { throw ThingsAPI.Failure("Ask for at most 45 days at a time.") }
-        if ProcessInfo.processInfo.environment["THINGS4_FAKE_EVENTS"] != nil {
+        if let fake = ProcessInfo.processInfo.environment["THINGS4_FAKE_EVENTS"] {
             let today = Date().startOfDay
-            return [("Standup", 570, 585, "#337EA9"), ("1:1 with Feyikemi", 840, 870, "#9065B0"), ("Ops review prep", 960, 1020, "#448361")].map { (title, s, e, color) in
+            var out = [("Standup", 570, 585, "#337EA9"), ("1:1 with Feyikemi", 840, 870, "#9065B0"), ("Ops review prep", 960, 1020, "#448361")].map { (title, s, e, color) -> [String: Any] in
                 ["id": title, "title": title, "start": ThingsAPI.timestamp(today.addingTimeInterval(Double(s) * 60)) ?? "",
                  "end": ThingsAPI.timestamp(today.addingTimeInterval(Double(e) * 60)) ?? "", "all-day": false, "calendar": "Work", "color": color]
             }
+            // THINGS4_FAKE_EVENTS=tide adds a study block as Wren writes it: its notes carry the Tide link.
+            if fake == "tide" {
+                let notes = "Booleans and None\ntide://agenda?item=l-a1b2c3&block=b-77\n\nPlanned with Plain"
+                out.append(["id": "study-1", "title": "Tide Learn · Python", "start": ThingsAPI.timestamp(today.addingTimeInterval(660 * 60)) ?? "",
+                            "end": ThingsAPI.timestamp(today.addingTimeInterval(705 * 60)) ?? "", "all-day": false, "calendar": "Plan", "color": "#D9730D",
+                            "tide": TideLink.find(notes) ?? ""])
+            }
+            return out
         }
         guard Preferences.calendarsEnabled else { return [] }
         var out: [[String: Any]] = []
         for offset in 0...days {
             for event in CalendarService.shared.events(on: start.addingDays(offset)) {
-                out.append(["id": event.id, "title": event.title, "start": ThingsAPI.timestamp(event.start) ?? "", "end": ThingsAPI.timestamp(event.end) ?? "",
-                            "all-day": event.isAllDay, "calendar": event.calendarTitle, "color": event.color.hexString])
+                var row: [String: Any] = ["id": event.id, "title": event.title, "start": ThingsAPI.timestamp(event.start) ?? "", "end": ThingsAPI.timestamp(event.end) ?? "",
+                                          "all-day": event.isAllDay, "calendar": event.calendarTitle, "color": event.color.hexString]
+                if let link = event.tideLink { row["tide"] = link }
+                out.append(row)
             }
         }
         return out

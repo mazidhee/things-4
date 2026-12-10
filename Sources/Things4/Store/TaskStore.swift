@@ -1547,6 +1547,11 @@ final class TaskStore {
                 spawnNextOccurrence(of: task, rule: rule)
             }
         }
+        // A to-do tied to Tide (a tide:// link in its notes) ticked here goes in Things' sync log only:
+        // a tick is never proof of learning, so Tide isn't told.
+        if status == .completed, task.isTodo, let link = TideLink.find(task.notes) {
+            TideSyncLog.append("ticked", ["task": task.id, "title": String(task.title.prefix(120)), "link": link, "toldTide": false])
+        }
     }
 
     private func spawnNextOccurrence(of task: TaskItem, rule: RepeatRule) {

@@ -713,3 +713,12 @@ h1.title:empty::before{content:attr(data-ph);color:var(--fg3)}
 .xbr-full{margin:22px 0 0;font-size:14.5px}
 .xbr-full summary{cursor:pointer;color:var(--fg3);font-size:13px}
 .xbr-note{color:var(--fg3);font-size:12.5px;margin:18px 0 0}
+
+/* Tide: study blocks open in Tide; Home's quiet "Studying now" line. */
+.xblk.tide{cursor:pointer}
+.xblk .xtide{display:block;max-width:100%;margin-top:2px;border:0;border-radius:4px;padding:1px 6px;font:inherit;font-size:10.5px;font-weight:500;line-height:1.35;color:var(--fg2);background:color-mix(in srgb,var(--bg) 70%,transparent);cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xblk .xtide:hover{color:var(--fg)}
+.xblk .xtide-mark{position:absolute;right:4px;top:2px;font-size:11px;opacity:.7}
+.xblk.tide.short .tt,.xblk.tide .tt{padding-right:12px}
+.xcal-pop-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.xh-tide{color:var(--fg3);font-size:13px;margin:-4px 0 12px}

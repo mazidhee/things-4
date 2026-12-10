@@ -102,6 +102,16 @@ final class WorkspaceViewController: NSViewController, WKScriptMessageHandler, W
             }
             return
         }
+        // Tide's "studying now": answered when Tide replies, never holding the main thread.
+        if method.uppercased() == "GET", path == "/tide/now" {
+            let request = HTTPRequest(method: "GET", path: path, query: [:], headers: [:], body: Data())
+            APIServer.shared.respondLater(to: request, trusted: true) { [weak self] response in
+                let payload = response.body.flatMap { try? JSONSerialization.data(withJSONObject: $0, options: [.fragmentsAllowed]) }
+                    .flatMap { String(data: $0, encoding: .utf8) } ?? "null"
+                DispatchQueue.main.async { self?.webView.evaluateJavaScript("window.__thingsReply(\(id), \(response.status), \(payload))") }
+            }
+            return
+        }
         var bodyData = Data()
         if let body = object["body"], !(body is NSNull) {
             bodyData = (try? JSONSerialization.data(withJSONObject: body, options: [.fragmentsAllowed])) ?? Data()

@@ -11,6 +11,7 @@ import { AddCoverButton, Cover, useCoverStore } from '../components/Cover'
 import { Checkbox, TaskList } from '../components/TaskRow'
 import { Markdown } from '../components/Markdown'
 import { GettingStarted } from '../components/GettingStarted'
+import { useTideNow } from '../lib/tide'
 
 export function EventStrip({ events, style }: { events: CalendarEvent[]; style?: React.CSSProperties }) {
   if (!events.length) return null
@@ -93,6 +94,13 @@ function askDee(text: string) {
   window.dispatchEvent(new CustomEvent('things:ask', { detail: { agent: 'Dee', text } }))
 }
 
+/** "Studying now: <lesson> · <n> min", from Tide. Quiet, and gone when Tide is studying nothing or is closed. */
+function StudyingNow() {
+  const t = useTideNow()
+  if (!t) return null
+  return <div className="xh-tide" data-tide-now>Studying now: {t.now.lesson}{t.now.startedAt ? ` · ${t.minutes} min` : ''}</div>
+}
+
 const WHEN_DUE = (t: Task, today: string) => t.deadline ? (t.deadline <= today ? (t.deadline < today ? 'overdue' : 'due today') : `due ${t.deadline.slice(5).replace('-', '/')}`) : ''
 
 export function Home() {
@@ -120,6 +128,7 @@ export function Home() {
         <div className="title-tools xfloat"><AddCoverButton coverKey="home" /></div>
         <div className="xh-date">{WEEKDAYS[now.getDay()]} {now.getDate()} {MONTHS[now.getMonth()]}</div>
         <h1 className="xh-hello">{greet}</h1>
+        <StudyingNow />
         <EngineNotice />
         <GettingStarted />
 
