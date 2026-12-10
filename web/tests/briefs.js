@@ -20,7 +20,7 @@
     window.__thingsDeeBrief = {
       status: {
         status: 'ready', day: today, madeAt: at(19, 52),
-        basis: { reason: 'you dealt with Jane in your Work chat', evidenceUntil: at(19, 51), read: ['your agent chats', 'Teams', 'mail'] },
+        basis: { reason: 'you dealt with Sam in your Work chat', evidenceUntil: at(19, 51), read: ['your agent chats', 'Teams', 'mail'] },
         pending: { count: 2, agents: ['Work'], latest: at(20, 5), touches: ['Elizabeth'] },
       },
     }
@@ -31,8 +31,8 @@
       full: 'Evening.\n\n## Waiting on you\n\n- Elizabeth Rotimi: meeting time',
       waiting: [{ from: 'Elizabeth Rotimi', what: 'Meeting time for tomorrow', source: 'Teams' }],
       coming: [{ when: '2026-12-15', what: 'FYB Personality of the Day form' }],
-      handled: [{ what: 'Asked Jane where the Loom goes', where: 'Work chat, 19:45' }],
-      basis: { reason: 'you dealt with Jane in your Work chat', evidenceUntil: at(19, 51), read: ['your agent chats', 'Teams', 'mail'] },
+      handled: [{ what: 'Asked Sam where the recording goes', where: 'Work chat, 19:45' }],
+      basis: { reason: 'you dealt with Sam in your Work chat', evidenceUntil: at(19, 51), read: ['your agent chats', 'Teams', 'mail'] },
       madeAt: at(19, 52),
     })
     check(put.handled?.length === 1 && put.basis?.evidenceUntil === at(19, 51) && put.full?.includes('Waiting on you'),
@@ -40,13 +40,13 @@
 
     location.hash = 'briefs'; await sleep(1500)
     check(document.querySelector('.xbr-tabs button.on')?.textContent === 'Daily', 'Briefs opens on today’s daily brief')
-    check(/Updated \d\d:\d\d · after you dealt with Jane in your Work chat/.test(text('.xbr-fresh .what')), 'it says when and why it was written')
+    check(/Updated \d\d:\d\d · after you dealt with Sam in your Work chat/.test(text('.xbr-fresh .what')), 'it says when and why it was written')
     check(/Read your agent chats up to \d\d:\d\d, and Teams, mail\./.test(text('.xbr-fresh')), 'and what it read, up to when')
     check(/Since then: 2 messages in your Work chat, about Elizabeth\. Dee will update it within minutes/.test(text('.xbr-fresh .since')) && !!document.querySelector('.xbr-fresh.behind'),
       'and what has happened since, marked as behind')
     const lists = [...document.querySelectorAll('.xbr h3')].map(h => h.textContent)
     check(lists.includes('Waiting on you') && lists.includes('Already handled') && lists.includes('Coming up'), 'who’s waiting, what was handled and what’s coming')
-    check(text('.xbr-list.done').includes('Asked Jane where the Loom goes · Work chat, 19:45'), 'already handled names where it happened')
+    check(text('.xbr-list.done').includes('Asked Sam where the recording goes · Work chat, 19:45'), 'already handled names where it happened')
     check(!!document.querySelector('details.xbr-full'), 'the full brief is one click away')
 
     const button = [...document.querySelectorAll('.xbr-fresh button')].find(b => b.textContent === 'Refresh')
