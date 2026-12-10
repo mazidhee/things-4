@@ -15,6 +15,7 @@ import { iconFor } from '../lib/icons'
 import * as L from '../lib/lists'
 import type { PageDoc, PageFull, Task } from '../lib/types'
 import { AddCoverButton, Cover } from '../components/Cover'
+import { PageDatabases } from '../components/Database'
 import { usePop } from '../components/Popover'
 import { IconGlyph, IconPicker } from '../components/IconPicker'
 import { Empty, Ring, TaskList } from '../components/TaskRow'
@@ -143,6 +144,7 @@ export function Page({ id }: { id: string }) {
           <div className="muted" style={{ fontSize: 12.5, marginTop: 4 }}>Edited {ago(summary.modified)}{summary['modified-by'] ? ` by ${summary['modified-by']}` : ''}{style.locked ? ' · 🔒 Locked' : ''}</div>
         </div>
         <PageEditor key={id + ':' + full.modified} page={full} locked={!!style.locked} />
+        <PageDatabases pageId={id} locked={!!style.locked} />
       </div>
     </>
   )
@@ -218,7 +220,9 @@ export function PageEditor({ page, locked }: { page: PageFull; locked: boolean }
   const items = useMemo(() => (query: string) => filterSuggestionItems([
     ...getDefaultReactSlashMenuItems(editor),
     { title: 'Page', subtext: 'Embed a sub-page inside this page', aliases: ['page', 'subpage', 'doc'], group: 'Basic blocks', icon: <span>📄</span>, onItemClick: newSubPage },
-    { title: 'Linked to-dos', subtext: 'Show a project’s to-dos, live', aliases: ['tasks', 'todos', 'database', 'db'], group: 'Things', icon: <span>☑️</span>,
+    { title: 'Database', subtext: 'A table with your own columns; agents can fill it in', aliases: ['database', 'db', 'table', 'tracker'], group: 'Things', icon: <span>▦</span>,
+      onItemClick: async () => { await api('POST', '/databases', { page: page.id, title: '' }); refresh() } },
+    { title: 'Linked to-dos', subtext: 'Show a project’s to-dos, live', aliases: ['tasks', 'todos'], group: 'Things', icon: <span>☑️</span>,
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'tasks', props: { projectId: '' } }) }
   ], query), [editor]) // eslint-disable-line react-hooks/exhaustive-deps
 

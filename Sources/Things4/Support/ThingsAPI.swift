@@ -501,6 +501,72 @@ enum ThingsAPI {
         throw Failure("No page with the id or title “\(key)”.", status: 404)
     }
 
+    // MARK: - Databases
+
+    /// Who made a change: the agent named in the body, else the caller.
+    private static func who(_ object: Params, _ source: String?) -> String? {
+        Agents.canonical((object["agent"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? source)
+    }
+
+    static func databaseID(_ ref: String, page: String? = nil) throws -> String {
+        let pageID = try page.flatMap { $0.isEmpty ? nil : try self.page($0).id }
+        let key = ref.removingPercentEncoding ?? ref
+        guard let id = store.databaseID(key, pageID: pageID) else { throw Failure("No database with the id or title “\(key)”.", status: 404) }
+        return id
+    }
+
+    static func database(_ ref: String, _ object: Params) throws -> [String: Any] {
+        store.database(try databaseID(ref, page: object["page"] as? String)) ?? [:]
+    }
+
+    /// {page, title, columns?:[{name, type?, options?}], rows?:[{column: value}]}
+    static func addDatabase(_ object: Params, source: String?) throws -> [String: Any] {
+        guard let pageRef = object["page"] as? String, !pageRef.isEmpty else { throw Failure("Say which page the database goes on (page: id or title).") }
+        let page = try self.page(pageRef)
+        let by = who(object, source)
+        let made = store.addDatabase(pageID: page.id, title: object["title"] as? String ?? "", columns: object["columns"] as? [[String: Any]] ?? [], by: by)
+        let id = made["id"] as? String ?? ""
+        for r in object["rows"] as? [[String: Any]] ?? [] { _ = store.addRow(id, values: r, by: by) }
+        return store.database(id) ?? made
+    }
+
+    /// {title?, columns? (the full list), add-columns?, page? (move it)}
+    static func updateDatabase(_ ref: String, _ object: Params, source: String?) throws -> [String: Any] {
+        let id = try databaseID(ref)
+        let move = try (object["move-to"] as? String).map { try page($0).id }
+        return store.updateDatabase(id, title: object["title"] as? String, columns: object["columns"] as? [[String: Any]],
+                                    addColumns: (object["add-columns"] ?? object["addColumns"]) as? [[String: Any]], pageID: move, by: who(object, source)) ?? [:]
+    }
+
+    /// {values: {column: value}} for one row, or {rows: [{column: value}]} for several.
+    static func addRows(_ ref: String, _ object: Params, source: String?) throws -> [String: Any] {
+        let id = try databaseID(ref, page: object["page"] as? String)
+        let by = who(object, source)
+        let list = (object["rows"] as? [[String: Any]]) ?? [(object["values"] as? [String: Any]) ?? object.filter { !["agent", "page"].contains($0.key) }]
+        let made = list.compactMap { store.addRow(id, values: $0, by: by) }
+        return ["database": id, "rows": made]
+    }
+
+    /// The row by id or by its first column's value; {values: {column: value}} (null clears a cell).
+    static func updateRow(_ ref: String, _ rowRef: String, _ object: Params, source: String?) throws -> [String: Any] {
+        let id = try databaseID(ref, page: object["page"] as? String)
+        let key = rowRef.removingPercentEncoding ?? rowRef
+        if let position = object["position"] as? Double, let row = store.rowID(id, key) { store.moveRow(row, position: position) }
+        guard let values = object["values"] as? [String: Any] else {
+            if object["position"] != nil { return ["ok": true] }
+            throw Failure("Send values: {column: value}.")
+        }
+        guard let row = store.rowID(id, key) else {
+            // Upsert for agents: a row named in the first column that isn't there yet is added.
+            if object["create"] as? Bool ?? true, let first = (store.database(id)?["columns"] as? [[String: Any]])?.first?["name"] as? String {
+                var v = values; if v[first] == nil { v[first] = key }
+                return store.addRow(id, values: v, by: who(object, source)) ?? [:]
+            }
+            throw Failure("No row “\(key)” in that database.", status: 404)
+        }
+        return store.updateRow(id, row, values: values, by: who(object, source)) ?? [:]
+    }
+
     static func addPage(_ raw: Params, source: String?) throws -> [String: Any] {
         let params = normalize(raw)
         let parent = try string(params, "parent").flatMap { $0.isEmpty ? nil : try page($0).id }

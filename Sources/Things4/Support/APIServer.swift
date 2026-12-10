@@ -210,6 +210,27 @@ final class APIServer {
             case ("DELETE", "covers", 2):
                 TaskStore.shared.setCoverImage(parts[1], nil)
                 return .ok(["ok": true])
+            case ("GET", "databases", 1):
+                let page = try (request.query["page"] as? String).flatMap { $0.isEmpty ? nil : try ThingsAPI.page($0).id }
+                return .ok(TaskStore.shared.databases(pageID: page))
+            case ("POST", "databases", 1):
+                return HTTPResponse(status: 201, body: try ThingsAPI.addDatabase(object, source: source))
+            case ("GET", "databases", 2):
+                return .ok(try ThingsAPI.database(parts[1], object))
+            case ("PATCH", "databases", 2), ("PUT", "databases", 2):
+                return .ok(try ThingsAPI.updateDatabase(parts[1], object, source: source))
+            case ("DELETE", "databases", 2):
+                TaskStore.shared.deleteDatabase(try ThingsAPI.databaseID(parts[1]))
+                return .ok(["ok": true])
+            case ("POST", "databases", 3) where parts[2] == "rows":
+                return HTTPResponse(status: 201, body: try ThingsAPI.addRows(parts[1], object, source: source))
+            case ("PATCH", "databases", 4) where parts[2] == "rows", ("PUT", "databases", 4) where parts[2] == "rows":
+                return .ok(try ThingsAPI.updateRow(parts[1], parts[3], object, source: source))
+            case ("DELETE", "databases", 4) where parts[2] == "rows":
+                let id = try ThingsAPI.databaseID(parts[1])
+                guard let row = TaskStore.shared.rowID(id, parts[3]) else { throw ThingsAPI.Failure("No row “\(parts[3])” in that database.", status: 404) }
+                TaskStore.shared.deleteRow(id, row)
+                return .ok(["ok": true])
             case ("GET", "pages", 1):
                 if (request.query["trashed"] as? String) == "1" {
                     // The Trash: pages trashed on their own (not those inside a trashed page).

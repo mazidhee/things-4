@@ -31,7 +31,7 @@ final class TaskStore {
 
     let undoManager = UndoManager()
 
-    private let db: Database
+    let db: Database
     private let calendar = Calendar.current
     private var suppressNotifications = true
     /// Where the database file lives (for Settings › Data).
@@ -84,7 +84,7 @@ final class TaskStore {
         }
     }
 
-    private func notifyStoreChange() {
+    func notifyStoreChange() {
         guard !suppressNotifications else { return }
         if batchDepth > 0 {
             batchDirty = true
@@ -249,6 +249,11 @@ final class TaskStore {
         );
         """)
         try? db.run("CREATE INDEX IF NOT EXISTS idx_meetings_project ON meetings(project_id);")
+        // Databases on pages (Notion-style tables the owner and agents fill in): columns as JSON
+        // [{id, name, type, options?}], rows' values as JSON {columnID: value}.
+        try? db.run("CREATE TABLE IF NOT EXISTS dbs (id TEXT PRIMARY KEY, page_id TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', columns TEXT NOT NULL DEFAULT '[]', position REAL NOT NULL DEFAULT 0, created REAL NOT NULL, modified REAL NOT NULL, modified_by TEXT);")
+        try? db.run("CREATE TABLE IF NOT EXISTS db_rows (id TEXT PRIMARY KEY, db_id TEXT NOT NULL, vals TEXT NOT NULL DEFAULT '{}', position REAL NOT NULL DEFAULT 0, created REAL NOT NULL, modified REAL NOT NULL, modified_by TEXT);")
+        try? db.run("CREATE INDEX IF NOT EXISTS idx_db_rows ON db_rows(db_id);")
         // What a meeting produced: [{kind: action|asked|decided, text, who?, quote?, at?, sure}] as JSON.
         try? db.run("ALTER TABLE meetings ADD COLUMN items TEXT;")
         try? db.run("""
