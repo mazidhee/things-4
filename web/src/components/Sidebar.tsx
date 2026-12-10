@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api, nativeAction } from '../lib/api'
 import { useWS } from '../lib/context'
-import { favorites, iconFor } from '../lib/icons'
+import { EMOJI_CHOICES, favorites, iconFor } from '../lib/icons'
 import * as L from '../lib/lists'
 import { Face } from './Face'
 import { Icon } from './Icon'
@@ -199,7 +199,7 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
   return (
     <div className={`sb ${open ? 'on' : ''}`} id="sb">
       <div className="sb-top">
-        <button className="ws" onClick={e => openWs(e.currentTarget)}><span className="ws-badge">W</span><span className="name">My Workspace</span><Icon name="down" size={12} /></button>
+        <button className="ws" onClick={e => openWs(e.currentTarget)}><WorkspaceLogo /> <span className="name">My Workspace</span><Icon name="down" size={12} /></button>
         {wsAnchor && (
           <Popover anchor={wsAnchor} onClose={closeWs}>
             <MenuItem onClick={() => { closeWs(); nativeAction('settings') }}>⚙️ Settings…</MenuItem>
@@ -292,7 +292,6 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
       {trashAnchor && <TrashPanel anchor={trashAnchor} onClose={closeTrash} />}
       <div className="sb-bottom">
         <button className="si muted" onClick={e => openTrash(e.currentTarget)}><span className="tg" /><span className="ic">🗑</span><span className="lbl">Trash</span></button>
-        <div className="invite"><b>Invite agents</b>Connect any MCP agent and it joins as a member.</div>
       </div>
     </div>
   )
@@ -319,5 +318,51 @@ function TrashPanel({ anchor, onClose }: { anchor: HTMLElement; onClose: () => v
       <div className="mdiv" />
       <button className="mi" onClick={() => { onClose(); nav('tasks') }}>To-dos in the Trash are in Tasks › Trash</button>
     </Popover>
+  )
+}
+
+/** The workspace logo, as in Notion: click it for an emoji, an uploaded image, or the plain W. */
+function WorkspaceLogo() {
+  const { state, refresh } = useWS()
+  const [anchor, openPick, closePick] = usePop()
+  const icon = state.meta.workspaceIcon as string | undefined
+  const image = state.meta.workspaceImage as string | undefined
+  const save = async (patch: Record<string, unknown>) => { closePick(); await api('PATCH', '/ui/meta', patch); refresh() }
+  const upload = () => {
+    const input = document.createElement('input')
+    input.type = 'file'; input.accept = 'image/*'
+    input.onchange = () => {
+      const file = input.files?.[0]; if (!file) return
+      const img = new Image()
+      img.onload = () => {
+        // Kept small: a 96px square, centre-cropped.
+        const c = document.createElement('canvas'); c.width = c.height = 96
+        const side = Math.min(img.width, img.height)
+        c.getContext('2d')!.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 96, 96)
+        save({ workspaceImage: c.toDataURL('image/png'), workspaceIcon: '' })
+        URL.revokeObjectURL(img.src)
+      }
+      img.src = URL.createObjectURL(file)
+    }
+    input.click()
+  }
+  return (
+    <>
+      <span className={`ws-badge ${image || icon ? 'custom' : ''}`} title="Change the workspace icon"
+        onClick={e => { e.stopPropagation(); openPick(e.currentTarget as HTMLElement) }}>
+        {image ? <img src={image} alt="" /> : icon || 'W'}
+      </span>
+      {anchor && (
+        <Popover anchor={anchor} onClose={closePick}>
+          <div className="ph">Workspace icon</div>
+          <div className="xemo-grid">
+            {EMOJI_CHOICES.map(e => <button key={e} onClick={ev => { ev.stopPropagation(); save({ workspaceIcon: e, workspaceImage: '' }) }}>{e}</button>)}
+          </div>
+          <div className="mdiv" />
+          <MenuItem onClick={upload}>🖼 Upload an image…</MenuItem>
+          {(icon || image) && <MenuItem onClick={() => save({ workspaceIcon: '', workspaceImage: '' })}>↺ Back to W</MenuItem>}
+        </Popover>
+      )}
+    </>
   )
 }

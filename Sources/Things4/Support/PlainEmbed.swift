@@ -127,6 +127,19 @@ final class PlainEmbedSchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDat
         }
     }
 
+    /// Raw bytes from Dee's API (a file), with the token added here.
+    func fetchData(path: String, done: @escaping (Int, Data?) -> Void) {
+        resolve(attempt: 0) { connect in
+            guard let connect, let url = URL(string: path, relativeTo: connect.origin) else { done(503, nil); return }
+            var request = URLRequest(url: url, timeoutInterval: 60)
+            request.setValue(connect.token, forHTTPHeaderField: "x-nod-desktop-token")
+            URLSession.shared.dataTask(with: request) { data, response, error in
+                let status = (response as? HTTPURLResponse)?.statusCode ?? 502
+                DispatchQueue.main.async { done(error == nil ? status : 502, data) }
+            }.resume()
+        }
+    }
+
     /// fetch() bodies arrive as a stream.
     private static func read(_ stream: InputStream?) -> Data? {
         guard let stream else { return nil }

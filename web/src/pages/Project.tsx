@@ -13,6 +13,7 @@ import type { Task } from '../lib/types'
 import { Who } from '../components/Face'
 import { Icon } from '../components/Icon'
 import { FlowPill } from '../components/Peek'
+import { shownTags } from '../lib/agents'
 import { Meetings, ProjectHomeTop, ProjectProps, SubPages, useProjectHome } from './ProjectHome'
 import { Checkbox, Empty, PriorityMark, TagPill, TaskList } from '../components/TaskRow'
 
@@ -174,7 +175,7 @@ export function Project({ id }: { id: string }) {
                   {rs.map(t => (
                     <div key={t.id} className="card" draggable onDragStart={e => e.dataTransfer.setData('text/plain', t.id)} onClick={() => openPeek(t.id)}>
                       <div className="ct">{t.title}</div>
-                      <div className="cp">{t.agent && <Who name={t.agent} />}<PriorityMark priority={t.priority} />{t.tags.slice(0, 2).map(x => <TagPill key={x} name={x} />)}
+                      <div className="cp">{t.agent && <Who name={t.agent} />}<PriorityMark priority={t.priority} />{shownTags(t).slice(0, 2).map(x => <TagPill key={x} name={x} />)}
                         {t.deadline && <span className="due">⚑ {relativeDay(t.deadline)}</span>}</div>
                     </div>
                   ))}
@@ -197,7 +198,7 @@ export function Project({ id }: { id: string }) {
                     <td className="cell">{t.deadline ? <span className="due">{relativeDay(t.deadline)}</span> : ''}</td>
                     <td className="cell"><PriorityMark priority={t.priority} /></td>
                     <td className="cell">{minutesText(t.estimate_minutes)}</td>
-                    <td className="cell">{t.tags.map(x => <TagPill key={x} name={x} />)}</td>
+                    <td className="cell">{shownTags(t).map(x => <TagPill key={x} name={x} />)}</td>
                     <td className="cell">{t.agent ? <Who name={t.agent} /> : ''}</td>
                   </tr>
                 ))}

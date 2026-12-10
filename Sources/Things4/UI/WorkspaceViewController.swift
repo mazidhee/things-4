@@ -70,6 +70,19 @@ final class WorkspaceViewController: NSViewController, WKScriptMessageHandler, W
             return
         }
         guard let id = object["id"] as? Int, let method = object["method"] as? String, let path = object["path"] as? String else { return }
+        // Opening a file card: Quick Look, Finder, or download from Dee first.
+        if method.uppercased() == "POST", path.hasSuffix("/ui/open") {
+            let body = object["body"] as? [String: Any] ?? [:]
+            let reveal = body["reveal"] as? Bool ?? false
+            let reply: (Int, [String: Any]) -> Void = { [weak self] status, json in
+                let payload = (try? JSONSerialization.data(withJSONObject: json)).flatMap { String(data: $0, encoding: .utf8) } ?? "null"
+                self?.webView.evaluateJavaScript("window.__thingsReply(\(id), \(status), \(payload))")
+            }
+            if let path = body["path"] as? String { let r = FileOpener.shared.open(path: path, reveal: reveal); reply(r.0, r.1) }
+            else if let url = body["url"] as? String { FileOpener.shared.download(url: url, name: body["name"] as? String, reveal: reveal, via: plainEmbed, done: reply) }
+            else { reply(400, ["error": "Send path or url."]) }
+            return
+        }
         // /plain/… goes to Plain's own API (Claude Code sessions), answered when Plain replies.
         if path.hasPrefix("/plain/") {
             let body = object["body"].flatMap { $0 is NSNull ? nil : try? JSONSerialization.data(withJSONObject: $0) }

@@ -43,3 +43,10 @@ export function projectSession(s: UIState, projectID: string) {
   const lastDone = kids.filter(t => t.status === 'completed' && isEngine(t.agent)).sort((a, b) => (b['completed-at'] ?? '').localeCompare(a['completed-at'] ?? ''))[0]
   return { engine, working: live as Task | undefined, asks, lastDone, used: !!engine }
 }
+
+/** A to-do's tags without the one naming its agent ("plain", "work"…): the face already says it. */
+export function shownTags(t: Task) {
+  const names = new Set([t.agent, personaOf(t.agent), t.agent === 'Dee' || t.agent === 'Plain' ? 'plain' : undefined]
+    .filter(Boolean).map(n => n!.toLowerCase()))
+  return t.tags.filter(x => !names.has(x.toLowerCase()) && x.toLowerCase() !== 'plain')
+}

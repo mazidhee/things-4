@@ -1,4 +1,5 @@
 import { useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react'
+import { shownTags } from '../lib/agents'
 import { useWS } from '../lib/context'
 import type { Task } from '../lib/types'
 import * as A from '../lib/actions'
@@ -114,7 +115,7 @@ export function TaskRow({ task, o = {}, selected, onSelect }: { task: Task; o?: 
         {task.state === 'waiting' && !done && task['waiting-on']
           ? <span className="wait">{wd ? `Waiting ${wd}d on ` : 'Waiting on '}{task['waiting-on']}</span>
           : task.person && !done ? <span className="forp">For {task.person}</span> : null}
-        {task.tags.slice(0, 3).map(t => <TagPill key={t} name={t} />)}
+        {shownTags(task).slice(0, 3).map(t => <TagPill key={t} name={t} />)}
         {task.agent && <Face who={task.agent} />}
         {deadline !== null && (
           <span className={`ddl ${deadline < 0 ? 'late' : deadline <= 2 ? 'soon' : ''}`}>

@@ -44,6 +44,8 @@ export default function App() {
   const [sidebarHidden, setSidebarHidden] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
   const [chatAgent, setChatAgent] = useState<string | null>(null)
+  // The panel follows the page's agent; a manual pick lasts while you stay on that page.
+  useEffect(() => { setChatAgent(null) }, [page])
   const toggleSidebar = useCallback(() => setSidebarHidden(h => !h), [])
   const peekMode = ((state?.meta?.peekMode as string) ?? 'side') as 'side' | 'center' | 'full'
   const setPeekMode = useCallback(async (m: 'side' | 'center' | 'full') => { await api('PATCH', '/ui/meta', { peekMode: m }); refresh() }, [refresh])

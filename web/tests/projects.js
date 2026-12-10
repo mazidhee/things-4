@@ -58,6 +58,15 @@
     check(at('Rank') < at('recon test') && at('recon test') < at('Finance templates spec'), 'in tree order')
     check(rows[at('recon test')]?.querySelector('.xongo')?.textContent === '∞', 'an ongoing project shows ∞')
     check(!!rows[at('recon test')]?.closest('.tree.d1') && !!rows[at('Finance templates spec')]?.closest('.tree.d2'), 'guide lines for each level')
+    // Opening files: only inside the home folder.
+    let refused = false
+    try { await api('POST', '/ui/open', { path: '/etc/hosts' }) } catch (e) { refused = /home folder/.test(e.message) }
+    check(refused, 'opening a file outside the home folder is refused')
+    // The workspace logo: pick an emoji.
+    document.querySelector('.ws-badge').click(); await sleep(300)
+    document.querySelector('.xemo-grid button')?.click(); await sleep(700)
+    check(!!(await api('GET', '/ui/state')).meta.workspaceIcon && document.querySelector('.ws-badge.custom'), 'the workspace icon can be changed')
+    check(!document.querySelector('.invite'), 'no Invite agents card in the sidebar')
     await sleep(10)
   } catch (e) {
     log('FAIL script error: ' + (e && e.message) + ' ' + (e && e.stack)); failures++
