@@ -96,7 +96,10 @@ final class PDFPrinter: NSObject, WKNavigationDelegate {
         let js = """
         (() => { const y = window.scrollY, out = new Set();
           document.querySelectorAll('.page-head, .bn-block-outer, .bn-block-content, li, tr, pre, .xbacklink, .xdb, p').forEach(e => { const r = e.getBoundingClientRect(); out.add(Math.round(r.top + y)); out.add(Math.round(r.bottom + y)) });
-          return { height: Math.ceil(document.documentElement.scrollHeight), breaks: [...out].sort((a, b) => a - b) } })()
+          // Never straight after a heading (it would sit alone at the foot of a page).
+          const heads = [...document.querySelectorAll('[data-content-type="heading"], h1.title')].map(e => e.getBoundingClientRect().bottom + y)
+          const ok = b => !heads.some(h => Math.abs(h - b) < 14)
+          return { height: Math.ceil(document.documentElement.scrollHeight), breaks: [...out].filter(ok).sort((a, b) => a - b) } })()
         """
         web?.evaluateJavaScript(js) { [weak self] result, error in
             guard let self, let web = self.web, let info = result as? [String: Any], let height = (info["height"] as? NSNumber)?.doubleValue else {
