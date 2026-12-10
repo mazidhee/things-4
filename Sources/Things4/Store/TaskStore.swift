@@ -34,6 +34,8 @@ final class TaskStore {
     private let db: Database
     private let calendar = Calendar.current
     private var suppressNotifications = true
+    /// Where the database file lives (for Settings › Data).
+    private(set) var databaseURL = URL(fileURLWithPath: "/")
 
     private init() {
         let override = ProcessInfo.processInfo.environment["THINGS4_DB"] ?? ""
@@ -49,6 +51,7 @@ final class TaskStore {
             url = support.appendingPathComponent("things4.sqlite")
         }
 
+        databaseURL = url
         do {
             db = try Database(path: url.path)
         } catch {

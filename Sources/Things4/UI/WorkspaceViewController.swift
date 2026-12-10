@@ -121,6 +121,11 @@ final class WorkspaceViewController: NSViewController, WKScriptMessageHandler, W
         webView.evaluateJavaScript("window.__thingsReply(\(id), \(response.status), \(payload))")
     }
 
+    /// The workspace's own Settings sheet (Notion-style), from ⌘, and ⋯ › Settings.
+    func openSettings(section: String? = nil) {
+        webView.evaluateJavaScript("window.__thingsSettings && window.__thingsSettings(\(section.map { AppDelegate.jsString($0) } ?? "null"))")
+    }
+
     /// Shows a page of the workspace ("agent:Work", "project:…").
     func open(page: String) {
         let hash = page.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed) ?? page
@@ -131,7 +136,18 @@ final class WorkspaceViewController: NSViewController, WKScriptMessageHandler, W
         switch action {
         case "quickEntry": QuickEntryWindowController.shared.toggle()
         case "closeWindow": view.window?.performClose(nil)
-        case "settings": SettingsWindowController.shared.showWindow(nil)
+        case "settings": openSettings()
+        case "revealDatabase": NSWorkspace.shared.activateFileViewerSelecting([TaskStore.shared.databaseURL])
+        case "backupNow":
+            let dir = TaskStore.shared.databaseURL.deletingLastPathComponent().appendingPathComponent("Backups")
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"
+            let target = dir.appendingPathComponent("things4-\(f.string(from: Date())).sqlite")
+            let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/sqlite3")
+            p.arguments = ["-readonly", TaskStore.shared.databaseURL.path, ".backup '\(target.path)'"]
+            try? p.run(); p.waitUntilExit()
+            NSWorkspace.shared.activateFileViewerSelecting([target])
+        case "classicSettings": SettingsWindowController.shared.showWindow(nil)
         case "classic": MainWindowController.setDesign(newDesign: false)
         case "log": print(object["text"] as? String ?? ""); fflush(stdout)
         case "done":

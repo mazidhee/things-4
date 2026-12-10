@@ -590,6 +590,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     @objc private func openSettings() {
+        // The workspace design has its own Settings sheet; the classic design keeps the window.
+        if MainWindowController.shared.showsWorkspace {
+            MainWindowController.shared.showWindow(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            MainWindowController.shared.workspace.openSettings()
+            return
+        }
         SettingsWindowController.shared.showWindow(nil)
         SettingsWindowController.shared.window?.makeKeyAndOrderFront(nil)
     }

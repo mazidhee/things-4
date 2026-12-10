@@ -131,6 +131,13 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
     input.click()
   }
 
+  // Settings › Your profile › Upload asks for the same picker.
+  useEffect(() => {
+    const pick = () => pickYou()
+    window.addEventListener('things:pick-you', pick)
+    return () => window.removeEventListener('things:pick-you', pick)
+  })
+
   const newPage = async (section: 'work' | 'private', parent?: string) => {
     const created = await api<{ id: string }>('POST', '/pages', { title: '', section, ...(parent ? { parent } : {}) })
     if (parent) setShut(s => ({ ...s, ['page:' + parent]: false }))
@@ -219,7 +226,7 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
   return (
     <div className={`sb ${open ? 'on' : ''}`} id="sb">
       <div className="sb-top">
-        <button className="ws" onClick={e => openWs(e.currentTarget)}><WorkspaceLogo /> <span className="name">My Workspace</span><Icon name="down" size={12} /></button>
+        <button className="ws" onClick={e => openWs(e.currentTarget)}><WorkspaceLogo /> <span className="name">{(state.meta.workspaceName as string) || 'My Workspace'}</span><Icon name="down" size={12} /></button>
         {wsAnchor && (
           <Popover anchor={wsAnchor} onClose={closeWs}>
             <MenuItem onClick={() => { closeWs(); pickYou() }}>🙂 Your picture…</MenuItem>

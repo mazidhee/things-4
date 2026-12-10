@@ -275,6 +275,12 @@ final class APIServer {
                     throw ThingsAPI.Failure("No Claude Code transcript for that folder.", status: 404)
                 }
                 return .ok(out)
+            case ("GET", "settings", 1):
+                return .ok(SettingsAPI.get())
+            case ("PATCH", "settings", 1), ("PUT", "settings", 1):
+                return .ok(try SettingsAPI.patch(object))
+            case ("GET", "settings", 2) where parts[1] == "connections":
+                return .ok(SettingsAPI.connections())
             case ("GET", "engine", 1):
                 return .ok(EngineSupervisor.shared.status)
             case ("POST", "engine", 2) where parts[1] == "retry":

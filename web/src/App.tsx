@@ -7,6 +7,7 @@ import { Search } from './components/Search'
 import { Sidebar } from './components/Sidebar'
 import { TopBar } from './components/TopBar'
 import { TabStrip } from './components/Tabs'
+import { SettingsSheet } from './components/Settings'
 import { Home } from './pages/Home'
 import { Inbox, TagPage, Tasks, Upcoming } from './pages/Lists'
 import { Agent, Ideas, Scratchpad } from './pages/More'
@@ -97,6 +98,11 @@ export default function App() {
       else if (a === 'forward') goForward()
     }
   }, [tabs, openTab, closeTab, switchTab, goBack, goForward])
+  // Settings, as a Notion-style sheet (⌘, and ⋯ › Settings come here through the Mac app).
+  const [settings, setSettings] = useState<string | null>(null)
+  useEffect(() => {
+    (window as unknown as { __thingsSettings?: (s: string | null) => void }).__thingsSettings = (sec: string | null) => setSettings(sec ?? 'prefs')
+  }, [])
   const toast = useCallback((t: string) => { setToast(t); setTimeout(() => setToast(null), 2600) }, [])
   const markDone = useCallback((id: string) => setJustDone(s => new Set(s).add(id)), [])
   const [sidebarHidden, setSidebarHidden] = useState(false)
@@ -217,6 +223,7 @@ export default function App() {
         <ChatPanel open={chatOpen} agent={chatAgent ?? defaultAgent(state!, page)} setAgent={setChatAgent} onClose={() => setChatOpen(false)} />
       </div>
       {searching && <Search onClose={() => setSearching(false)} />}
+      {settings && <SettingsSheet start={settings} onClose={() => setSettings(null)} />}
       <div className={`toast ${toastText ? 'on' : ''}`}>{toastText}</div>
     </WorkspaceContext.Provider>
   )

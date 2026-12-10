@@ -87,6 +87,21 @@
     location.hash = 'page:' + sub.id; await sleep(1200)
     check(!![...document.querySelectorAll('.xpa .av img')].find(i => i.src.startsWith('data:image/png')), 'your own picture shows as your face')
     await api('PATCH', '/ui/meta', { youImage: '' })
+    // Settings, as in Notion: a sheet with sections; changes save at once; search; Esc closes.
+    window.__thingsSettings('prefs'); await sleep(700)
+    check(!!document.querySelector('.xs-sheet') && document.querySelector('.xs-body h1')?.textContent === 'Preferences', 'Settings opens as a sheet on Preferences')
+    const dockBefore = (await api('GET', '/settings')).dockBadge
+    const dockRow = [...document.querySelectorAll('.xs-row')].find(r => r.textContent.includes('Count on the Dock icon'))
+    dockRow.querySelector('.xs-toggle').click(); await sleep(500)
+    check((await api('GET', '/settings')).dockBadge === !dockBefore, 'a toggle saves straight away')
+    dockRow.querySelector('.xs-toggle').click(); await sleep(400)
+    const sin = document.querySelector('.xs-search input')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(sin, 'theme'); sin.dispatchEvent(new Event('input', { bubbles: true })); await sleep(300)
+    check([...document.querySelectorAll('.xs-row .t')].some(t => t.textContent === 'Theme'), 'searching settings finds Theme')
+    ;[...document.querySelectorAll('.xs-item')].find(b => b.textContent.includes('Connections')).click(); await sleep(500)
+    check(document.querySelectorAll('.xs-row').length >= 5 && !!document.querySelector('.xs-dot'), 'Connections lists what Dee reads, with a status dot each')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(300)
+    check(!document.querySelector('.xs-sheet'), 'Esc closes Settings')
     // Agent notifications: the same message id is posted once.
     const n1 = await api('POST', '/ui/notify', { title: 'Work', body: 'Test note', page: 'agent:Work', id: 'test-' + Date.now() })
     check(n1.ok && !n1.duplicate, 'an agent message can post a desktop notification')
