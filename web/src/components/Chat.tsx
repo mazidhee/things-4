@@ -4,6 +4,7 @@ import { useWS } from '../lib/context'
 import { iconFor } from '../lib/icons'
 import { Conversation, chatTitle, newChat, useChats, type ChatContext } from '../chat/Conversation'
 import { Face } from './Face'
+import { startAgentNotifications } from '../chat/notify'
 import { Icon } from './Icon'
 
 // Chat with your agents, native to Things 4 (the prototype's chat): the conversation is drawn here
@@ -93,6 +94,8 @@ export function ChatFrame({ agent, context }: { agent: string; context: ChatCont
 export function ChatPanel({ open, agent, setAgent, onClose }: { open: boolean; agent: string; setAgent: (a: string) => void; onClose: () => void }) {
   const { state, nav, page } = useWS()
   const here = useChatContext()
+  // Agents' replies notify on the desktop when Things 4 isn't in front (the panel is always mounted).
+  useEffect(() => startAgentNotifications(), [])
   // An agent's own page is already the chat with it: one conversation surface at a time.
   useEffect(() => {
     if (!open || !page.startsWith('agent:')) return
