@@ -145,10 +145,34 @@ extension TaskStore {
         }
     }
 
+    /// Agents name things: a relation's database by title, a rollup's relation and target columns by name.
+    func resolveColumnRefs(_ raw: [[String: Any]], own: String) -> [[String: Any]] {
+        let cols = raw.map { c -> [String: Any] in
+            var c = c
+            if c["type"] as? String == "relation", let ref = c["db"] as? String { c["db"] = ref.isEmpty ? own : databaseID(ref) ?? ref }
+            return c
+        }
+        return cols.map { c in
+            var c = c
+            if c["type"] as? String == "rollup" {
+                if let ref = c["relation"] as? String, let rel = cols.first(where: { ($0["id"] as? String) == ref || ($0["name"] as? String)?.caseInsensitiveCompare(ref) == .orderedSame }) {
+                    c["relation"] = rel["id"]
+                    if let t = c["target"] as? String, let target = rel["db"] as? String,
+                       let tcols = Self.json((try? db.query("SELECT columns FROM dbs WHERE id = ?", [target == "" ? own : target]))?.first?["columns"]) as? [[String: Any]] ?? (target == own ? cols : nil),
+                       let hit = tcols.first(where: { ($0["id"] as? String) == t || ($0["name"] as? String)?.caseInsensitiveCompare(t) == .orderedSame }) {
+                        c["target"] = hit["id"]
+                    }
+                }
+            }
+            return c
+        }
+    }
+
     func addDatabase(pageID: String, title: String, columns raw: [[String: Any]], by: String?) -> [String: Any] {
         let id = TaskItem.newID(), now = Date().timeIntervalSince1970
         var cols = Self.columns(raw)
         if cols.isEmpty { cols = Self.columns([["name": "Name"], ["name": "Status", "type": "status"], ["name": "Due", "type": "date"], ["name": "Notes"]]) }
+        cols = resolveColumnRefs(cols, own: id)
         let position = ((try? db.query("SELECT MAX(position) AS p FROM dbs WHERE page_id = ?", [pageID]))?.first?["p"] as? Double ?? 0) + 1
         try? db.run("INSERT INTO dbs (id, page_id, title, columns, position, created, modified, modified_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     [id, pageID, title, Self.text(cols), position, now, now, by])
@@ -162,6 +186,7 @@ extension TaskStore {
         let old = current["columns"] as? [[String: Any]] ?? []
         var cols = raw.map { Self.columns($0, keeping: old) } ?? old
         if let add = addColumns { cols += Self.columns(add).filter { n in !cols.contains { ($0["name"] as? String)?.caseInsensitiveCompare(n["name"] as? String ?? "") == .orderedSame } } }
+        cols = resolveColumnRefs(cols, own: id)
         let newTitle = title ?? current["title"] as? String ?? ""
         try? db.run("UPDATE dbs SET title = ?, columns = ?, page_id = ?, modified = ?, modified_by = ? WHERE id = ?",
                     [newTitle, Self.text(cols), pageID ?? current["page-id"] as? String ?? "", Date().timeIntervalSince1970, by, id])
@@ -220,7 +245,17 @@ extension TaskStore {
 
     private func relationIDs(_ target: String, _ v: Any, own: String) -> Any {
         if v is NSNull { return v }
-        let refs: [String] = (v as? [Any])?.compactMap { $0 as? String } ?? (v as? String).map { s in s.contains(",") ? s.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) } : [s] } ?? []
+        // One string may list several names with commas, and names may have commas in them too:
+        // take the shortest run of pieces that names a row.
+        var refs: [String] = (v as? [Any])?.compactMap { $0 as? String } ?? []
+        if let s = v as? String {
+            var run: [String] = []
+            for piece in s.split(separator: ",", omittingEmptySubsequences: false).map(String.init) {
+                run.append(piece)
+                let name = run.joined(separator: ",").trimmingCharacters(in: .whitespaces)
+                if rowID(target, name) != nil { refs.append(name); run = [] }
+            }
+        }
         var ids: [String] = []
         for ref in refs where !ref.isEmpty { if let id = rowID(target, ref), !ids.contains(id) { ids.append(id) } }
         return ids
