@@ -267,6 +267,12 @@ final class APIServer {
             case ("POST", "server", 2) where parts[1] == "retry":
                 ServerSupervisor.shared.retry()
                 return .ok(ServerSupervisor.shared.status)
+            case ("GET", "code", 2) where parts[1] == "transcript":
+                guard let repo = request.query["repo"] as? String,
+                      let out = ClaudeTranscripts.recent(repo: repo, limit: Int(request.query["limit"] as? String ?? "") ?? 6) else {
+                    throw ThingsAPI.Failure("No Claude Code transcript for that folder.", status: 404)
+                }
+                return .ok(out)
             case ("GET", "engine", 1):
                 return .ok(EngineSupervisor.shared.status)
             case ("POST", "engine", 2) where parts[1] == "retry":

@@ -3,6 +3,7 @@ import { api, nativeAction } from '../lib/api'
 import { useWS } from '../lib/context'
 import { daysFromToday, minutesText, relativeDay, timeOf } from '../lib/dates'
 import { agentNews, todaysEvents, top3 } from '../lib/brief'
+import { CodeSessions } from '../components/CodeSessions'
 import { Markdown } from '../components/Markdown'
 import type { CalendarEvent } from '../lib/types'
 import * as L from '../lib/lists'
@@ -204,7 +205,7 @@ export function Ideas() {
 export function Agent({ name }: { name: string }) {
   const { state } = useWS()
   const persona = PERSONAS.includes(name)
-  const [tab, setTab] = useState<'chat' | 'overview'>(persona ? 'chat' : 'overview')
+  const [tab, setTab] = useState<'chat' | 'overview' | 'sessions'>(persona ? 'chat' : 'overview')
   const context = useChatContext()
   // Work's page gathers everything its project sessions are doing.
   const mine = state.tasks.filter(t => (t.agent === name || (name === 'Work' && personaOf(t.agent) === 'Work')) && (t.type === 'to-do' || t.type === 'project'))
@@ -232,12 +233,15 @@ export function Agent({ name }: { name: string }) {
         <div className="views" style={{ margin: '4px 0 8px', borderBottom: '1px solid var(--line)', paddingBottom: 8 }}>
           <button className={`vt ${tab === 'chat' ? 'on' : ''}`} onClick={() => setTab('chat')}>💬 Chat</button>
           <button className={`vt ${tab === 'overview' ? 'on' : ''}`} onClick={() => setTab('overview')}>Overview</button>
+          {name === 'Work' && <button className={`vt ${tab === 'sessions' ? 'on' : ''}`} onClick={() => setTab('sessions')}>Sessions</button>}
         </div>
       )}
       {persona && tab === 'chat' && <div className="xc-tab-frame"><ChatFrame agent={name} context={context} /></div>}
       {tab === 'overview' && groups.map(([g, ts]) => ts.length ? (
         <div key={g}><div className="tg-h">{g}<span className="gc">{ts.length}</span></div><TaskList tasks={ts} o={{ where: true }} /></div>
       ) : null)}
+      {tab === 'sessions' && <CodeSessions title="Claude Code sessions" />}
+      {name === 'Claude Code' && tab === 'overview' && <CodeSessions title="Claude Code sessions" />}
       {tab === 'overview' && !mine.length && <p className="muted">Nothing assigned yet. Open any to-do and set its Agent to {name}.</p>}
     </div>
   )
