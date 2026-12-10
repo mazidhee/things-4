@@ -179,6 +179,14 @@
 
     // Other pages.
     await go('upcoming'); check(document.body.textContent.includes('Upcoming'), 'Upcoming opens')
+    // The Calendar: a full page from ⌘3, Week first, then Month and Day.
+    key(window, '3', { metaKey: true }); await sleep(800)
+    check(location.hash === '#calendar' && $$('.xcal-cols.body .xday').length === 7, '⌘3 opens the Calendar on a week')
+    byText('.xcal-seg button', 'Month').click(); await sleep(500)
+    check($$('.xcal-month .cell').length === 42, 'Month shows six weeks')
+    byText('.xcal-seg button', 'Day').click(); await sleep(500)
+    check($$('.xcal-cols.body .xday').length === 1 && !!$('.xcal-rail .xcal-mini'), 'Day shows one day, with the mini month in the rail')
+    byText('.xcal-seg button', 'Week').click(); await sleep(300)
     // Today and the brief are one page: the brief's sections sit under Home's head.
     await go('home')
     check(document.body.textContent.includes('Your three') && document.body.textContent.includes('Good ') && document.body.textContent.includes('From '), 'Home is the daily brief: a letter from Dee, then your three')

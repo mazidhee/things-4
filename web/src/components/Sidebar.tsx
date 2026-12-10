@@ -243,6 +243,7 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
           <button className={`ib ${page === 'inbox' ? 'on' : ''}`} title="Inbox" onClick={() => nav('inbox')}>
             <Icon name="inbox" />{unread > 0 && <span className="dot">{unread}</span>}
           </button>
+          <button className={`ib ${page === 'calendar' ? 'on' : ''}`} title="Calendar (⌘3)" onClick={() => nav('calendar')}><Icon name="cal" /></button>
           <button className="ib" title="Chat with your agents (⌘J)" onClick={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', metaKey: true }))}><Icon name="chat" /></button>
           <span style={{ flex: 1 }} />
           <button className="ib" title="Settings" onClick={() => nativeAction('settings')}><Icon name="dots" /></button>

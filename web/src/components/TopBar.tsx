@@ -14,7 +14,7 @@ import { MenuItem, Popover, usePop } from './Popover'
 
 export function TopBar({ onMenu, onAsk, chatOpen }: { onMenu: () => void; onAsk: () => void; chatOpen: boolean }) {
   const { state, page, nav, refresh, isWide, setWide, sidebarHidden, toggleSidebar } = useWS()
-  const [cal, openCal, closeCal] = usePop()
+  const [cal, , closeCal] = usePop()
   const [more, openMore, closeMore] = usePop()
   const favs = favorites(state)
   const favID = page.startsWith('project:') ? page.slice(8) : page.startsWith('area:') ? page.slice(5) : page.startsWith('page:') ? page.slice(5) : null
@@ -46,7 +46,7 @@ export function TopBar({ onMenu, onAsk, chatOpen }: { onMenu: () => void; onAsk:
       </div>
       {(page.startsWith('page:') || page.startsWith('project:')) && <PageActivity key={page} id={page.slice(page.indexOf(':') + 1)} />}
       {!chatOpen && !page.startsWith('agent:') && <button className="xask" title="Chat with your agents (⌘J)" onClick={onAsk}><Icon name="chat" size={15} /> Ask <kbd>⌘J</kbd></button>}
-      <button className="ib" title="Upcoming" onClick={e => openCal(e.currentTarget)}><Icon name="cal" /></button>
+      <button className={`ib ${page === 'calendar' ? 'on' : ''}`} title="Calendar (⌘3)" onClick={() => nav('calendar')}><Icon name="cal" /></button>
       <button className="ib" title="Quick Entry (⌃Space)" onClick={() => nativeAction('quickEntry')}><Icon name="plus" /></button>
       <span className="xtsep" />
       {favID && (
@@ -127,6 +127,7 @@ export function crumbsFor(page: string, state: ReturnType<typeof useWS>['state']
   const personal: Crumb = { label: 'Personal', to: 'tasks' }
   if (page === 'home') return [{ label: 'Home', svg: 'home' }]
   if (page === 'brief') return [{ label: 'Home', svg: 'home', to: 'home' }, { label: 'Today’s brief', icon: '📰' }]
+  if (page === 'calendar') return [{ label: 'Calendar', svg: 'cal' }]
   if (page === 'briefs') return [{ label: 'Home', svg: 'home', to: 'home' }, { label: 'Briefs' }]
   if (page === 'inbox') return [{ label: 'Inbox', svg: 'inbox' }]
   if (page === 'tasks') return [personal, { label: 'Tasks' }]

@@ -280,6 +280,12 @@ final class APIServer {
                     throw ThingsAPI.Failure("No Claude Code transcript for that folder.", status: 404)
                 }
                 return .ok(out)
+            case ("GET", "events", 1):
+                return .ok(try CalendarAPI.events(from: request.query["from"] as? String, to: request.query["to"] as? String))
+            case ("GET", "calendars", 1):
+                return .ok(CalendarAPI.calendars())
+            case ("PATCH", "calendars", 2):
+                return .ok(CalendarAPI.setShown(parts[1], (object["shown"] as? Bool) ?? true))
             case ("GET", "settings", 1):
                 return .ok(SettingsAPI.get())
             case ("PATCH", "settings", 1), ("PUT", "settings", 1):

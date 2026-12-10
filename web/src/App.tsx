@@ -14,6 +14,7 @@ import { Agent, Ideas, Scratchpad } from './pages/More'
 import { Area, Project } from './pages/Project'
 import { Page } from './pages/Page'
 import { Briefs } from './pages/Briefs'
+import { CalendarPage } from './pages/Calendar'
 import { ChatPanel, defaultAgent } from './components/Chat'
 
 function readPage(): PageID {
@@ -139,7 +140,7 @@ export default function App() {
       else if (e.metaKey && e.key === 'n' && !e.shiftKey) { e.preventDefault(); nativeAction('quickEntry') }
       else if (e.metaKey && e.key === '1') { e.preventDefault(); nav('inbox') }
       else if (e.metaKey && e.key === '2') { e.preventDefault(); nav('home') }
-      else if (e.metaKey && e.key === '3') { e.preventDefault(); nav('upcoming') }
+      else if (e.metaKey && e.key === '3') { e.preventDefault(); nav('calendar') }
       else if (e.metaKey && e.key === '4') { e.preventDefault(); nav('tasks') }
       else if (e.metaKey && e.key === '\\') { e.preventDefault(); setSidebarHidden(h => !h) }
       else if (e.metaKey && !e.shiftKey && e.key === 'j') { e.preventDefault(); setChatOpen(o => !o) }
@@ -193,6 +194,7 @@ export default function App() {
 
     else if (page === 'brief') body = <Home />
     else if (page === 'briefs') body = <Briefs />
+    else if (page === 'calendar') body = <CalendarPage />
     else if (page === 'inbox') body = <Inbox />
     else if (page === 'tasks') body = <Tasks />
     else if (page === 'upcoming') body = <Upcoming />

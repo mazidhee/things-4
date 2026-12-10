@@ -85,3 +85,47 @@ enum SettingsAPI {
         return out
     }
 }
+
+/// The Calendar page: events for any range, and the calendars to show or hide.
+enum CalendarAPI {
+    static func events(from: String?, to: String?) throws -> [[String: Any]] {
+        let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.timeZone = .current
+        guard let start = from.flatMap(f.date(from:)) ?? Optional(Date().startOfDay),
+              let end = to.flatMap(f.date(from:)) ?? Optional(Date().startOfDay.addingDays(7)) else { throw ThingsAPI.Failure("from and to are YYYY-MM-DD.") }
+        let days = Calendar.current.dateComponents([.day], from: start, to: end).day ?? 0
+        guard days >= 0, days <= 45 else { throw ThingsAPI.Failure("Ask for at most 45 days at a time.") }
+        if ProcessInfo.processInfo.environment["THINGS4_FAKE_EVENTS"] != nil {
+            let today = Date().startOfDay
+            return [("Standup", 570, 585, "#337EA9"), ("1:1 with Feyikemi", 840, 870, "#9065B0"), ("Ops review prep", 960, 1020, "#448361")].map { (title, s, e, color) in
+                ["id": title, "title": title, "start": ThingsAPI.timestamp(today.addingTimeInterval(Double(s) * 60)) ?? "",
+                 "end": ThingsAPI.timestamp(today.addingTimeInterval(Double(e) * 60)) ?? "", "all-day": false, "calendar": "Work", "color": color]
+            }
+        }
+        guard Preferences.calendarsEnabled else { return [] }
+        var out: [[String: Any]] = []
+        for offset in 0...days {
+            for event in CalendarService.shared.events(on: start.addingDays(offset)) {
+                out.append(["id": event.id, "title": event.title, "start": ThingsAPI.timestamp(event.start) ?? "", "end": ThingsAPI.timestamp(event.end) ?? "",
+                            "all-day": event.isAllDay, "calendar": event.calendarTitle, "color": event.color.hexString])
+            }
+        }
+        return out
+    }
+
+    static func calendars() -> [[String: Any]] {
+        let hidden = Preferences.hiddenCalendarIDs
+        return CalendarService.shared.calendarsBySource().flatMap { group in
+            group.calendars.map { cal -> [String: Any] in
+                ["id": cal.calendarIdentifier, "title": cal.title, "account": group.source,
+                 "color": NSColor(cgColor: cal.cgColor)?.hexString ?? "#888888", "shown": !hidden.contains(cal.calendarIdentifier)]
+            }
+        }
+    }
+
+    static func setShown(_ id: String, _ shown: Bool) -> [[String: Any]] {
+        var hidden = Preferences.hiddenCalendarIDs
+        if shown { hidden.remove(id) } else { hidden.insert(id) }
+        Preferences.hiddenCalendarIDs = hidden
+        return calendars()
+    }
+}
