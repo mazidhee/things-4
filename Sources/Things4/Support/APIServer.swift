@@ -218,6 +218,8 @@ final class APIServer {
                     return .ok(all.filter { $0.trashed && !trashedIDs.contains($0.parentID ?? "") }.sorted { $0.modified > $1.modified }.map { ThingsAPI.encode($0) })
                 }
                 return .ok(TaskStore.shared.docs().map { ThingsAPI.encode($0) })
+            case ("GET", "pages", 3) where parts[2] == "activity":
+                return .ok(try ThingsAPI.pageActivity(parts[1]))
             case ("GET", "pages", 3) where parts[2] == "versions":
                 return .ok(try ThingsAPI.pageVersions(parts[1]))
             case ("POST", "pages", 5) where parts[2] == "versions" && parts[4] == "restore":

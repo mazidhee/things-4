@@ -555,6 +555,53 @@ enum ThingsAPI {
         }
     }
 
+    /// Who has worked on a page and what each of them wrote: every saved version compared with the
+    /// one before it, newest first, with the lines it added. "Plain" from old data is Dee; no author is you.
+    static func pageActivity(_ id: String) throws -> [String: Any] {
+        let d = try page(id)
+        var versions = store.docVersions(d.id).reversed().map { (author: $0.author, at: $0.created, markdown: $0.markdown) }
+        if versions.last.map({ $0.markdown != d.markdown }) ?? !d.markdown.isEmpty {
+            versions.append((author: d.modifiedBy, at: d.modified, markdown: d.markdown))
+        }
+        func who(_ raw: String?) -> String {
+            guard let raw, !raw.isEmpty, raw.lowercased() != "you", raw.lowercased() != "web" else { return "You" }
+            return Agents.canonical(raw) ?? raw
+        }
+        func plain(_ line: Substring) -> String {
+            var s = line.trimmingCharacters(in: .whitespaces)
+            while let f = s.first, "#->*[] ".contains(f) { s.removeFirst() }
+            return s.replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespaces)
+        }
+        var edits: [[String: Any]] = []
+        var previous: Set<String> = []
+        for v in versions {
+            // Compared as plain text, so the editor re-saving the same words with other Markdown
+            // (bold markers, list bullets, escapes) isn't counted as anyone's edit.
+            let lines = v.markdown.split(separator: "\n").map(plain).map { $0.replacingOccurrences(of: "\\", with: "") }.filter { $0.count > 2 }
+            let added = lines.filter { !previous.contains($0) }
+            previous = Set(lines)
+            if !edits.isEmpty && added.isEmpty { continue }
+            edits.append(["who": who(v.author), "at": timestamp(v.at) ?? "", "added": Array(added.prefix(3)), "lines": added.count,
+                          "first": edits.isEmpty])
+        }
+        // Consecutive saves by the same person within an hour read as one edit.
+        var merged: [[String: Any]] = []
+        for e in edits {
+            if let last = merged.last, last["who"] as? String == e["who"] as? String,
+               let a = ISO8601DateFormatter().date(from: last["at"] as? String ?? ""), let b = ISO8601DateFormatter().date(from: e["at"] as? String ?? ""),
+               b.timeIntervalSince(a) < 3600 {
+                var m = last
+                m["at"] = e["at"]
+                m["added"] = Array(((last["added"] as? [String] ?? []) + (e["added"] as? [String] ?? [])).prefix(3))
+                m["lines"] = (last["lines"] as? Int ?? 0) + (e["lines"] as? Int ?? 0)
+                merged[merged.count - 1] = m
+            } else { merged.append(e) }
+        }
+        var people: [String] = []
+        for e in merged.reversed() { if let w = e["who"] as? String, !people.contains(w) { people.append(w) } }
+        return ["people": people, "edits": Array(merged.reversed().prefix(40))]
+    }
+
     static func restoreVersion(_ id: String, _ versionID: String) throws -> [String: Any] {
         let d = try page(id)
         guard let v = store.docVersions(d.id).first(where: { $0.id == versionID }) else { throw Failure("No such version.", status: 404) }

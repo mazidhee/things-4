@@ -9,6 +9,7 @@ import { addDays, dayString, MO, relativeDay, startOfToday, timeOf, WD } from '.
 import * as L from '../lib/lists'
 import { Icon } from './Icon'
 import { IconGlyph } from './IconPicker'
+import { PageActivity } from './PageActivity'
 import { MenuItem, Popover, usePop } from './Popover'
 
 export function TopBar({ onMenu, onAsk, chatOpen }: { onMenu: () => void; onAsk: () => void; chatOpen: boolean }) {
@@ -43,6 +44,7 @@ export function TopBar({ onMenu, onAsk, chatOpen }: { onMenu: () => void; onAsk:
           </span>
         ))}
       </div>
+      {(page.startsWith('page:') || page.startsWith('project:')) && <PageActivity key={page} id={page.slice(page.indexOf(':') + 1)} />}
       {!chatOpen && !page.startsWith('agent:') && <button className="xask" title="Chat with your agents (⌘J)" onClick={onAsk}><Icon name="chat" size={15} /> Ask <kbd>⌘J</kbd></button>}
       <button className="ib" title="Upcoming" onClick={e => openCal(e.currentTarget)}><Icon name="cal" /></button>
       <button className="ib" title="Quick Entry (⌃Space)" onClick={() => nativeAction('quickEntry')}><Icon name="plus" /></button>
