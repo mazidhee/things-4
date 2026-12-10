@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { deferDelete, offerUndo } from '../lib/undo'
 import { api } from '../lib/api'
 import { useWS } from '../lib/context'
 import { Popover, usePop } from './Popover'
@@ -186,7 +187,13 @@ export function Cover({ coverKey }: { coverKey: string }) {
         </> : <>
           <button onClick={e => open(e.currentTarget)}>Change cover</button>
           {(value.startsWith('image') || value.startsWith('url:')) && <button onClick={() => setMoving(pos)}>Reposition</button>}
-          <button onClick={() => { set(''); if (value.startsWith('image')) api('DELETE', `/covers/${encodeURIComponent(coverKey)}`) }}>Remove</button>
+          <button onClick={() => {
+            // Removed at once with Undo; an uploaded image is only deleted once Undo has gone.
+            const was = value
+            void set('')
+            if (was.startsWith('image')) deferDelete({ toast }, 'Removed the cover', g => { if (!g) void set(was) }, () => api('DELETE', `/covers/${encodeURIComponent(coverKey)}`))
+            else offerUndo({ toast }, 'Removed the cover', () => set(was))
+          }}>Remove</button>
         </>}
       </div>
       {anchor && <CoverPicker coverKey={coverKey} anchor={anchor} onClose={close} />}

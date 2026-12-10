@@ -10,6 +10,7 @@ import { Face } from '../components/Face'
 import { AddCoverButton, Cover, useCoverStore } from '../components/Cover'
 import { Checkbox, TaskList } from '../components/TaskRow'
 import { Markdown } from '../components/Markdown'
+import { GettingStarted } from '../components/GettingStarted'
 
 export function EventStrip({ events, style }: { events: CalendarEvent[]; style?: React.CSSProperties }) {
   if (!events.length) return null
@@ -120,6 +121,7 @@ export function Home() {
         <div className="xh-date">{WEEKDAYS[now.getDay()]} {now.getDate()} {MONTHS[now.getMonth()]}</div>
         <h1 className="xh-hello">{greet}</h1>
         <EngineNotice />
+        <GettingStarted />
 
         {/* Dee's letter: one or two paragraphs, written each morning. */}
         <div className="xh-sig"><Face who={personaOf(brief?.source) || 'Dee'} size="s" />From {personaOf(brief?.source) || 'Dee'}{written ? ` · ${written}` : ''}

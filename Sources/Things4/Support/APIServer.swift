@@ -352,6 +352,10 @@ final class APIServer {
                 return .ok(["ok": true])
             case ("DELETE", "tasks", 2):
                 return .ok(ThingsAPI.encode(try ThingsAPI.trash(parts[1])))
+            case ("POST", "tasks", 3) where parts[2] == "restore":
+                return .ok(ThingsAPI.encode(try ThingsAPI.restoreTask(parts[1], object)))
+            case ("GET", "search", 1):
+                return .ok(ThingsAPI.search(request.query))
             case ("GET", "projects", 1):
                 return .ok(ThingsAPI.projects())
             case ("GET", "projects", 2):

@@ -16,6 +16,8 @@ import { Page } from './pages/Page'
 import { Briefs } from './pages/Briefs'
 import { CalendarPage } from './pages/Calendar'
 import { ChatPanel, defaultAgent } from './components/Chat'
+import { ShortcutsSheet } from './components/Shortcuts'
+import { ownTodos, takeUndo } from './lib/undo'
 
 function readPage(): PageID {
   const h = decodeURIComponent(location.hash.slice(1))
@@ -30,6 +32,9 @@ export default function App() {
   const [toastText, setToast] = useState<{ text: string; action?: ToastAction } | null>(null)
   const toastTimer = useRef<number | undefined>(undefined)
   const [searching, setSearching] = useState(false)
+  const [shortcuts, setShortcuts] = useState(false)
+  // Pages you opened lately, newest first (the palette's Recent).
+  const [recent, setRecent] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem('things4.recent') ?? '[]') as string[] } catch { return [] } })
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   // Tabs, as in Notion: each keeps its own page and back/forward history, and stays alive when
@@ -51,6 +56,15 @@ export default function App() {
   const page = current.page
   useEffect(() => { try { localStorage.setItem('things4.tabs.v2', JSON.stringify(tabs)) } catch { /* storage unavailable */ } }, [tabs])
   useEffect(() => { try { history.replaceState(null, '', '#' + encodeURIComponent(page)) } catch { /* file:// */ } }, [page])
+  useEffect(() => {
+    setRecent(r => {
+      const next = [page, ...r.filter(x => x !== page)].slice(0, 12)
+      try { localStorage.setItem('things4.recent', JSON.stringify(next)) } catch { /* storage unavailable */ }
+      return next
+    })
+  }, [page])
+  // Help › Keyboard Shortcuts in the Mac menu opens the sheet.
+  useEffect(() => { (window as unknown as { __thingsShortcuts?: () => void }).__thingsShortcuts = () => { setSearching(false); setShortcuts(true) } }, [])
   /** Tabs mounted so far: only these render (hidden when not in front). */
   const [mounted, setMounted] = useState<Set<string>>(() => new Set([current.id]))
   useEffect(() => { setMounted(m => (m.has(current.id) ? m : new Set(m).add(current.id))) }, [current.id])
@@ -141,8 +155,15 @@ export default function App() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || (e.target as HTMLElement)?.isContentEditable
-      if (e.metaKey && (e.key === 'k' || e.key === 'p' || e.key === 'f')) { e.preventDefault(); setSearching(true) }
-      else if (e.metaKey && e.key === 'z' && !typing) { e.preventDefault(); nativeAction(e.shiftKey ? 'redo' : 'undo') }
+      if (e.metaKey && (e.key === 'k' || e.key === 'p' || e.key === 'f')) { e.preventDefault(); setShortcuts(false); setSearching(true) }
+      else if ((e.metaKey && (e.key === '/' || e.key === '?')) || (e.key === '?' && !typing && !e.metaKey && !e.ctrlKey && !e.altKey)) { e.preventDefault(); setSearching(false); setShortcuts(s => !s) }
+      else if (e.metaKey && e.key === 'z' && !typing) {
+        e.preventDefault()
+        // Right after a delete or trash, ⌘Z takes it back (the same as the toast's Undo).
+        const undo = e.shiftKey ? null : takeUndo()
+        if (undo) { window.clearTimeout(toastTimer.current); setToast(null); void undo() }
+        else nativeAction(e.shiftKey ? 'redo' : 'undo')
+      }
       else if (e.metaKey && e.key === 'n' && !e.shiftKey) { e.preventDefault(); nativeAction('quickEntry') }
       else if (e.metaKey && e.key === '1') { e.preventDefault(); nav('inbox') }
       else if (e.metaKey && e.key === '2') { e.preventDefault(); nav('home') }
@@ -175,6 +196,14 @@ export default function App() {
       if (t) setPeek(t.id)
     }
   }, [state])
+
+  // First run: an empty workspace (nothing but Things 4's own welcome to-dos) gets a getting-started
+  // checklist on Home until it's done or dismissed.
+  useEffect(() => {
+    if (!state || state.meta.onboarding !== undefined) return
+    const empty = state.pages.length === 0 && ownTodos(state).length === 0
+    void api('PATCH', '/ui/meta', { onboarding: empty ? { state: 'on' } : { state: 'done' } }).then(refresh).catch(() => {})
+  }, [state, refresh])
 
   // Follow the app's appearance setting (System, Light or Dark).
   useEffect(() => {
@@ -232,7 +261,8 @@ export default function App() {
         </div>
         <ChatPanel open={chatOpen} agent={chatAgent ?? defaultAgent(state!, page)} setAgent={setChatAgent} onClose={() => setChatOpen(false)} />
       </div>
-      {searching && <Search onClose={() => setSearching(false)} />}
+      {searching && <Search onClose={() => setSearching(false)} recent={recent} onShortcuts={() => setShortcuts(true)} onChat={() => setChatOpen(o => !o)} />}
+      {shortcuts && <ShortcutsSheet onClose={() => setShortcuts(false)} />}
       {settings && <SettingsSheet start={settings} onClose={() => setSettings(null)} />}
       <div className={`toast ${toastText ? 'on' : ''}`} role="status">{toastText?.text}{toastText?.action && <button onClick={() => { const a = toastText.action!; setToast(null); void a.run() }}>{toastText.action.label}</button>}</div>
     </WorkspaceContext.Provider>

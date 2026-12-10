@@ -38,6 +38,7 @@ export function CalendarPage() {
   const [planNote, setPlanNote] = useState<string | null>(null)
   const [planning, setPlanning] = useState(false)
   const [cals, setCals] = useState<Cal[]>([])
+  const [calsKnown, setCalsKnown] = useState(false)
   const scroller = useRef<HTMLDivElement>(null)
 
   const days = useMemo(() => {
@@ -50,7 +51,7 @@ export function CalendarPage() {
 
   const load = useCallback(async () => {
     api<CalendarEvent[]>('GET', `/events?from=${from}&to=${to}`).then(setEvents, () => setEvents([]))
-    api<Cal[]>('GET', '/calendars').then(setCals, () => setCals([]))
+    api<Cal[]>('GET', '/calendars').then(c => { setCals(c); setCalsKnown(true) }, () => { setCals([]); setCalsKnown(true) })
     if (view === 'month') return
     // Dee's plan: the newest proposal covering each day.
     const seen = new Map<string, Block>()
@@ -123,6 +124,17 @@ export function CalendarPage() {
           </div>
         )}
         {planNote && <div className="xcal-note">{planNote}</div>}
+        {!calsKnown ? null : !cals.some(c => c.shown) ? (
+          <div className="xcal-empty" data-empty>
+            <span><b>No calendar connected.</b> Show your Mac’s calendars here, beside your to-dos, so Dee can plan around your meetings.</span>
+            <button className="tbtn" onClick={() => { const w = window as unknown as { __thingsSettings?: (s: string) => void }; w.__thingsSettings?.('calendar') }}>Connect calendar</button>
+          </div>
+        ) : !events.length && !timed.length && !blocks.length && view !== 'month' ? (
+          <div className="xcal-empty" data-empty>
+            <span><b>Nothing on your calendar {view === 'week' ? 'this week' : 'this day'}.</b> Drag a to-do from the right onto a time to block it out, or let Dee plan it.</span>
+            <button className="tbtn" disabled={planning} onClick={planWeek}>Plan my week</button>
+          </div>
+        ) : null}
 
         {view === 'month' ? (
           <div className="xcal-month">

@@ -173,6 +173,12 @@ export function TaskList({ tasks, o, target, addLabel = 'New To-Do', startAdding
   )
 }
 
-export function Empty({ emoji, title, text }: { emoji: string; title: string; text?: string }) {
-  return <div className="tempty"><div className="big">{emoji}</div><b>{title}</b>{text}</div>
+/** An empty list: what goes here, in plain words, and the one thing to do about it. */
+export function Empty({ emoji, title, text, action }: { emoji?: string; title: string; text?: string; action?: { label: string; run: () => void } }) {
+  return (
+    <div className={`tempty ${emoji ? '' : 'xquiet'}`} data-empty>
+      {emoji && <div className="big">{emoji}</div>}<b>{title}</b>{text && <span className="xempty-t">{text}</span>}
+      {action && <button className="tbtn xempty-a" onClick={action.run}>{action.label}</button>}
+    </div>
+  )
 }
