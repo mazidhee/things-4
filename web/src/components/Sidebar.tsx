@@ -240,9 +240,9 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
           <button className="si muted" onClick={() => newPage('work')}><span className="tg" /><span className="ic"><Icon name="plus" size={14} /></span><span className="lbl">Add new</span></button>
         </>))}
         {sec('personal', 'Personal', (<>
-          {row('tasks', '🗂️', 'Tasks')}
-          {row('scratchpad', '📝', 'Scratchpad', { after: scratch ? <span className="cnt">{scratch}</span> : null })}
-          {row('ideas', '💡', 'Ideas')}
+          {row('tasks', <span className="ic-line"><Icon name="check" size={16} /></span>, 'Tasks')}
+          {row('scratchpad', <span className="ic-line"><Icon name="text" size={16} /></span>, 'Scratchpad', { after: scratch ? <span className="cnt">{scratch}</span> : null })}
+          {row('ideas', <span className="ic-line"><Icon name="bolt" size={16} /></span>, 'Ideas')}
           <div className="si-gap" />
           {groupRows('personal')}
           {L.projects(state, null).filter(p => p.bucket !== 'someday').map(p => projectRow(p, 0))}
