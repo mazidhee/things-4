@@ -182,6 +182,12 @@ export function pageHTML(title: string): string {
     clone.querySelectorAll('[contenteditable]').forEach(e => e.removeAttribute('contenteditable'))
     clone.querySelectorAll('.title-tools, .bn-side-menu, .xbacklinks, .xoutline, .xcomments-sum, .bn-formatting-toolbar, .xeq-src, .page-meta, .bn-trailing-node, [data-print="no"]').forEach(e => e.remove())
     clone.querySelectorAll('.bn-container').forEach(e => e.setAttribute('data-color-scheme', 'light'))
+    // Empty paragraphs carry the editor's "type '/' for commands" placeholder; a printed page has none.
+    clone.querySelectorAll('.bn-block-outer').forEach(o => {
+      const c = o.querySelector(':scope > .bn-block > .bn-block-content[data-content-type="paragraph"]')
+      if (c && !c.textContent?.trim() && !o.querySelector('.bn-block-group')) o.remove()
+    })
+    clone.querySelectorAll('[data-placeholder]').forEach(e => e.removeAttribute('data-placeholder'))
   }
   const body = clone?.outerHTML ?? `<h1>${title}</h1>`
   return `<!doctype html><html data-theme="light"><head><meta charset="utf-8"><title>${title.replace(/</g, '&lt;')}</title>
@@ -195,7 +201,7 @@ export function pageHTML(title: string): string {
   .page-editor .bn-editor{padding-inline:0!important}
   .xoutline,.bn-side-menu,.xcomments-sum{display:none!important}
   .xcmark{background:none!important;border:0!important}
-  .bn-inline-content::before{content:none!important}
+  .bn-inline-content::before,.bn-inline-content::after,[data-placeholder]::before{content:none!important}
   .bn-block-outer,.xcallout,.xeq-block,pre,table,img{break-inside:avoid}
   h1,h2,h3,[data-content-type="heading"]{break-after:avoid}
 </style></head><body class="xprint">${body}</body></html>`

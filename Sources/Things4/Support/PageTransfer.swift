@@ -107,41 +107,66 @@ final class PDFPrinter: NSObject, WKNavigationDelegate {
             }
             let breaks = (info["breaks"] as? [NSNumber] ?? []).map { CGFloat($0.doubleValue) }
             web.frame.size.height = CGFloat(height)
-            let config = WKPDFConfiguration()
-            config.rect = CGRect(x: 0, y: 0, width: self.width, height: CGFloat(height))
-            web.createPDF(configuration: config) { result in
-                switch result {
-                case .success(let data): self.paginate(data, height: CGFloat(height), breaks: breaks)
-                case .failure(let e): self.finish(false, e.localizedDescription)
-                }
+            self.slices = self.cut(height: CGFloat(height), breaks: breaks)
+            self.parts = []
+            self.renderNext()
+        }
+    }
+
+    private var slices: [(top: CGFloat, bottom: CGFloat)] = []
+    private var parts: [Data] = []
+    private var paper: CGRect {
+        let us = Locale.current.measurementSystem == .us
+        return CGRect(x: 0, y: 0, width: us ? 612 : 595.28, height: us ? 792 : 841.89)
+    }
+    private let margin: CGFloat = 50
+    private var scale: CGFloat { (paper.width - margin * 2) / width }
+
+    /// Where each paper page starts and ends (in CSS pixels): the lowest break that fits; a block
+    /// taller than a page is cut.
+    private func cut(height: CGFloat, breaks: [CGFloat]) -> [(top: CGFloat, bottom: CGFloat)] {
+        let pageCSS = (paper.height - margin * 2) / scale
+        var out: [(CGFloat, CGFloat)] = [], top: CGFloat = 0
+        while top < height - 1 {
+            var bottom = min(height, top + pageCSS)
+            if bottom < height, let b = breaks.last(where: { $0 > top + pageCSS * 0.4 && $0 <= top + pageCSS }) { bottom = b }
+            out.append((top, bottom)); top = bottom
+        }
+        return out
+    }
+
+    /// One PDF per slice, so each paper page carries only its own text (a clipped tall page would
+    /// carry all of it, hidden, which search and copy then find).
+    private func renderNext() {
+        guard let web else { return }
+        guard parts.count < slices.count else { return assemble() }
+        let s = slices[parts.count]
+        let config = WKPDFConfiguration()
+        config.rect = CGRect(x: 0, y: s.top, width: width, height: s.bottom - s.top)
+        web.createPDF(configuration: config) { [weak self] result in
+            guard let self else { return }
+            switch result {
+            case .success(let data): self.parts.append(data); self.renderNext()
+            case .failure(let e): self.finish(false, e.localizedDescription)
             }
         }
     }
 
-    private func paginate(_ data: Data, height: CGFloat, breaks: [CGFloat]) {
-        guard let job, let provider = CGDataProvider(data: data as CFData), let tall = CGPDFDocument(provider)?.page(at: 1) else { return finish(false, "Couldn't make the PDF.") }
-        let us = Locale.current.measurementSystem == .us
-        var paper = CGRect(x: 0, y: 0, width: us ? 612 : 595.28, height: us ? 792 : 841.89)
-        let margin: CGFloat = 50
-        let scale = (paper.width - margin * 2) / width
-        let pageCSS = (paper.height - margin * 2) / scale
-        let box = tall.getBoxRect(.mediaBox)
+    private func assemble() {
+        guard let job else { return }
+        var paper = self.paper
         guard let ctx = CGContext(job.url as CFURL, mediaBox: &paper, nil) else { return finish(false, "Couldn't write \(job.url.path).") }
-        var top: CGFloat = 0
-        while top < height - 1 {
-            // The lowest break that fits on this page; a block taller than a page is cut.
-            var bottom = min(height, top + pageCSS)
-            if bottom < height, let b = breaks.last(where: { $0 > top + pageCSS * 0.4 && $0 <= top + pageCSS }) { bottom = b }
+        for (i, data) in parts.enumerated() {
+            guard let provider = CGDataProvider(data: data as CFData), let page = CGPDFDocument(provider)?.page(at: 1) else { continue }
+            let box = page.getBoxRect(.mediaBox), h = slices[i].bottom - slices[i].top
             ctx.beginPDFPage(nil)
             ctx.saveGState()
-            ctx.clip(to: CGRect(x: margin, y: paper.height - margin - (bottom - top) * scale, width: paper.width - margin * 2, height: (bottom - top) * scale))
-            ctx.translateBy(x: margin, y: paper.height - margin)
-            ctx.scaleBy(x: scale, y: scale)
-            ctx.translateBy(x: -box.minX, y: -(box.height - top) - box.minY)
-            ctx.drawPDFPage(tall)
+            ctx.translateBy(x: margin, y: paper.height - margin - h * scale)
+            ctx.scaleBy(x: scale * self.width / box.width, y: scale * h / box.height)
+            ctx.translateBy(x: -box.minX, y: -box.minY)
+            ctx.drawPDFPage(page)
             ctx.restoreGState()
             ctx.endPDFPage()
-            top = bottom
         }
         ctx.closePDF()
         finish(true, nil)
