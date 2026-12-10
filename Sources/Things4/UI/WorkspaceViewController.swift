@@ -70,6 +70,15 @@ final class WorkspaceViewController: NSViewController, WKScriptMessageHandler, W
             return
         }
         guard let id = object["id"] as? Int, let method = object["method"] as? String, let path = object["path"] as? String else { return }
+        // An agent's new message while Things 4 is in the background: a desktop notification.
+        if method.uppercased() == "POST", path.hasSuffix("/ui/notify") {
+            let body = object["body"] as? [String: Any] ?? [:]
+            let r = AgentNotifier.post(title: body["title"] as? String ?? "Things 4", body: body["body"] as? String ?? "",
+                                       page: body["page"] as? String, id: body["id"] as? String)
+            let payload = (try? JSONSerialization.data(withJSONObject: r.1)).flatMap { String(data: $0, encoding: .utf8) } ?? "null"
+            webView.evaluateJavaScript("window.__thingsReply(\(id), \(r.0), \(payload))")
+            return
+        }
         // Opening a file card: Quick Look, Finder, or download from Dee first.
         if method.uppercased() == "POST", path.hasSuffix("/ui/open") {
             let body = object["body"] as? [String: Any] ?? [:]
@@ -110,6 +119,12 @@ final class WorkspaceViewController: NSViewController, WKScriptMessageHandler, W
         let payload = response.body.flatMap { try? JSONSerialization.data(withJSONObject: $0, options: [.fragmentsAllowed, .withoutEscapingSlashes]) }
             .flatMap { String(data: $0, encoding: .utf8) } ?? "null"
         webView.evaluateJavaScript("window.__thingsReply(\(id), \(response.status), \(payload))")
+    }
+
+    /// Shows a page of the workspace ("agent:Work", "project:…").
+    func open(page: String) {
+        let hash = page.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed) ?? page
+        webView.evaluateJavaScript("location.hash = \(AppDelegate.jsString(hash))")
     }
 
     private func native(_ action: String, _ object: [String: Any]) {

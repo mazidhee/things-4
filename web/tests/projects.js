@@ -58,6 +58,9 @@
     check(at('Rank') < at('recon test') && at('recon test') < at('Finance templates spec'), 'in tree order')
     check(rows[at('recon test')]?.querySelector('.xongo')?.textContent === '∞', 'an ongoing project shows ∞')
     check(!!rows[at('recon test')]?.closest('.tree.d1') && !!rows[at('Finance templates spec')]?.closest('.tree.d2'), 'guide lines for each level')
+    // Agent notifications: the same message id is posted once.
+    const n1 = await api('POST', '/ui/notify', { title: 'Work', body: 'Test note', page: 'agent:Work', id: 'test-' + Date.now() })
+    check(n1.ok && !n1.duplicate, 'an agent message can post a desktop notification')
     // Opening files: only inside the home folder.
     let refused = false
     try { await api('POST', '/ui/open', { path: '/etc/hosts' }) } catch (e) { refused = /home folder/.test(e.message) }

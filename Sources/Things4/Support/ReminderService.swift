@@ -105,6 +105,16 @@ final class ReminderService: NSObject, UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completionHandler: @escaping () -> Void) {
         let taskID = response.notification.request.content.userInfo["taskID"] as? String
+        // An agent's message: open its page in the workspace.
+        if let page = response.notification.request.content.userInfo["page"] as? String {
+            DispatchQueue.main.async {
+                MainWindowController.shared.showWindow(nil)
+                NSApp.activate(ignoringOtherApps: true)
+                MainWindowController.shared.workspace.open(page: page)
+                completionHandler()
+            }
+            return
+        }
         DispatchQueue.main.async {
             defer { completionHandler() }
             guard let taskID, let task = TaskStore.shared.task(taskID) else { return }
