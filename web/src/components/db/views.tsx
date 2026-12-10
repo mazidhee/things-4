@@ -60,7 +60,7 @@ function GroupHead({ ctx, col, g, children }: { ctx: Ctx; col: Column; g: Group;
   const toggle = () => ctx.setView({ collapsed: collapsed ? (ctx.view.collapsed ?? []).filter(k => k !== g.key) : [...(ctx.view.collapsed ?? []), g.key] })
   return (
     <div className="xdb-ghead">
-      <button className={`xdb-caret ${collapsed ? '' : 'open'}`} onClick={toggle} title={collapsed ? 'Show' : 'Hide'}>▸</button>
+      <button className={`xdb-caret ${collapsed ? '' : 'down'}`} onClick={toggle} title={collapsed ? 'Show' : 'Hide'}>▸</button>
       {g.key && col.type !== 'checkbox' ? <Pill col={col} name={g.label} /> : <span className="xdb-glabel">{g.label}</span>}
       <span className="xdb-count">{g.rows.length}</span>
       {children}
@@ -195,8 +195,8 @@ export const boardColumn = (ctx: Pick<Ctx, 'db' | 'view'>) => {
   return ctx.db.columns.find(c => c.id === ctx.view.by && ok(c)) ?? ctx.db.columns.find(ok)
 }
 
-function Card({ ctx, r, cls, onDown, compact }: { ctx: Ctx; r: Row; cls: string; onDown: (e: RME) => void; compact?: boolean }) {
-  const props = ctx.db.columns.slice(1)
+function Card({ ctx, r, cls, onDown, compact, skip }: { ctx: Ctx; r: Row; cls: string; onDown: (e: RME) => void; compact?: boolean; skip?: string }) {
+  const props = ctx.db.columns.slice(1).filter(c => c.id !== skip)
   return (
     <div className={`xdb-card ${cls}`} data-row={r.id} role="button" tabIndex={0}
       onMouseDownCapture={e => { if (!onControl(e)) { mine(e); onDown(e) } }}
@@ -219,7 +219,7 @@ export function BoardView({ ctx }: { ctx: Ctx }) {
       {groups.map(g => (
         <div key={g.key} className={`xdb-bcol ${drop.over && !drop.over.row && drop.over.group === g.key ? 'drop-in' : ''}`} data-group={g.key}>
           <div className="xdb-bhead">{g.key ? <Pill col={by} name={g.label} /> : <span className="xdb-glabel">{g.label}</span>}<span className="xdb-count">{g.rows.length}</span></div>
-          {g.rows.map(r => <Card key={r.id} ctx={ctx} r={r} cls={drop.cls(r)} compact onDown={e => drop.begin(e, r)} />)}
+          {g.rows.map(r => <Card key={r.id} ctx={ctx} r={r} cls={drop.cls(r)} compact skip={by.id} onDown={e => drop.begin(e, r)} />)}
           {!locked && <button className="xdb-badd" onClick={() => ctx.addRow(groupValue(by, g.key), true)}>+ New</button>}
         </div>
       ))}
@@ -311,7 +311,7 @@ export function ListView({ ctx }: { ctx: Ctx }) {
               {!locked && !sorted && <button className="xdb-handle" title="Drag to move" onClick={e => e.stopPropagation()} onMouseDownCapture={e => { mine(e); drop.begin(e, r) }}>⋮⋮</button>}
               <span className="xdb-li-ic">▤</span>
               <span className="xdb-li-t">{title(ctx, r) || <span className="muted">Untitled</span>}</span>
-              <span className="xdb-li-props">{db.columns.slice(1).map(c => <PropView key={c.id} col={c} row={r} ctx={ctx} />)}</span>
+              <span className="xdb-li-props">{db.columns.slice(1).filter(c => c.id !== groupCol?.id).map(c => <PropView key={c.id} col={c} row={r} ctx={ctx} />)}</span>
             </div>
           ))}
         </div>

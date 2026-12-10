@@ -69,7 +69,7 @@ body.xdb-resizing, body.xdb-resizing *{cursor:col-resize!important;user-select:n
 .xdb-table tr.xdb-grow td{border-right:0;height:40px;padding:0}
 .xdb-ghead{display:flex;align-items:center;gap:8px;padding:10px 0 4px;font-size:14px}
 .xdb-caret{width:20px;height:20px;border-radius:4px;color:var(--fg3);font-size:10px;transition:transform .12s}
-.xdb-caret.open{transform:rotate(90deg)}
+.xdb-caret.down{transform:rotate(90deg)}
 .xdb-caret:hover, .xdb-gadd:hover{background:var(--hover)}
 .xdb-glabel{color:var(--fg2);font-weight:500}
 .xdb-count{color:var(--fg3);font-size:13px}
@@ -229,3 +229,23 @@ body.xdb-dragging, body.xdb-dragging *{cursor:grabbing!important;user-select:non
 .page.xdb-fullpage .page-editor .bn-editor{padding-inline:0}
 .page.xdb-fullpage .xdb-title{display:none}
 .xdb-empty.pad{padding:24px 8px}
+
+/* Fixes after looking at it */
+.xdb-colpop input{box-sizing:border-box}
+.xdb-tabs{align-self:stretch}
+.xdb-tab{align-self:center}
+.xdb-tab.on::after{bottom:-3px}
+.xdb-tabs{padding-bottom:3px;margin-bottom:-3px}
+.xdb-bcol{flex:0 0 260px;width:260px;min-width:0;box-sizing:border-box}
+.xdb-card{min-width:0;overflow:hidden}
+.xdb-card .xdb-pv{max-width:100%}
+.xdb-card .xdb-pv.muted{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal}
+.xdb-li-t{flex:0 1 auto;min-width:120px}
+.xdb-li-props{flex:1 1 0;justify-content:flex-end}
+.xdb-li-props .xdb-pv{flex:none;max-width:240px}
+.xdb-li-props .xdb-pv.muted{flex:0 1 auto;min-width:0}
+.xrow-prop .xdb-chips, .xrow-prop .xdb-v.chips{flex-wrap:wrap}
+.xrow-prop .xdb-pick.rel{height:auto;min-height:33px;padding:4px 8px}
+.xrow-prop .xdb-v.num{justify-content:flex-start}
+.xrow-prop .xdb-v.edit:empty::before, .xdb-tpl .xdb-v.edit:empty::before{content:"Empty";color:var(--fg3)}
+.xdb-tpl .xdb-pick .ph, .xrow-prop .xdb-pick .ph{opacity:.7}

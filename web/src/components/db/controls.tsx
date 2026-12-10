@@ -202,7 +202,7 @@ export function History({ db, related, onClose, onUndone }: { db: DB; related: R
     catch (e) { toast(e instanceof Error ? e.message : 'Couldn’t undo that') }
   }
   const col = (id: string) => db.columns.find(c => c.id === id)
-  const name = (c: Change) => <b>{c['row-title'] || 'Untitled'}</b>
+  const name = (c: Change) => { const t = c['row-title'] || 'Untitled'; return <b title={t}>{t.length > 48 ? t.slice(0, 46) + '…' : t}</b> }
   const what = (c: Change) => {
     switch (c.kind) {
       case 'add': return c['row-id'] ? <>added {name(c)}</> : <>restored the database</>

@@ -14,6 +14,8 @@ export function startDrag(e: { clientX: number; clientY: number; button?: number
   const sx = e.clientX, sy = e.clientY
   let ghost: HTMLDivElement | null = null
   const move = (ev: MouseEvent) => {
+    // The button was let go somewhere we didn't hear about (outside the window): stop.
+    if (ev.buttons === 0) { up(ev); return }
     if (!ghost) {
       if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return
       ghost = document.createElement('div')
