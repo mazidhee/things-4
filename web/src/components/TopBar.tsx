@@ -127,6 +127,7 @@ export function crumbsFor(page: string, state: ReturnType<typeof useWS>['state']
   const personal: Crumb = { label: 'Personal', to: 'tasks' }
   if (page === 'home') return [{ label: 'Home', svg: 'home' }]
   if (page === 'brief') return [{ label: 'Home', svg: 'home', to: 'home' }, { label: 'Today’s brief', icon: '📰' }]
+  if (page === 'briefs') return [{ label: 'Home', svg: 'home', to: 'home' }, { label: 'Briefs' }]
   if (page === 'inbox') return [{ label: 'Inbox', svg: 'inbox' }]
   if (page === 'tasks') return [personal, { label: 'Tasks' }]
   if (page === 'upcoming') return [personal, { label: 'Upcoming' }]

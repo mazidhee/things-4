@@ -1292,6 +1292,36 @@ final class TaskStore {
         notifyStoreChange()
     }
 
+    /// A brief of any kind ("brief:<day>" for daily, "brief:weekly:2026-W50", "brief:monthly:2026-12"),
+    /// with every field the writer sent (markdown, stats, sections, feedback, next…).
+    func briefObject(_ key: String) -> (object: [String: Any], modified: Date)? {
+        guard let row = (try? db.query("SELECT body, modified FROM pages WHERE id = ?", [key]))?.first,
+              let body = row["body"] as? String, let data = body.data(using: .utf8),
+              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        return (object, Date(timeIntervalSince1970: row["modified"] as? Double ?? 0))
+    }
+
+    func setBriefObject(_ key: String, _ object: [String: Any]) {
+        let body = (try? JSONSerialization.data(withJSONObject: object)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
+        try? db.run("INSERT INTO pages (id, body, modified) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET body=excluded.body, modified=excluded.modified",
+                    [key, body, Date().timeIntervalSince1970])
+        notifyStoreChange()
+    }
+
+    /// Periods that have a brief of this kind, newest first.
+    func briefPeriods(kind: String) -> [(period: String, modified: Date)] {
+        let rows: [[String: Any]]
+        if kind == "daily" {
+            rows = (try? db.query("SELECT id, modified FROM pages WHERE id GLOB 'brief:[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]' ORDER BY id DESC LIMIT 60")) ?? []
+        } else {
+            rows = (try? db.query("SELECT id, modified FROM pages WHERE id LIKE ? ORDER BY id DESC LIMIT 60", ["brief:\(kind):%"])) ?? []
+        }
+        return rows.compactMap { r in
+            guard let id = r["id"] as? String else { return nil }
+            return (String(id.split(separator: ":").last ?? ""), Date(timeIntervalSince1970: r["modified"] as? Double ?? 0))
+        }
+    }
+
     private lazy var commentsByTask: [String: [TaskComment]] = {
         var out: [String: [TaskComment]] = [:]
         for row in (try? db.query("SELECT * FROM comments ORDER BY created")) ?? [] {

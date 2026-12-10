@@ -122,7 +122,8 @@ export function Home() {
         <EngineNotice />
 
         {/* Dee's letter: one or two paragraphs, written each morning. */}
-        <div className="xh-sig"><Face who={personaOf(brief?.source) || 'Dee'} size="s" />From {personaOf(brief?.source) || 'Dee'}{written ? ` · ${written}` : ''}</div>
+        <div className="xh-sig"><Face who={personaOf(brief?.source) || 'Dee'} size="s" />From {personaOf(brief?.source) || 'Dee'}{written ? ` · ${written}` : ''}
+          <span className="grow" /><button className="xh-briefs" onClick={() => nav('briefs')}>Briefs ›</button></div>
         {brief?.markdown?.trim()
           ? <div className="xh-body"><Markdown text={brief.markdown} /></div>
           : <p className="xh-body muted">No letter from Dee yet today. <button className="xh-inl" onClick={() => askDee('Write my letter for today: the one thing to sort out, and what’s coming up.')}>Write it now</button></p>}

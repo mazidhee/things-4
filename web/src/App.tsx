@@ -13,6 +13,7 @@ import { Inbox, TagPage, Tasks, Upcoming } from './pages/Lists'
 import { Agent, Ideas, Scratchpad } from './pages/More'
 import { Area, Project } from './pages/Project'
 import { Page } from './pages/Page'
+import { Briefs } from './pages/Briefs'
 import { ChatPanel, defaultAgent } from './components/Chat'
 
 function readPage(): PageID {
@@ -191,6 +192,7 @@ export default function App() {
     if (page === 'home') body = <Home />
 
     else if (page === 'brief') body = <Home />
+    else if (page === 'briefs') body = <Briefs />
     else if (page === 'inbox') body = <Inbox />
     else if (page === 'tasks') body = <Tasks />
     else if (page === 'upcoming') body = <Upcoming />

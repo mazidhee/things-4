@@ -102,6 +102,19 @@
     check(document.querySelectorAll('.xs-row').length >= 5 && !!document.querySelector('.xs-dot'), 'Connections lists what Dee reads, with a status dot each')
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(300)
     check(!document.querySelector('.xs-sheet'), 'Esc closes Settings')
+    // Briefs: a weekly brief with stats, time, feedback; the old daily shape still works.
+    const wk = await api('PUT', '/brief', { kind: 'weekly', period: '2026-W50', markdown: 'A heavy work week that squeezed study.',
+      stats: [{ value: '34 / 41', label: 'to-dos done', change: '+6' }, { value: '6.5h', label: 'studied in Tide', change: '−3.5h' }],
+      sections: [{ name: 'Work', minutes: 1260 }, { name: 'School', minutes: 390 }], feedback: [{ agent: 'School', text: 'Tide planned 10h; you did 6.5.' }] })
+    check(wk.kind === 'weekly' && wk.period === '2026-W50' && wk.stats.length === 2, 'a weekly brief saves with its blocks')
+    const daily = await api('PUT', '/brief', { markdown: 'Morning.' })
+    check(daily.kind === 'daily' && daily.markdown === 'Morning.', 'the old daily shape still works')
+    let badPeriod = false
+    try { await api('PUT', '/brief', { kind: 'weekly', period: 'next week', markdown: 'x' }) } catch { badPeriod = true }
+    check(badPeriod, 'a bad period is refused')
+    location.hash = 'briefs'; await sleep(1200)
+    check(!!document.querySelector('.xbr-stats .st') && document.querySelector('.xbr-stats em.dn')?.textContent === '−3.5h' && document.querySelectorAll('.xbr-bars .bar').length === 2 && !!document.querySelector('.xbr-fb'),
+      'Briefs › Weekly shows the stats (down in red), where the time went and each agent’s feedback')
     // Agent notifications: the same message id is posted once.
     const n1 = await api('POST', '/ui/notify', { title: 'Work', body: 'Test note', page: 'agent:Work', id: 'test-' + Date.now() })
     check(n1.ok && !n1.duplicate, 'an agent message can post a desktop notification')

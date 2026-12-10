@@ -243,7 +243,12 @@ final class APIServer {
             case ("PUT", "brief", 1), ("POST", "brief", 1):
                 return .ok(try ThingsAPI.putBrief(object, source: source))
             case ("GET", "brief", 1):
+                if let kind = request.query["kind"] as? String {
+                    return .ok(ThingsAPI.getBrief(kind: kind, period: request.query["period"] as? String))
+                }
                 return .ok(ThingsAPI.getBrief(request.query["date"] as? String))
+            case ("GET", "briefs", 1):
+                return .ok(ThingsAPI.briefList(kind: request.query["kind"] as? String ?? "daily"))
             case ("PATCH", "ui", 2) where parts[1] == "meta":
                 TaskStore.shared.updateWorkspaceMeta(object)
                 return .ok(TaskStore.shared.workspaceMeta)

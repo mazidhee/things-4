@@ -613,23 +613,63 @@ enum ThingsAPI {
     // MARK: - Daily brief
 
     /// PUT /v1/brief {date?, markdown, source?}: an agent's brief for a day (today if no date).
+    /// The period a brief covers: a day (2026-12-10), an ISO week (2026-W50) or a month (2026-12).
+    static func currentPeriod(_ kind: String, _ date: Date = Date()) -> String {
+        if kind == "weekly" {
+            var cal = Calendar(identifier: .iso8601); cal.timeZone = .current
+            let c = cal.dateComponents([.yearForWeekOfYear, .weekOfYear], from: date)
+            return String(format: "%04d-W%02d", c.yearForWeekOfYear ?? 0, c.weekOfYear ?? 0)
+        }
+        if kind == "monthly" { let f = DateFormatter(); f.dateFormat = "yyyy-MM"; return f.string(from: date) }
+        return day(date)!
+    }
+
+    static func briefKey(_ kind: String, _ period: String) -> String { kind == "daily" ? "brief:" + period : "brief:\(kind):\(period)" }
+
+    /// PUT /v1/brief {kind: daily|weekly|monthly, period, markdown, stats?, sections?, feedback?, next?, …}.
+    /// Without kind it's today's daily brief, as before.
     static func putBrief(_ raw: Params, source: String?) throws -> [String: Any] {
         let params = normalize(raw)
+        let kind = string(params, "kind") ?? "daily"
+        guard ["daily", "weekly", "monthly"].contains(kind) else { throw Failure("kind is daily, weekly or monthly.") }
         guard let markdown = string(params, "markdown") ?? string(params, "text"), !markdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw Failure("A brief needs markdown.")
         }
-        let date = try string(params, "date").map { raw -> String in
-            guard let d = dayFormatter().date(from: raw) else { throw Failure("date is YYYY-MM-DD.") }
-            return day(d)!
-        } ?? day(Date())!
-        store.setBrief(day: date, markdown: markdown, source: Self.source(params) ?? source)
-        return getBrief(date)
+        var period = string(params, "period") ?? currentPeriod(kind)
+        if kind == "daily" {
+            let raw = string(params, "date") ?? string(params, "period")
+            period = try raw.map { r -> String in
+                guard let d = dayFormatter().date(from: r) else { throw Failure("date is YYYY-MM-DD.") }
+                return day(d)!
+            } ?? day(Date())!
+        } else if kind == "weekly", period.range(of: #"^\d{4}-W\d{2}$"#, options: .regularExpression) == nil {
+            throw Failure("A weekly period is like 2026-W50.")
+        } else if kind == "monthly", period.range(of: #"^\d{4}-\d{2}$"#, options: .regularExpression) == nil {
+            throw Failure("A monthly period is like 2026-12.")
+        }
+        var object: [String: Any] = ["markdown": markdown, "source": Self.source(params) ?? source ?? "", "kind": kind, "period": period]
+        for key in ["stats", "sections", "feedback", "next", "summary", "today", "waiting", "coming"] where raw[key] != nil && !(raw[key] is NSNull) {
+            object[key] = raw[key]
+        }
+        store.setBriefObject(briefKey(kind, period), object)
+        return getBrief(kind: kind, period: period)
     }
 
-    static func getBrief(_ date: String?) -> [String: Any] {
-        let key = date ?? day(Date())!
-        guard let brief = store.brief(for: key) else { return ["date": key, "markdown": NSNull()] }
-        return ["date": key, "markdown": brief.markdown, "source": brief.source ?? "", "written": timestamp(brief.modified) ?? ""]
+    static func getBrief(_ date: String?) -> [String: Any] { getBrief(kind: "daily", period: date) }
+
+    static func getBrief(kind: String, period: String?) -> [String: Any] {
+        let p = period ?? currentPeriod(kind)
+        guard let brief = store.briefObject(briefKey(kind, p)) else {
+            return ["kind": kind, "period": p, "date": p, "markdown": NSNull()]
+        }
+        var out = brief.object
+        out["kind"] = kind; out["period"] = p; out["date"] = p
+        out["written"] = timestamp(brief.modified) ?? ""
+        return out
+    }
+
+    static func briefList(kind: String) -> [[String: Any]] {
+        store.briefPeriods(kind: kind).map { ["period": $0.period, "written": timestamp($0.modified) ?? ""] }
     }
 
     // MARK: - In-app web interface
