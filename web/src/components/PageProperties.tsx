@@ -1,3 +1,4 @@
+import { JOURNAL } from '../lib/features'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../lib/api'
 import { useWS } from '../lib/context'
@@ -44,7 +45,7 @@ export function PageProperties({ page, locked, adding, onAdded }: { page: PageDo
   const custom = props.custom ?? {}
   const visible = defs.filter(d => custom[d.id] !== undefined || shown.includes(d.id))
   const showTags = (props.tags?.length ?? 0) > 0 || shown.includes('tags')
-  const any = showTags || !!props.journal || visible.length > 0
+  const any = showTags || !!(JOURNAL && props.journal) || visible.length > 0
 
   const addProp = async (type: PagePropDef['type'] | 'tags', existing?: PagePropDef) => {
     closeAdd(); onAdded()
@@ -60,7 +61,7 @@ export function PageProperties({ page, locked, adding, onAdded }: { page: PageDo
   if (!any && !adding && !addAnchor) return null
   return (
     <div className="xprops" data-page={page.id}>
-      {props.journal && (
+      {(JOURNAL && props.journal) && (
         <div className="xprop">
           <div className="k"><i>▦</i>Journal</div>
           <div className="v"><button className="xprop-link" onClick={() => nav('journal:' + props.journal)}>

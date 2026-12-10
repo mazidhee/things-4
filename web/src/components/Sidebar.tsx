@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { JOURNAL } from '../lib/features'
 import { api, nativeAction } from '../lib/api'
 import { useWS } from '../lib/context'
 import { EMOJI_CHOICES, favorites, iconFor } from '../lib/icons'
@@ -277,7 +278,7 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
           {row('tasks', <span className="ic-line"><Icon name="check" size={16} /></span>, 'Tasks')}
           {row('scratchpad', <span className="ic-line"><Icon name="text" size={16} /></span>, 'Scratchpad', { after: scratch ? <span className="cnt">{scratch}</span> : null })}
           {row('ideas', <span className="ic-line"><Icon name="bolt" size={16} /></span>, 'Ideas')}
-          {row('journal', <span className="ic-line"><Icon name="cal" size={16} /></span>, 'Journal')}
+          {JOURNAL && row('journal', <span className="ic-line"><Icon name="cal" size={16} /></span>, 'Journal')}
           <div className="si-gap" />
           {groupRows('personal')}
           {L.projects(state, null).filter(p => p.bucket !== 'someday').map(p => projectRow(p, 0))}

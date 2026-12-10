@@ -14,6 +14,7 @@ import { Agent, Ideas, Scratchpad } from './pages/More'
 import { Area, Project } from './pages/Project'
 import { Page } from './pages/Page'
 import { Journal } from './pages/Journal'
+import { JOURNAL } from './lib/features'
 import { Briefs } from './pages/Briefs'
 import { CalendarPage } from './pages/Calendar'
 import { ChatPanel, defaultAgent } from './components/Chat'
@@ -246,8 +247,8 @@ export default function App() {
     else if (page === 'upcoming') body = <Upcoming />
     else if (page === 'scratchpad') body = <Scratchpad />
     else if (page === 'ideas') body = <Ideas />
-    else if (page === 'journal') body = <Journal key={page} />
-    else if (page.startsWith('journal:')) body = <Journal key={page} date={page.slice(8)} />
+    else if (JOURNAL && page === 'journal') body = <Journal key={page} />
+    else if (JOURNAL && page.startsWith('journal:')) body = <Journal key={page} date={page.slice(8)} />
     else if (page.startsWith('page:')) body = <Page key={page} id={page.slice(5)} />
     else if (page.startsWith('project:')) body = <Project key={page} id={page.slice(8)} />
     else if (page.startsWith('area:')) body = <Area key={page} id={page.slice(5)} />

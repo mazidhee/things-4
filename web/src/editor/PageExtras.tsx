@@ -8,6 +8,7 @@ import { PageGlyph, scrollToBlock, useHeadings } from './blocks'
 import { editorEnv, findPages } from './env'
 import { toMarkdown } from './markdown'
 import { suggestJournalDate } from '../lib/affine/journal-date'
+import { JOURNAL } from '../lib/features'
 import { journalTitle, parseDayKey } from '../lib/affine/day'
 
 // Around the editor: page links in menus, the slash menu's Things 4 blocks, backlinks,
@@ -43,7 +44,7 @@ export function pageItems(editor: Ed, query: string, opts: { exclude?: string; c
   }))
   // A date ("today", "next fri", "dec 24"): link that day's journal page, made if needed (AFFiNE's
   // journal suggestions in its @ menu).
-  const sug = query.trim() ? suggestJournalDate(query) : null
+  const sug = JOURNAL && query.trim() ? suggestJournalDate(query) : null
   const day = sug && parseDayKey(sug.dateString)
   if (sug && day) {
     const existing = editorEnv.pages.find(p => p.props?.journal === sug.dateString)
