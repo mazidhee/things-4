@@ -178,6 +178,7 @@ final class APIServer {
 
         do {
             if let extra = try ThingsAPI.pageExtras(method, parts, object, query: request.query, source: source) { return extra }
+            if let extra = try ThingsAPI.workspaceExtras(method, parts, object, query: request.query, source: source) { return extra }
             switch (method, parts.first ?? "", parts.count) {
             case ("GET", "", 0):
                 return HTTPResponse(status: 200, body: Self.index)
@@ -420,6 +421,8 @@ final class APIServer {
             "Database columns: text|status|select|date|number|checkbox|url|person, relation {db: other database id; a cell is a list of row ids, and you may write row names; \"two-way\": true adds a partner column in that database (its id is back) that is kept in step both ways}, rollup {relation: relation column id, target: column id there, fn: count|count_values|sum|average|min|max|percent_done|show}, formula {expr: e.g. if(prop(\"Status\") == \"Done\", 1, 0), concat(), dateBetween(prop(\"Due\"), now(), \"days\"), + - * /}. GET returns each row's computed {column id: value} for relation names, rollups and formulas.",
             "Database templates: PATCH /v1/databases/{id} {templates: [{name, values, markdown}]} or {add-template: {name, values, markdown}} or {remove-template: name} · POST /v1/databases/{id}/rows {values, template: name or id} fills a new row (and its page) from it · views: PATCH {views: [{id, name, type: table|board|calendar|list|gallery, filter, sort, group, by}]}",
             "Database history: GET /v1/databases/{id}/changes?limit= (newest first: who, at, kind add|update|delete|page|schema, row-title, before, after) · POST /v1/databases/{id}/changes/{change id}/undo puts back what it replaced (also brings back a deleted row or database)",
+            "Journal (one page per day): GET /v1/journal (dates with a page) · GET /v1/journal/{yyyy-mm-dd|today|yesterday|tomorrow} · POST /v1/journal/{date} {append-markdown?} makes the day's page if needed and returns it",
+            "Page properties: PATCH /v1/pages/{id} {props: {tags: [names], custom: {property id: value}}} or {tags: [names]} (null removes) · GET /v1/tags/{name}/pages · Files in pages: POST /v1/files {name, type, data: base64} → {id, url} · GET /v1/files/{id} (base64)",
             "GET /v1/pages/{id}/backlinks · GET /v1/pages/{id}/comments · POST /v1/pages/{id}/comments {body, quote? (text it's about), thread? (reply)} · PATCH /v1/pages/{id}/comments/{thread} {resolved} · DELETE …/comments/{thread}[?comment=id] · page Markdown: [[Page name]] links, $x$ / $$…$$ math, <aside>💡 …</aside> callouts, <details><summary>## …</summary>…</details> toggles, <columns><column>…</column></columns>, [TOC]",
             "GET /v1/pages · GET /v1/pages/{id or title} (markdown, children, path, backlinks, comments) · POST /v1/pages {title, parent, section: work|private, markdown, icon} · PATCH /v1/pages/{id} {title, markdown, append-markdown, parent, icon, cover, trashed} · DELETE moves it to Trash",
             "PUT /v1/brief {date?, markdown, source?} · GET /v1/brief?date=  (the day's brief, shown on Home and the Brief page)",

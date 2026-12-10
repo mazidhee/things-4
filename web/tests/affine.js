@@ -120,9 +120,11 @@
     stEl().parentElement.insertBefore(spacer, stEl())
     await sleep(150)
     const after = { pop: $('.pop').getBoundingClientRect().top, a: anchor.getBoundingClientRect().bottom }
-    check(Math.abs((after.pop - before.pop) - (after.a - before.a)) < 2 && Math.abs(after.a - before.a) > 30, `a popover moves with its anchor when content moves (${Math.round(after.a - before.a)}px)`)
+    // Attached: just under the anchor, or just above it when there's no room below.
+    const attached = () => { const p = $('.pop').getBoundingClientRect(), a = anchor.getBoundingClientRect(); return Math.abs(p.top - a.bottom - 4) < 2 || Math.abs(a.top - p.bottom - 4) < 2 }
+    check(attached() && Math.abs(after.a - before.a) > 30, `a popover moves with its anchor when content moves (anchor ${Math.round(after.a - before.a)}px, menu ${Math.round(after.pop - before.pop)}px)`)
     document.getElementById('scroll')?.scrollBy(0, 40); await sleep(150)
-    check(Math.abs($('.pop').getBoundingClientRect().top - anchor.getBoundingClientRect().bottom - 4) < 2 || Math.abs(anchor.getBoundingClientRect().top - $('.pop').getBoundingClientRect().bottom - 4) < 2, 'and when the page scrolls')
+    check(attached(), 'and when the page scrolls')
     spacer.remove()
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(200)
 
@@ -172,7 +174,111 @@
     check(trip?.title === 'Trip plan' && trip.parent === host.id, 'its top page lands inside the open page, not at the top of the section')
     check(s.pages.some(x => x.title === 'Packing list' && x.parent === trip?.id), 'with its own sub-page under it')
 
-    /* ---------- B. Ported from AFFiNE ---------- */
+    /* ---------- B1. Journal (AFFiNE's journals) ---------- */
+    const pad = n => String(n).padStart(2, '0')
+    const key = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+    const today = key(new Date()), yesterday = key(new Date(Date.now() - 86400000))
+    // A template page for new journal days.
+    const tpl = await api('POST', '/pages', { title: 'Daily template', section: 'private', markdown: '## Three things\n- \n## Notes' })
+    await api('PATCH', '/ui/meta', { journalTemplate: tpl.id })
+    const jBefore = await api('GET', `/journal/${today}`)
+    location.hash = 'journal'
+    await waitFor(() => $('.xweek') && $('.xjournal-page .bn-editor'), 8000)
+    check(!!$('.xweek') && $$('.xweek-day').length === 7, 'Journal shows AFFiNE’s week strip')
+    check(!!$('.xweek-day[data-today="true"][data-active="true"]'), 'with today picked')
+    const tj = await api('GET', `/journal/${today}`)
+    check(!!tj.page && tj.page.section === 'journal' && tj.page.props?.journal === today, `opening it makes today’s page (${jBefore.page ? 'it was there already' : 'new'})`)
+    if (!jBefore.page) check(/Three things/.test((await api('GET', `/pages/${tj.page.id}`)).markdown), 'a new day starts from the journal template')
+    check(!!$('.sb .si') && [...$$('.sb .si')].some(e => e.textContent.trim() === 'Journal'), 'the sidebar has a Journal entry')
+    check(!!$('.xjcal') && !!$(`.xjcal-day[data-value="${today}"][data-selected="true"]`), 'the month panel shows the day')
+    // Another day: a placeholder until you start it.
+    const yd = await api('GET', `/journal/${yesterday}`)
+    $(`.xweek-day[data-value="${yesterday}"], .xjcal-day[data-value="${yesterday}"]`)?.click()
+    await waitFor(() => location.hash.includes(yesterday))
+    if (!yd.page) {
+      await waitFor(() => $('.xjournal-empty'))
+      check(!!$('.xjournal-empty'), 'a day without a page offers to start one')
+      $('.xjournal-empty button').click()
+      await waitFor(() => $('.xjournal-page .bn-editor'))
+      check(!!(await api('GET', `/journal/${yesterday}`)).page, 'Start makes that day’s page')
+    } else check(!!$('.xjournal-page'), 'yesterday’s page opens')
+    check(!!$(`.xjcal-day[data-value="${today}"] .xjcal-dots .j`), 'journal days get a dot in the month')
+    // Journal dates from AFFiNE's suggestJournalDate in the [[ / @ menu.
+    location.hash = 'page:' + cp.id
+    await waitFor(() => location.hash.includes(cp.id) && window.__thingsEditor && $('.bn-editor')); await sleep(700)
+    const ed2 = window.__thingsEditor
+    ed2.focus(); ed2.setTextCursorPosition(ed2.document[ed2.document.length - 1], 'end')
+    // The menu opens on a typed trigger: type it the way a person would (through the text-input hooks).
+    const pm = ed2.prosemirrorView
+    const type = async text => { for (const ch of text) {
+      const { from, to } = pm.state.selection
+      const dflt = () => pm.state.tr.insertText(ch, from, to)
+      if (!pm.someProp('handleTextInput', fn => fn(pm, from, to, ch, dflt))) pm.dispatch(dflt())
+      await sleep(30)
+    } }
+    await type(' [[tod')
+    await waitFor(() => $('.bn-suggestion-menu'), 3000)
+    const jItem = [...$$('.bn-suggestion-menu-item')].find(e => /Today ·/.test(e.textContent))
+    check(!!jItem, 'typing [[tod suggests today’s journal page')
+    jItem?.click(); await sleep(400)
+    check(JSON.stringify(ed2.document).includes(tj.page?.id ?? 'none'), 'picking it links the journal page')
+
+    /* ---------- B2. Page properties and tags ---------- */
+    location.hash = 'page:' + host.id
+    await waitFor(() => location.hash.includes(host.id) && $('h1.title')); await sleep(600)
+    $('.xadd-prop')?.click()
+    await waitFor(() => $('.pop'))
+    check(!!$('.xprops') && /Tags/.test($('.pop')?.textContent ?? ''), 'Add property opens the property menu')
+    ;[...$$('.pop .mi')].find(m => m.textContent.trim() === '#Tags')?.click()
+    await waitFor(() => $('.xprop-tags')); $('.xprop-tags').click()
+    await waitFor(() => $('.pop .xdb-search'))
+    const tin = $('.pop .xdb-search')
+    const setVal = (el, v) => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })) }
+    setVal(tin, 'Travel'); await sleep(100)
+    tin.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await sleep(500)
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await sleep(400)
+    let hp = (await api('GET', `/pages/${host.id}`)).props
+    check(JSON.stringify(hp?.tags) === '["Travel"]', `a tag typed in the picker is saved on the page (${JSON.stringify(hp)})`)
+    check([...$$('.xprop-tags .pill')].some(e => e.textContent === 'Travel'), 'and shows as a pill')
+    // A custom property, defined for the whole workspace.
+    $('.xprops-add').click(); await waitFor(() => $('.pop'))
+    ;[...$$('.pop .mi')].find(m => m.textContent.trim() === '▦Date')?.click()
+    await waitFor(() => $('.xprop[data-prop] .xprop-val'))
+    $('.xprop[data-prop] .xprop-val').click(); await waitFor(() => $('.xprop-in'))
+    setVal($('.xprop-in'), '2026-12-24'); $('.xprop-in').blur(); await sleep(600)
+    const s2 = await api('GET', '/ui/state')
+    const def = (s2.meta.pageProps ?? []).find(d => d.type === 'date')
+    hp = (await api('GET', `/pages/${host.id}`)).props
+    check(!!def && hp?.custom?.[def.id] === '2026-12-24', 'a Date property is defined once and its value saved on the page')
+    // Tags are shared with to-dos: the tag's page lists the page.
+    location.hash = 'tag:Travel'
+    await waitFor(() => $('.xtag-pages'))
+    check([...$$('.xtag-pages .xjpanel-item')].some(e => e.textContent.includes('AFFiNE pass')), 'the tag’s page lists pages with that tag')
+    const tagged = await api('GET', '/tags/Travel/pages')
+    check(tagged.some(p => p.id === host.id), 'and agents can list them (GET /tags/{name}/pages)')
+
+    /* ---------- B3. Images and files in pages ---------- */
+    location.hash = 'page:' + cp.id
+    await waitFor(() => location.hash.includes(cp.id) && window.__thingsEditor && $('.bn-editor')); await sleep(700)
+    const ed3 = window.__thingsEditor
+    const bytes = Uint8Array.from(atob(PNG.split(',')[1]), c => c.charCodeAt(0))
+    const url = await ed3.uploadFile(new File([bytes], 'dot.png', { type: 'image/png' }))
+    check(/^things-file:\/\/f\/[0-9a-f]{64}\/dot\.png$/.test(url), `an image is stored in the database (${url})`)
+    const again = await ed3.uploadFile(new File([bytes], 'dot.png', { type: 'image/png' }))
+    check(again === url, 'the same bytes are stored once (content-addressed, like AFFiNE’s blobs)')
+    ed3.insertBlocks([{ type: 'image', props: { url, name: 'dot.png' } }], ed3.document[ed3.document.length - 1], 'after')
+    const loaded = await waitFor(() => [...$$('.bn-editor img')].some(i => i.src === url && i.complete && i.naturalWidth > 0), 4000)
+    check(loaded, 'the image block shows it, served from the database')
+    // Paste an image from the clipboard.
+    const dt = new DataTransfer(); dt.items.add(new File([bytes], 'pasted.png', { type: 'image/png' }))
+    ed3.setTextCursorPosition(ed3.document[ed3.document.length - 1], 'end')
+    $('.bn-editor').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+    const pasted = await waitFor(() => JSON.stringify(ed3.document).includes('pasted.png'), 4000)
+    check(pasted, 'pasting an image adds an image block')
+    const f = await api('GET', '/files/' + url.split('/')[3])
+    check(f.type === 'image/png' && f.size === bytes.length && typeof f.data === 'string', 'agents can read a file (GET /files/{id})')
+    await sleep(1200)
+    check((await api('GET', `/pages/${cp.id}`)).markdown.includes(url), 'the page’s Markdown links the image')
   } catch (e) {
     log('FAIL affine: ' + (e && e.message) + ' ' + (e && e.stack ? e.stack : e))
     failures++

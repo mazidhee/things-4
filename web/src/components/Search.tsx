@@ -178,7 +178,7 @@ export function Search({ onClose, recent = [], onShortcuts, onChat }: { onClose:
       { key: 'review', group: 'Actions', label: 'Weekly Review', icon: '✅', hint: hintFor('review'), run: done(() => nativeAction('review')) },
       { key: 'fullscreen', group: 'Actions', label: 'Full screen', icon: '⛶', hint: hintFor('fullscreen'), run: done(() => nativeAction('fullscreen')) }
     ]
-    const pages: Item[] = state.pages.map(p => ({ key: 'page:' + p.id, group: 'Pages' as Group, label: p.title || 'Untitled', icon: p.icon || '📄', detail: p.parent ? pagePath(p.parent) : (p.section === 'work' ? 'Work' : 'Personal'), run: go('page:' + p.id) }))
+    const pages: Item[] = state.pages.map(p => ({ key: 'page:' + p.id, group: 'Pages' as Group, label: p.title || 'Untitled', icon: p.icon || '📄', detail: p.parent ? pagePath(p.parent) : (p.section === 'work' ? 'Work' : p.section === 'journal' ? 'Journal' : 'Personal'), run: go('page:' + p.id) }))
     const places: Item[] = [
       ...state.areas.map(a => ({ key: 'area:' + a.id, group: 'Projects and areas' as Group, label: a.title, icon: a.icon || '📂', detail: 'Area', run: go('area:' + a.id) })),
       ...state.tasks.filter(t => t.type === 'project' && t.status === 'open').map(p => ({ key: 'project:' + p.id, group: 'Projects and areas' as Group, label: p.title || 'New Project', icon: '◔', detail: p.area ? `Project · ${p.area.title}` : 'Project', run: go('project:' + p.id) }))

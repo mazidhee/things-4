@@ -76,7 +76,10 @@ final class PDFPrinter: NSObject, WKNavigationDelegate {
     private let width: CGFloat = 700
 
     func print(html: String, to url: URL, window: NSWindow?, done: @escaping (Bool, String?) -> Void) {
-        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: width, height: 1000), configuration: WKWebViewConfiguration())
+        let config = WKWebViewConfiguration()
+        // Images and files in the page are served from the database.
+        config.setURLSchemeHandler(FileSchemeHandler.shared, forURLScheme: FileSchemeHandler.scheme)
+        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: width, height: 1000), configuration: config)
         web.navigationDelegate = self
         web.setValue(false, forKey: "drawsBackground")
         let holder = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: width, height: 1000), styleMask: [.borderless], backing: .buffered, defer: false)

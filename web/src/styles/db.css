@@ -259,3 +259,6 @@ body.xdb-dragging, body.xdb-dragging *{cursor:grabbing!important;user-select:non
 .xrow-prop .xdb-v.num{justify-content:flex-start}
 .xrow-prop .xdb-v.edit:empty::before, .xdb-tpl .xdb-v.edit:empty::before{content:"Empty";color:var(--fg3)}
 .xdb-tpl .xdb-pick .ph, .xrow-prop .xdb-pick .ph{opacity:.7}
+.xdb-colpop .xdb-twoway input,.xdb-twoway input{width:14px;height:14px;flex:none;margin:2px 0 0;padding:0;box-shadow:none;border:0}
+.xdb-twoway span{flex:1;min-width:0;text-align:left}
+.xdb-gallery .xdb-card-top{box-sizing:border-box}

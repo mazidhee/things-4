@@ -477,7 +477,8 @@ extension TaskStore {
         let text = String(lines.joined(separator: "\n").prefix(280))
         if text.isEmpty && image == nil { return nil }
         var out: [String: Any] = ["text": text]
-        if let image { out["image"] = image }
+        // A pasted data: image can be megabytes; cards don't need one that big on every reload.
+        if let image, !(image.hasPrefix("data:") && image.count > 400_000) { out["image"] = image }
         return out
     }
 

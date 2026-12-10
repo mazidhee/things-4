@@ -7,6 +7,8 @@ import { IconGlyph } from '../components/IconPicker'
 import { PageGlyph, scrollToBlock, useHeadings } from './blocks'
 import { editorEnv, findPages } from './env'
 import { toMarkdown } from './markdown'
+import { suggestJournalDate } from '../lib/affine/journal-date'
+import { journalTitle, parseDayKey } from '../lib/affine/day'
 
 // Around the editor: page links in menus, the slash menu's Things 4 blocks, backlinks,
 // the floating outline, and export.
@@ -32,13 +34,26 @@ export function pageItems(editor: Ed, query: string, opts: { exclude?: string; c
   const pages = findPages(query, opts.limit ?? 8, opts.exclude)
   const crumb = (p: PageDoc) => {
     const parent = p.parent ? editorEnv.pages.find(x => x.id === p.parent) : undefined
-    return parent ? `in ${parent.title || 'Untitled'}` : p.section === 'work' ? 'Work' : 'Personal'
+    return parent ? `in ${parent.title || 'Untitled'}` : p.section === 'work' ? 'Work' : p.section === 'journal' ? 'Journal' : 'Personal'
   }
   const items: MenuItem[] = pages.map(p => ({
     title: p.title || 'Untitled', subtext: crumb(p), group: opts.group ?? 'Link to page',
     icon: <span className="xpick-ic">{p.icon ? <IconGlyph icon={p.icon} size={16} /> : <PageGlyph />}</span>,
     onItemClick: () => insert(p.id)
   }))
+  // A date ("today", "next fri", "dec 24"): link that day's journal page, made if needed (AFFiNE's
+  // journal suggestions in its @ menu).
+  const sug = query.trim() ? suggestJournalDate(query) : null
+  const day = sug && parseDayKey(sug.dateString)
+  if (sug && day) {
+    const existing = editorEnv.pages.find(p => p.props?.journal === sug.dateString)
+    items.unshift({ title: `${sug.alias ? sug.alias + ' · ' : ''}${journalTitle(day)}`, subtext: existing ? 'Journal' : 'Journal (new page for that day)', group: opts.group ?? 'Link to page',
+      icon: <span className="xpick-ic">▦</span>,
+      onItemClick: () => {
+        if (existing) return insert(existing.id)
+        void api<PageDoc>('POST', `/journal/${sug.dateString}`, {}).then(p => { editorEnv.pages = [...editorEnv.pages, p]; insert(p.id) }, () => {})
+      } })
+  }
   const name = query.trim()
   if (name && opts.create && !pages.some(p => (p.title || '').toLowerCase() === name.toLowerCase())) {
     items.push({ title: `New page “${name}”`, subtext: 'Create it inside this page and link to it', group: opts.group ?? 'Link to page',

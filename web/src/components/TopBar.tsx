@@ -155,6 +155,11 @@ export function crumbsFor(page: string, state: ReturnType<typeof useWS>['state']
   if (page === 'upcoming') return [personal, { label: 'Upcoming' }]
   if (page === 'scratchpad') return [personal, { label: 'Scratchpad' }]
   if (page === 'ideas') return [personal, { label: 'Ideas' }]
+  if (page === 'journal') return [personal, { label: 'Journal', svg: 'cal' }]
+  if (page.startsWith('journal:')) {
+    const d = new Date(page.slice(8) + 'T12:00:00')
+    return [personal, { label: 'Journal', svg: 'cal', to: 'journal' }, { label: isNaN(+d) ? page.slice(8) : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) }]
+  }
   if (page.startsWith('agent:')) return [{ label: 'Agents' }, { label: page.slice(6) }]
   if (page.startsWith('tag:')) return [personal, { label: page.slice(4), icon: '🏷️' }]
   // Work › Rank › recon › its pages: groups and projects sit in their section.
