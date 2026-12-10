@@ -272,6 +272,20 @@ function ApprovalCard({ m, onAnswer }: { m: Message; onAnswer: (approved: boolea
 }
 
 /** Work done outside Things, in words for the card: code changed, a session asked, mail drafted. */
+/** The pages the agent actually opened this turn, so a claim about a source can be checked. */
+function Opened({ sites }: { sites: TurnSteps['opened'] }) {
+  const [open, setOpen] = useState(false)
+  if (!sites?.length) return null
+  return (
+    <div className="xm-opened">
+      <button className="h" onClick={() => setOpen(o => !o)} title="Pages this agent opened while answering">
+        Opened: {sites.map(o => o.host).join(', ')}
+      </button>
+      {open && <div className="xm-openlist">{sites.flatMap(o => o.urls).map(u => <a key={u} href={u} target="_blank" rel="noreferrer">{u.replace(/^https?:\/\/(www\.)?/, '')}</a>)}</div>}
+    </div>
+  )
+}
+
 function workedIn(steps: TurnSteps | undefined): string[] {
   const tools = new Set((steps?.steps ?? []).map(s => (/^(MAC_[A-Z_]+)/.exec(s.detail ?? '')?.[1] ?? s.tool).toUpperCase()))
   const out: string[] = []
@@ -503,7 +517,9 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
 
   // What each turn did, in words.
   useEffect(() => {
-    const ids = [...new Set(messages.filter(m => m.role === 'assistant' && m.turnId && !steps[m.turnId]).map(m => m.turnId!))].slice(-40)
+    // The newest turn is fetched again as its messages arrive, so its steps and pages are complete.
+    const latest = [...messages].reverse().find(m => m.role === 'assistant' && m.turnId)?.turnId
+    const ids = [...new Set([...messages.filter(m => m.role === 'assistant' && m.turnId && !steps[m.turnId]).map(m => m.turnId!), ...(latest ? [latest] : [])])].slice(-40)
     if (!ids.length) return
     plain.steps(ids).then(list => setSteps(s => ({ ...s, ...Object.fromEntries(list.map(t => [t.turnId, t])) })), () => {})
   }, [messages]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -655,6 +671,7 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
               <MessageFiles files={filesOf(m)} />
               {m.answerChoices && !past && (isOpenQuestion(m) ? <div className="xm-waiting"><i />Waiting for you</div> : <Question m={m} onAnswer={() => {}} />)}
               {m.approval && !past && <ApprovalCard m={m} onAnswer={(approved, label) => void send(label, { replyToMessageId: m.id, approvalAnswer: { approvalId: m.approval!.id, approved } })} />}
+              {lastOfTurn && m.turnId && <Opened sites={steps[m.turnId]?.opened} />}
               {lastOfTurn && m.turnId && <ResultCard tasks={tasksFor.get(m.turnId) ?? []} worked={workedIn(steps[m.turnId])} />}
             </div>
           )

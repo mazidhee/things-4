@@ -45,8 +45,10 @@ export interface ChatState {
   hasEarlierMessages?: boolean
 }
 export interface ChatSummary { id: string; agentId: string | null; title: string; lastAt: string; current: boolean }
-export interface TurnStep { id: string; tool: string; site: string | null; detail: string | null; ok: boolean; ms: number | null }
-export interface TurnSteps { turnId: string; ms: number | null; steps: TurnStep[] }
+export interface TurnStep { id: string; tool: string; site: string | null; detail: string | null; ok: boolean; ms: number | null; visited?: string[] }
+/** A site the agent really opened this turn (host without www., up to 10 of its URLs). */
+export interface OpenedSite { host: string; urls: string[] }
+export interface TurnSteps { turnId: string; ms: number | null; steps: TurnStep[]; opened?: OpenedSite[] }
 
 export class PlainError extends Error { constructor(message: string, readonly status: number) { super(message) } }
 
