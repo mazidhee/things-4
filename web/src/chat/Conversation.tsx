@@ -9,6 +9,7 @@ import { Icon } from '../components/Icon'
 import { plain, stepWords, subscribe, type Activity, type ChatState, type ChatSummary, type Message, type TurnStep, type TurnSteps } from './plain'
 import { Block, pieces } from './blocks'
 import { Squiggle } from './Squiggle'
+import { FilesView, MessageFiles, filesOf } from './files'
 import './chat.css'
 
 export type ChatContext = { title: string; icon?: string; pageId?: string; kind?: string }
@@ -194,6 +195,8 @@ function ResultCard({ tasks, worked }: { tasks: Task[]; worked: string[] }) {
   const { refresh, toast } = useWS()
   const [undone, setUndone] = useState(false)
   if (!tasks.length && !worked.length) return null
+  // Nothing to undo or list: one quiet line, not a card.
+  if (!tasks.length) return <div className="xm-did"><Icon name="check" size={12} />{worked.join(' · ')}</div>
   const undo = async () => {
     try { for (const t of tasks) await api('DELETE', `/tasks/${t.id}`); setUndone(true); refresh(); toast('Moved to Trash') } catch { toast('Couldn’t undo that') }
   }
@@ -263,7 +266,7 @@ function ApprovalCard({ m, onAnswer }: { m: Message; onAnswer: (approved: boolea
 function workedIn(steps: TurnSteps | undefined): string[] {
   const tools = new Set((steps?.steps ?? []).map(s => (/^(MAC_[A-Z_]+)/.exec(s.detail ?? '')?.[1] ?? s.tool).toUpperCase()))
   const out: string[] = []
-  if (['MAC_CODE_SEND', 'MAC_CODE_HANDOFF', 'EDIT', 'WRITE'].some(t => tools.has(t))) out.push('Worked on the code')
+  if (['MAC_CODE_SEND', 'MAC_CODE_HANDOFF'].some(t => tools.has(t))) out.push('Handed it to Claude Code')
   if (tools.has('MAC_PAGE_WRITE')) out.push('Updated the project page')
   if (tools.has('MAC_PLAN_APPLY')) out.push('Put the plan on your calendar')
   return out
@@ -396,12 +399,15 @@ function Thinking({ agent, seed, step }: { agent: string; seed: string; step?: s
 }
 
 /* ---------- The conversation ---------- */
-export function Conversation({ agent, context, where, thread, onThread, onDropContext }: {
+export function Conversation({ agent, context, where, thread, onThread, onDropContext, filesOpen, onFiles }: {
   agent: string
   context: ChatContext | null
   where: 'panel' | 'page'
   /** The page's chip was removed (the panel stops attaching that page). */
   onDropContext?: () => void
+  /** Show the chat's files instead of its messages. */
+  filesOpen?: boolean
+  onFiles?: (open: boolean) => void
   /** A past chat to read instead of the current one. */
   thread?: string | null
   onThread?: (t: { id: string; title: string }) => void
@@ -576,7 +582,8 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
 
   return (
     <div className={`xconv xconv-${where}`}>
-      <div className="xmsgs" ref={body}>
+      {filesOpen && <FilesView messages={messages} agent={agent} onClose={() => onFiles?.(false)} />}
+      <div className="xmsgs" ref={body} hidden={filesOpen}>
         {!messages.length && !live.length ? (
           <div className="xm-empty">
             {where === 'panel' && <><Face who={agent} size="l" /><h3>{agent}</h3><p>{PERSONA_ROLE[agent] ?? ''}</p></>}
@@ -592,7 +599,7 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
                 {sentWith.length > 0 && <div className="xm-sentctx">{sentWith.map((c, j) => <span key={j} className="xc-chip">{c.icon} <b>{c.title}</b></span>)}</div>}
                 <div className="xm-you">
                 <Said text={shownText(m)} />
-                {m.attachments?.length ? <div className="xm-files">{m.attachments.map(a => <span key={a.id} className="xc-chip">📎 <b>{a.name ?? 'File'}</b></span>)}</div> : null}
+                {m.attachments?.length ? <MessageFiles files={filesOf(m)} /> : null}
                 </div>
               </div>
             )
@@ -616,6 +623,7 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
               {m.text && (warn
                 ? <div className="xm-warn"><span>{m.text.replace(/^⚠\uFE0F?\s*/, '')}</span></div>
                 : <Text text={m.text} onPrompt={past ? undefined : t => void send(t)} />)}
+              <MessageFiles files={filesOf(m)} />
               {m.answerChoices && !past && (isOpenQuestion(m) ? <div className="xm-waiting"><i />Waiting for you</div> : <Question m={m} onAnswer={() => {}} />)}
               {m.approval && !past && <ApprovalCard m={m} onAnswer={(approved, label) => void send(label, { replyToMessageId: m.id, approvalAnswer: { approvalId: m.approval!.id, approved } })} />}
               {lastOfTurn && m.turnId && <ResultCard tasks={tasksFor.get(m.turnId) ?? []} worked={workedIn(steps[m.turnId])} />}
