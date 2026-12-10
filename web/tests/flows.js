@@ -154,6 +154,8 @@
     // Tasks views.
     await go('tasks')
     check(document.body.textContent.includes('Your agents') && !!byText('.views .vt.on', 'Today'), 'Tasks opens on Today: yours, then your agents’')
+    byText('.views .vt', 'By date').click(); await sleep(300)
+    check(!!$$('.xt-h').find(h => h.textContent.startsWith('Today')) && !!$$('.xt-h').find(h => /Inbox|Anytime|Someday|Next 7 days|Later|Tomorrow/.test(h.textContent)), 'By date groups to-dos by when: Today, Tomorrow, Next 7 days… Someday, Inbox')
     for (const tab of ['Mine', 'Agents', 'Table', 'Done', 'Today']) {
       byText('.views .vt', tab).click(); await sleep(250)
       check(!!byText('.views .vt.on', tab), `Tasks › ${tab} opens`)

@@ -2,7 +2,7 @@ import { api } from '../lib/api'
 import { iconFor } from '../lib/icons'
 import { useState } from 'react'
 import { useWS } from '../lib/context'
-import { addDays, ago, dayString, MONTHS, parseDay, relativeDay, startOfToday, WD } from '../lib/dates'
+import { addDays, ago, dayString, daysFromToday, MONTHS, parseDay, relativeDay, startOfToday, WD } from '../lib/dates'
 import * as L from '../lib/lists'
 import type { Task } from '../lib/types'
 import { Face } from '../components/Face'
@@ -81,7 +81,7 @@ function UpdateItem({ author, verb, task, text, when, ask, unread }: { author: s
   )
 }
 
-const TASK_VIEWS = [['today', 'Today'], ['mine', 'Mine'], ['agents', 'Agents'], ['table', 'Table'], ['done', 'Done']] as const
+const TASK_VIEWS = [['today', 'Today'], ['bydate', 'By date'], ['mine', 'Mine'], ['agents', 'Agents'], ['table', 'Table'], ['done', 'Done']] as const
 const MORE_VIEWS = [['someday', 'Someday'], ['people', 'By person'], ['trash', 'Trash']] as const
 type TaskView = typeof TASK_VIEWS[number][0] | typeof MORE_VIEWS[number][0]
 
@@ -117,6 +117,30 @@ export function Tasks() {
       <div className="xt-h"><span>Your agents</span><span className="gc">{theirs.filter(t => t.status === 'open').length}</span></div>
       {theirs.length ? theirs.map(t => <AgentRow key={t.id} t={t} />) : <div className="xt-none">Nothing handed to an agent for today. Set a to-do’s Assignee to hand it over.</div>}
     </>)
+  } else if (view === 'bydate') {
+    // As in Notion's date grouping: where each to-do sits relative to today, then the undated ones.
+    const all = filter(L.todos(state).filter(t => t.status === 'open' && t.type === 'to-do'))
+    const when = (t: Task) => {
+      if (t.deadline && daysFromToday(t.deadline) < 0) return 'overdue'
+      if (t.list === 'today' || t.list === 'evening') return 'today'
+      if (t.list === 'inbox') return 'inbox'
+      if (t.bucket === 'someday' || t.list === 'someday') return 'someday'
+      const d = t['start-date'] ?? t.deadline
+      if (!d) return 'anytime'
+      const n = daysFromToday(d)
+      return n <= 0 ? 'today' : n === 1 ? 'tomorrow' : n <= 7 ? 'week' : 'later'
+    }
+    const groups = [['overdue', 'Overdue'], ['today', 'Today'], ['tomorrow', 'Tomorrow'], ['week', 'Next 7 days'], ['later', 'Later'],
+      ['anytime', 'Anytime · no date yet'], ['someday', 'Someday'], ['inbox', 'Inbox · not sorted yet']] as const
+    body = groups.map(([k, l]) => {
+      const ts = all.filter(t => when(t) === k).sort((a, b) => (a['start-date'] ?? a.deadline ?? '').localeCompare(b['start-date'] ?? b.deadline ?? ''))
+      return ts.length ? (
+        <div key={k}>
+          <div className={`xt-h ${k === 'overdue' ? 'late' : ''}`}><span>{l}</span><span className="gc">{ts.length}</span></div>
+          {ts.map(t => <DateRow key={t.id} t={t} showDate={k !== 'today' && k !== 'overdue'} />)}
+        </div>
+      ) : null
+    })
   } else if (view === 'mine') {
     body = <Grouped tasks={open.filter(t => !t.agent && t.bucket !== 'someday')} view="anytime" />
   } else if (view === 'agents') {
@@ -199,6 +223,23 @@ export function Tasks() {
         {tags.map(t => <MenuItem key={t} checked={tag === t} onClick={() => { closeTags(); setTag(t) }}>{t}</MenuItem>)}
       </Popover>}
       {body}
+    </div>
+  )
+}
+
+/** A to-do in the By date view: who it's for (you or an agent's face), its date, and where it lives. */
+function DateRow({ t, showDate }: { t: Task; showDate: boolean }) {
+  const { openPeek } = useWS()
+  const who = personaOf(t.agent) ?? t.agent
+  const date = showDate && t['start-date'] ? relativeDay(t['start-date']) : ''
+  return (
+    <div className="xt-arow" onClick={() => openPeek(t.id)}>
+      <span onClick={e => e.stopPropagation()}><Checkbox task={t} /></span>
+      <span className="t">{t.title}</span>
+      {t.deadline && <span className={`due ${daysFromToday(t.deadline) < 0 ? 'late' : ''}`}>⚑ {relativeDay(t.deadline)}</span>}
+      {date && <span className="where">{date}</span>}
+      <span className="where">{t.project?.title ?? t.area?.title ?? ''}</span>
+      {who ? <span className="xt-who" title={`For ${who}`}><Face who={who} size="s" /></span> : <span className="xt-you" title="For you">You</span>}
     </div>
   )
 }

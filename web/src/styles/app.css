@@ -339,3 +339,6 @@ h1.title:empty::before{content:attr(data-ph);color:var(--fg3)}
 .xcs-foot{display:flex;align-items:center;gap:6px;margin-top:10px;font-size:12.5px}
 .xcs-foot button{height:26px;padding:0 10px;border-radius:7px;box-shadow:inset 0 0 0 1px var(--line2);color:var(--fg2);font-size:12.5px}
 .xcs-foot button:hover{background:var(--hover)}
+.xt-h.late span:first-child{color:var(--red)}
+.xt-you{font-size:11.5px;color:var(--fg3);height:18px;padding:0 6px;border-radius:9px;box-shadow:inset 0 0 0 1px var(--line2);display:inline-flex;align-items:center}
+.xt-who{display:inline-flex}
