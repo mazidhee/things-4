@@ -37,13 +37,13 @@ export function useChatContext(): ChatContext | null {
 /** Which agent to talk to from here: Work for work pages and projects, otherwise Plain. */
 export function defaultAgent(state: ReturnType<typeof useWS>['state'], page: string) {
   if (page.startsWith('agent:') && PERSONAS.includes(page.slice(6))) return page.slice(6)
-  if (page.startsWith('page:')) return state.pages.find(p => p.id === page.slice(5))?.section === 'work' ? 'Work' : 'Plain'
+  if (page.startsWith('page:')) return state.pages.find(p => p.id === page.slice(5))?.section === 'work' ? 'Work' : PERSONAS[0]
   if (page.startsWith('project:')) {
     const p = state.tasks.find(t => t.id === page.slice(8))
     const area = p?.['area-id'] ? state.areas.find(a => a.id === p['area-id'])?.title ?? '' : ''
-    return /work/i.test(area) ? 'Work' : 'Plain'
+    return /work/i.test(area) ? 'Work' : PERSONAS[0]
   }
-  return 'Plain'
+  return PERSONAS[0]
 }
 
 /** An agent's chats as tabs (prototype): the current one, the ones before it, and New chat. */

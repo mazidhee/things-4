@@ -66,7 +66,7 @@
 /* The composer: one rounded box, words on top, small tools under them. */
 .xcomp{border:1px solid var(--line2);border-radius:12px;background:var(--bg);box-shadow:0 1px 2px rgba(15,15,15,.04);padding:8px 8px 6px 12px;transition:border-color .12s}
 .xcomp:focus-within{border-color:color-mix(in srgb,var(--fg) 28%,transparent)}
-.xcomp textarea{display:block;width:100%;min-height:22px;max-height:160px;border:0;outline:0;resize:none;background:none;color:var(--fg);font:14.5px/1.5 var(--font);padding:2px 0 6px}
+.xcomp textarea{display:block;width:100%;min-height:22px;border:0;outline:0;resize:none;background:none;color:var(--fg);font:14.5px/1.5 var(--font);padding:2px 0 6px}
 .xcomp textarea::placeholder{color:var(--fg3)}
 .xcomp .row{display:flex;align-items:center;gap:2px;margin-left:-6px}
 .xcomp .row .grow{flex:1}
@@ -259,3 +259,21 @@ div.xc-tab-frame{height:auto;min-height:0;display:block;border-radius:0;box-shad
 .page:has(.xcp){padding-bottom:0}
 /* Full width (⋯ menu) means full width: the chat column follows the page. */
 .wide .xcp{max-width:none}
+
+/* ---------- Thinking: face, shimmering words, tri-coloured dots (Notion's agent, from its own CSS) ---------- */
+.xm-think{display:flex;align-items:center;gap:8px;min-width:0;font-size:14px;font-weight:500;color:var(--fg2)}
+.xm-shimmer{min-width:0;overflow:clip;white-space:pre}
+.xm-shimmer>.m{display:block;--shimmer-mask:linear-gradient(to right,#000 calc(50% - min(4em,100%/6)),#0003 50%,#000 calc(50% + min(4em,100%/6)));
+  -webkit-mask-image:var(--shimmer-mask);mask-image:var(--shimmer-mask);animation:xshim-mask 1.68s linear infinite;margin-inline:-100%;padding-inline:100%}
+.xm-shimmer>.m>.c{display:block;animation:xshim-content 1.68s linear infinite}
+@keyframes xshim-mask{0%{transform:translateX(calc(-100%/6 - min(4em,100%/6)))}57.1429%,to{transform:translateX(calc(100%/6 + min(4em,100%/6)))}}
+@keyframes xshim-content{0%{transform:translateX(calc(50% + min(4em,50%)))}57.1429%,to{transform:translateX(calc(-50% - min(4em,50%)))}}
+.loading-dots{display:flex;justify-content:center;align-items:center;gap:2px;width:16px;height:16px;flex:none}
+.loading-dots i{width:4px;height:4px;border-radius:100%;animation:xdotdance .5s cubic-bezier(.11,0,.5,0) infinite alternate}
+.loading-dots i:nth-child(1){background:#ca9849;animation-delay:.2s}
+.loading-dots i:nth-child(2){background:#df5452;animation-delay:.4s}
+.loading-dots i:nth-child(3){background:#2383e2;animation-delay:.6s}
+@keyframes xdotdance{0%{transform:translateY(0)}to{transform:translateY(2px)}}
+@media (prefers-reduced-motion:reduce){.xm-shimmer>.m,.xm-shimmer>.m>.c,.loading-dots i{animation:none}}
+/* Notion's squiggle sits at 30% beside the words, in the text colour. */
+.xsquiggle{flex:none;opacity:.3;color:var(--fg);display:block}

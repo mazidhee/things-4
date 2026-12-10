@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useWS } from '../lib/context'
 import { isEngine, PERSONA_ROLE, PERSONAS, personaOf } from '../lib/agents'
 import { api } from '../lib/api'
@@ -8,6 +8,7 @@ import { Face } from '../components/Face'
 import { Icon } from '../components/Icon'
 import { plain, stepWords, subscribe, type Activity, type ChatState, type ChatSummary, type Message, type TurnStep, type TurnSteps } from './plain'
 import { Block, pieces } from './blocks'
+import { Squiggle } from './Squiggle'
 import './chat.css'
 
 export type ChatContext = { title: string; icon?: string; pageId?: string; kind?: string }
@@ -15,7 +16,8 @@ export type ChatContext = { title: string; icon?: string; pageId?: string; kind?
 /* ---------- Which Plain agent a persona is ---------- */
 let agentIds: Promise<Map<string, string>> | null = null
 function agentIdFor(persona: string): Promise<string | null> {
-  if (persona === 'Plain') return Promise.resolve(null)
+  // The personal agent (Dee, once Plain) is the main chat; the others are Plain's agents by name.
+  if (persona === PERSONAS[0] || persona === 'Plain' || persona === 'Dee') return Promise.resolve(null)
   agentIds ??= plain.agents().then(list => new Map(list.map(a => [a.name.toLowerCase(), a.id]))).catch(e => { agentIds = null; throw e })
   return agentIds.then(m => m.get(persona.toLowerCase()) ?? null)
 }
@@ -306,6 +308,23 @@ function MentionMenu({ items, at, choose }: { items: Pick[]; at: number; choose:
   )
 }
 
+/* ---------- Thinking, as Notion's agent shows it ---------- */
+/** Notion's agent thinking verbs: one a second, starting from a place picked by the thread, so each chat has its own rhythm. */
+const VERBS = ['Brewing', 'Pondering', 'Crafting', 'Processing', 'Computing', 'Generating', 'Working', 'Exploring', 'Organizing', 'Preparing', 'Focusing', 'Discovering', 'Noodling', 'Vibing', 'Cooking']
+const seedOf = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return Math.abs(h) % VERBS.length }
+function Thinking({ agent, seed, step }: { agent: string; seed: string; step?: string }) {
+  const [tick, setTick] = useState(0)
+  useEffect(() => { if (step) return; const t = window.setInterval(() => setTick(n => n + 1), 1000); return () => window.clearInterval(t) }, [step])
+  const words = step ?? VERBS[(seedOf(seed) + tick) % VERBS.length]
+  return (
+    <div className="xm-think" role="status" aria-live="polite">
+      <Face who={agent} size="s" />
+      <span className="xm-shimmer"><span className="m"><span className="c">{words}</span></span></span>
+      <Squiggle />
+    </div>
+  )
+}
+
 /* ---------- The conversation ---------- */
 export function Conversation({ agent, context, where, thread, onThread, onDropContext }: {
   agent: string
@@ -333,6 +352,16 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
   const [atIndex, setAtIndex] = useState(0)
   const picks = useMentionables(atQuery ?? '')
   const box = useRef<HTMLTextAreaElement>(null)
+  // The box fits its text: it grows with a long message up to about a third of the window, then scrolls,
+  // and shrinks back to one line once it's sent.
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    el.style.height = 'auto'
+    const max = Math.max(120, Math.round(window.innerHeight * 0.36))
+    el.style.height = Math.min(max, el.scrollHeight) + 'px'
+    el.style.overflowY = el.scrollHeight > max ? 'auto' : 'hidden'
+  }, [draft])
   const attached = [...(context ? [context] : []), ...mentions.filter(m => !context || m.pageId !== context.pageId || m.title !== context.title)]
   const body = useRef<HTMLDivElement>(null)
   const nearBottom = useRef(true)
@@ -466,7 +495,7 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
   const lastIndexOfTurn = new Map<string, number>()
   messages.forEach((m, i) => { if (m.role === 'assistant' && m.turnId) lastIndexOfTurn.set(m.turnId, i) })
   const starts: Record<string, string[]> = {
-    Plain: ['Plan the rest of my day', 'What’s on today?', 'Remind me to call Henry tomorrow'],
+    [PERSONAS[0]]: ['Plan the rest of my day', 'What’s on today?', 'Remind me to call Henry tomorrow'],
     Work: ['What’s going on across my projects?', 'What’s waiting on me at work?', 'Get Claude Code to fix the bug on…'],
     School: ['How much revision is left before my exams?', 'Plan this week’s study', 'What did the class chat say today?'],
     Career: ['What applications are waiting on a reply?', 'What’s next for my internship?', 'Draft a follow-up email'],
@@ -529,7 +558,7 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
         ))}
         {working && !live.length && (
           <div className="xm-ag">
-            <div className="xm-tool live"><span className="xspin" /><span>{activity[0]?.step ?? activity[0]?.title ?? (activity[0]?.doing === 'queued' ? 'Waiting its turn…' : 'Thinking…')}</span></div>
+            <Thinking agent={agent} seed={chat?.threadId ?? agent} step={activity[0]?.step ?? activity[0]?.title ?? (activity[0]?.doing === 'queued' ? 'Waiting its turn' : undefined)} />
           </div>
         )}
       </div>
@@ -549,7 +578,7 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
               </div>
             )}
             <textarea ref={box} rows={1} value={draft} placeholder={`Ask ${agent}…`}
-              onChange={e => { typed(e.target.value, e.target.selectionStart); e.target.style.height = 'auto'; e.target.style.height = Math.min(160, e.target.scrollHeight) + 'px' }}
+              onChange={e => typed(e.target.value, e.target.selectionStart)}
               onKeyDown={e => {
                 if (atQuery !== null && picks.length) {
                   if (e.key === 'ArrowDown') { e.preventDefault(); setAtIndex(i => (i + 1) % picks.length); return }
