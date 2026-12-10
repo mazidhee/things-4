@@ -1,3 +1,4 @@
+export interface ToastAction { label: string; run: () => unknown }
 import { createContext, useContext } from 'react'
 import type { UIState } from './types'
 
@@ -12,7 +13,8 @@ export interface Workspace {
   /** To-dos ticked on this page stay visible (struck through) until you leave it, like Things. */
   justDone: Set<string>
   markDone: (id: string) => void
-  toast: (text: string) => void
+  /** A short message at the bottom; with an action (e.g. {label: 'Undo', run}) it shows a button. */
+  toast: (text: string, action?: ToastAction) => void
   /** How a to-do opens: a side panel, a window in the middle, or the whole page (as in Notion). */
   peekMode: 'side' | 'center' | 'full'
   setPeekMode: (m: 'side' | 'center' | 'full') => void

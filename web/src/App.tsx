@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, isNative, nativeAction } from './lib/api'
-import { WorkspaceContext, type PageID, type Workspace } from './lib/context'
+import { WorkspaceContext, type PageID, type ToastAction, type Workspace } from './lib/context'
 import { useWorkspace } from './lib/store'
 import { Peek } from './components/Peek'
 import { Search } from './components/Search'
@@ -27,7 +27,8 @@ export default function App() {
   const { state, error, refresh } = useWorkspace()
   const [peek, setPeek] = useState<string | null>(null)
   const [justDone, setJustDone] = useState<Set<string>>(new Set())
-  const [toastText, setToast] = useState<string | null>(null)
+  const [toastText, setToast] = useState<{ text: string; action?: ToastAction } | null>(null)
+  const toastTimer = useRef<number | undefined>(undefined)
   const [searching, setSearching] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
@@ -105,7 +106,12 @@ export default function App() {
   useEffect(() => {
     (window as unknown as { __thingsSettings?: (s: string | null) => void }).__thingsSettings = (sec: string | null) => setSettings(sec ?? 'prefs')
   }, [])
-  const toast = useCallback((t: string) => { setToast(t); setTimeout(() => setToast(null), 2600) }, [])
+  // A toast can carry one action (Undo); it then stays up longer so there's time to press it.
+  const toast = useCallback((text: string, action?: ToastAction) => {
+    window.clearTimeout(toastTimer.current)
+    setToast({ text, action })
+    toastTimer.current = window.setTimeout(() => setToast(null), action ? 6000 : 2600)
+  }, [])
   const markDone = useCallback((id: string) => setJustDone(s => new Set(s).add(id)), [])
   const [sidebarHidden, setSidebarHidden] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
@@ -228,7 +234,7 @@ export default function App() {
       </div>
       {searching && <Search onClose={() => setSearching(false)} />}
       {settings && <SettingsSheet start={settings} onClose={() => setSettings(null)} />}
-      <div className={`toast ${toastText ? 'on' : ''}`}>{toastText}</div>
+      <div className={`toast ${toastText ? 'on' : ''}`} role="status">{toastText?.text}{toastText?.action && <button onClick={() => { const a = toastText.action!; setToast(null); void a.run() }}>{toastText.action.label}</button>}</div>
     </WorkspaceContext.Provider>
   )
 }
