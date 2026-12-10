@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { personaOf } from '../lib/agents'
 import { api, nativeAction } from '../lib/api'
 import { todaysEvents } from '../lib/brief'
 import { useWS } from '../lib/context'
@@ -45,7 +46,7 @@ function EngineNotice() {
     <div className="callout c-yellow" style={{ margin: '10px 0 4px' }}>
       <span className="emo">🔐</span>
       <div className="body" style={{ fontSize: 14 }}>
-        {e.problem ? <>{e.problem} </> : <>Plain needs <b>Full Disk Access</b> for Things 4 to read Mail, WhatsApp and notifications. </>}
+        {e.problem ? <>{e.problem} </> : <>Things 4 needs <b>Full Disk Access</b> so Dee can read Mail, WhatsApp and notifications. </>}
         {!e['full-disk-access'] && <button className="xlinkb" onClick={() => nativeAction('open', { url: 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles' })}>Open Privacy Settings</button>}
         {e.problem && <> · <button className="xlinkb" onClick={async () => { await api('POST', '/engine/retry'); refresh() }}>Retry</button></>}
       </div>
@@ -102,7 +103,7 @@ export function Home() {
       <EngineNotice />
       {/* Today's brief, woven into the page: what matters and why, what agents did, what's due. */}
       <div id="brief" className="home-brief">
-        {state.brief && <div className="blocks"><div className="blk"><div className="body muted" style={{ fontSize: 13 }}>📰 From {state.brief.source || 'Plain'}, {timeOf(state.brief.written)}</div></div><Markdown text={state.brief.markdown} /></div>}
+        {state.brief && <div className="blocks"><div className="blk"><div className="body muted" style={{ fontSize: 13 }}>📰 From {personaOf(state.brief.source) || 'Dee'}, {timeOf(state.brief.written)}</div></div><Markdown text={state.brief.markdown} /></div>}
         <BriefBody />
       </div>
       <TagBar tasks={all} tag={tag} onTag={setTag} />

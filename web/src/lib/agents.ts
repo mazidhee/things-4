@@ -1,15 +1,15 @@
 import type { Task, UIState } from './types'
 import { openQuestions } from './lists'
 
-// Agents you talk to (through Plain) have faces: Plain, Work, School, Career.
+// Agents you talk to have faces: Dee (personal; called Plain in old data), Work, School, Career.
 // Coding tools are sessions inside a project (one per repo): Claude Code, Codex, Copilot, Gemini.
-export const PERSONAS = ['Plain', 'Work', 'School', 'Career']
+export const PERSONAS = ['Dee', 'Work', 'School', 'Career']
 export const ENGINES = ['Claude Code', 'Codex', 'Copilot', 'Gemini']
 export const ENGINE_GLYPH: Record<string, string> = { 'Claude Code': '✻', Codex: '❯', Copilot: '◇', Gemini: '✦' }
 export const isEngine = (name?: string) => !!name && ENGINES.includes(name)
 
 export const PERSONA_ROLE: Record<string, string> = {
-  Plain: 'Your chief of staff: plans your day and week, writes the morning brief, keeps your calendar, errands and reminders.',
+  Dee: 'Your chief of staff: plans your day and week, writes the morning brief, keeps your calendar, errands and reminders.',
   Work: 'Knows every work project. Hands coding to each project’s own session and keeps you posted.',
   School: 'Classes, exams and revision. Turns notes into study tasks.',
   Career: 'Applications, follow-ups and interviews.'
@@ -18,6 +18,7 @@ export const PERSONA_ROLE: Record<string, string> = {
 /** Which agent you talk to about a to-do: coding sessions answer through Work. */
 export function personaOf(agent?: string) {
   if (!agent) return undefined
+  if (agent === 'Plain') return 'Dee'
   return isEngine(agent) ? 'Work' : agent
 }
 

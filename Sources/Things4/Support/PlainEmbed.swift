@@ -112,7 +112,7 @@ final class PlainEmbedSchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDat
     func callPlain(method: String, path: String, body: Data?, done: @escaping (Int, Any?) -> Void) {
         resolve(attempt: 0) { connect in
             guard let connect, let url = URL(string: path, relativeTo: connect.origin) else {
-                done(503, ["error": "Plain isn't running."]); return
+                done(503, ["error": "Dee isn't running."]); return
             }
             var request = URLRequest(url: url, timeoutInterval: 30)
             request.httpMethod = method
@@ -122,7 +122,7 @@ final class PlainEmbedSchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDat
             URLSession.shared.dataTask(with: request) { data, response, error in
                 let status = (response as? HTTPURLResponse)?.statusCode ?? 502
                 let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0, options: [.fragmentsAllowed]) }
-                DispatchQueue.main.async { done(error == nil ? status : 502, json ?? ["error": error?.localizedDescription ?? "No answer from Plain."]) }
+                DispatchQueue.main.async { done(error == nil ? status : 502, json ?? ["error": error?.localizedDescription ?? "No answer from Dee."]) }
             }.resume()
         }
     }
@@ -191,12 +191,12 @@ final class PlainEmbedSchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDat
     private static let notInstalledPage = """
     <!doctype html><meta charset="utf-8"><style>body{font:14px -apple-system,sans-serif;color:#787774;display:grid;place-items:center;height:96vh;margin:0;text-align:center}
     @media (prefers-color-scheme:dark){body{color:#9b9b9b;background:#191919}}</style>
-    <div><b style="color:inherit">Plain's engine isn't installed.</b><br>Chat, the morning brief and planning need it.<br>It lives at ~/Library/Application Support/Things4/PlainEngine.app.</div>
+    <div><b style="color:inherit">Dee's engine isn't installed.</b><br>Chat, the morning brief and planning need it.<br>It lives at ~/Library/Application Support/Things4/PlainEngine.app.</div>
     """
 
     private static let offlinePage = """
     <!doctype html><meta charset="utf-8"><style>body{font:14px -apple-system,sans-serif;color:#787774;display:grid;place-items:center;height:96vh;margin:0;text-align:center}
     @media (prefers-color-scheme:dark){body{color:#9b9b9b;background:#191919}}button{font:inherit;margin-top:10px;padding:5px 12px;border-radius:6px;border:1px solid #ccc;background:none;color:inherit;cursor:pointer}</style>
-    <div><b style="color:inherit">Plain isn't running.</b><br>Its chat appears here once Plain is open.<br><button onclick="var u=new URL(location.href);u.searchParams.set('plainretry','1');location.replace(u.toString())">Retry</button></div>
+    <div><b style="color:inherit">Dee isn't running.</b><br>The chat appears here once Dee's engine is up.<br><button onclick="var u=new URL(location.href);u.searchParams.set('plainretry','1');location.replace(u.toString())">Retry</button></div>
     """
 }

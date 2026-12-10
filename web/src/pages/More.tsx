@@ -28,7 +28,7 @@ export function Brief() {
       <div className="page-head" style={{ paddingTop: 56 }}>
         <div className="icon-big" style={{ marginTop: 0 }}>📰</div>
         <div className="muted" style={{ fontSize: 14, fontWeight: 500, marginTop: 8 }}>
-          {WD[now.getDay()]} {now.getDate()} {MO[now.getMonth()]} · {written ? `written by ${written.source || 'Plain'} at ${timeOf(written.written)}` : 'written for you at 07:30'}
+          {WD[now.getDay()]} {now.getDate()} {MO[now.getMonth()]} · {written ? `written by ${personaOf(written.source) || 'Dee'} at ${timeOf(written.written)}` : 'written for you at 07:30'}
         </div>
         <h1 className="title">{greet}. Here’s your day.</h1>
       </div>
@@ -122,7 +122,7 @@ export function BriefBody({ full = false }: { full?: boolean }) {
           </div>
         </>)}
         <div className="blk" style={{ marginTop: 14 }}><div className="body muted" style={{ fontSize: 13 }}>
-          {written ? `Written by ${written.source || 'Plain'} at ${timeOf(written.written)}; the rest comes from your to-dos, calendar and agents.` : 'Written from your to-dos, calendar and agent activity. It updates as things change.'}
+          {written ? `Written by ${personaOf(written.source) || 'Dee'} at ${timeOf(written.written)}; the rest comes from your to-dos, calendar and agents.` : 'Written from your to-dos, calendar and agent activity. It updates as things change.'}
         </div></div>
       </div>
   )

@@ -338,7 +338,7 @@ enum ThingsAPI {
     }
 
     static func encode(_ comment: TaskComment) -> [String: Any] {
-        var out: [String: Any] = ["id": comment.id, "author": comment.authorName, "from-user": comment.isFromYou,
+        var out: [String: Any] = ["id": comment.id, "author": comment.isFromYou ? comment.authorName : (Agents.canonical(comment.authorName) ?? comment.authorName), "from-user": comment.isFromYou,
                                   "kind": comment.kind.rawValue, "text": comment.body, "created": timestamp(comment.created) ?? ""]
         if comment.kind == .question { out["answered"] = comment.resolved }
         return out
@@ -1004,7 +1004,7 @@ enum ThingsAPI {
         }
         if let person = task.person { out["person"] = person }
         if let agent = task.agent {
-            out["agent"] = agent
+            out["agent"] = Agents.canonical(agent) ?? agent  // old data says "Plain": it's Dee now
             // One word for an agent's to-do: queued, working, needs-you (an open question) or done.
             out["agent-state"] = !task.isOpen ? (task.status == .completed ? "done" : task.status.rawValue)
                 : !store.openQuestions(task.id).isEmpty ? "needs-you" : task.flow == .progress || task.flow == .waiting ? "working" : "queued"

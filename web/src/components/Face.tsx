@@ -5,11 +5,11 @@ import { ENGINE_GLYPH, isEngine } from '../lib/agents'
  *  without one, a soft initial stands in. */
 // Work, School and Career borrow faces until their own are made (faces/work.png etc. win).
 const IDS: Record<string, string[]> = {
-  You: ['you'], Plain: ['plain'], Work: ['work', 'codex'], School: ['school', 'gemini'], Career: ['career', 'copilot']
+  You: ['you'], Dee: ['plain'], Plain: ['plain'], Work: ['work', 'codex'], School: ['school', 'gemini'], Career: ['career', 'copilot']
 }
 const TINTS: Record<string, string> = {
   Work: 'var(--blue-bg)', School: 'var(--yellow-bg)', Career: 'var(--purple-bg)',
-  Plain: 'var(--green-bg)', 'Claude Code': 'var(--orange-bg)', Codex: 'var(--gray-bg)', Copilot: 'var(--purple-bg)', Gemini: 'var(--blue-bg)'
+  Dee: 'var(--green-bg)', Plain: 'var(--green-bg)', 'Claude Code': 'var(--orange-bg)', Codex: 'var(--gray-bg)', Copilot: 'var(--purple-bg)', Gemini: 'var(--blue-bg)'
 }
 
 export function Face({ who, size = 's', title }: { who: string; size?: 's' | 'm' | 'l' | 'xl'; title?: string }) {
