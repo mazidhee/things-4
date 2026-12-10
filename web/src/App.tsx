@@ -6,6 +6,7 @@ import { Peek } from './components/Peek'
 import { Search } from './components/Search'
 import { Sidebar } from './components/Sidebar'
 import { TopBar } from './components/TopBar'
+import { TabStrip } from './components/Tabs'
 import { Home } from './pages/Home'
 import { Inbox, TagPage, Tasks, Upcoming } from './pages/Lists'
 import { Agent, Ideas, Scratchpad } from './pages/More'
@@ -39,6 +40,32 @@ export default function App() {
     if (target === 'brief') setTimeout(() => document.getElementById('brief')?.scrollIntoView({ behavior: 'smooth' }), 80)
     document.querySelector('.scroll')?.scrollTo(0, 0)
   }, [])
+  // Tabs, as in Notion: each holds a page; the current one follows navigation. Remembered here.
+  const [tabs, setTabs] = useState<{ list: PageID[]; at: number }>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('things4.tabs') ?? 'null') as { list: PageID[]; at: number } | null
+      if (saved?.list?.length) { const at = Math.min(saved.at, saved.list.length - 1); return { list: saved.list.map((x, i) => (i === at ? readPage() : x)), at } }
+    } catch { /* storage unavailable */ }
+    return { list: [readPage()], at: 0 }
+  })
+  useEffect(() => { setTabs(t => (t.list[t.at] === page ? t : { ...t, list: t.list.map((x, i) => (i === t.at ? page : x)) })) }, [page])
+  useEffect(() => { try { localStorage.setItem('things4.tabs', JSON.stringify(tabs)) } catch { /* storage unavailable */ } }, [tabs])
+  const switchTab = useCallback((i: number) => { setTabs(t => ({ ...t, at: i })); nav(tabs.list[i] ?? 'home') }, [tabs.list, nav])
+  const openTab = useCallback((p: PageID) => { setTabs(t => ({ list: [...t.list, p], at: t.list.length })); nav(p) }, [nav])
+  const closeTab = useCallback((i: number) => {
+    if (tabs.list.length === 1) { nativeAction('closeWindow'); return }
+    const list = tabs.list.filter((_, j) => j !== i)
+    const at = i < tabs.at ? tabs.at - 1 : Math.min(tabs.at, list.length - 1)
+    setTabs({ list, at }); if (i === tabs.at || at !== tabs.at) nav(list[at])
+  }, [tabs, nav])
+  useEffect(() => {
+    (window as unknown as { __thingsTab?: (a: string) => void }).__thingsTab = (a: string) => {
+      if (a === 'new') openTab('home')
+      else if (a === 'close') closeTab(tabs.at)
+      else if (a === 'prev') switchTab((tabs.at - 1 + tabs.list.length) % tabs.list.length)
+      else if (a === 'next') switchTab((tabs.at + 1) % tabs.list.length)
+    }
+  }, [tabs, openTab, closeTab, switchTab])
   const toast = useCallback((t: string) => { setToast(t); setTimeout(() => setToast(null), 2600) }, [])
   const markDone = useCallback((id: string) => setJustDone(s => new Set(s).add(id)), [])
   const [sidebarHidden, setSidebarHidden] = useState(false)
@@ -113,8 +140,8 @@ export default function App() {
 
   const ws = useMemo<Workspace | null>(() => state && {
     state, page, nav, peek, openPeek: setPeek, justDone, markDone, toast, refresh,
-    peekMode, setPeekMode, isWide, setWide, sidebarHidden, toggleSidebar
-  }, [state, page, nav, peek, justDone, markDone, toast, refresh, peekMode, setPeekMode, isWide, setWide, sidebarHidden, toggleSidebar])
+    peekMode, setPeekMode, isWide, setWide, sidebarHidden, toggleSidebar, openTab
+  }, [state, page, nav, peek, justDone, markDone, toast, refresh, peekMode, setPeekMode, isWide, setWide, sidebarHidden, toggleSidebar, openTab])
 
   if (!ws) {
     return error
@@ -144,6 +171,7 @@ export default function App() {
         <Sidebar open={sidebarOpen} onSearch={() => setSearching(true)} />
         <div className={`scrim ${sidebarOpen ? 'on' : ''}`} onClick={() => setSidebarOpen(false)} />
         <div className={`main ${isWide(page) ? 'wide' : ''}`}>
+          <TabStrip tabs={tabs.list} at={tabs.at} onSwitch={switchTab} onClose={closeTab} onNew={() => openTab('home')} />
           <TopBar onMenu={() => setSidebarOpen(o => !o)} onAsk={() => setChatOpen(o => !o)} chatOpen={chatOpen} />
           <div className="scroll" id="scroll">{body}</div>
           <Peek />

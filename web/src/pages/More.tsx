@@ -160,7 +160,7 @@ export function Scratchpad() {
   }, [text, dirty, refresh])
   return (
     <div className="page nocover">
-      <PageHead icon="📝" title="Scratchpad" sub={<>
+      <PageHead icon="" title="Scratchpad" sub={<>
         {L.scratchpadOpenLines(state.scratchpad)} open line{L.scratchpadOpenLines(state.scratchpad) === 1 ? '' : 's'}
         <span style={{ flex: 1 }} />
         <button className="tbtn pri" onClick={async () => { if (dirty) { await api('POST', '/scratchpad', { text }); setDirty(false) } nativeAction('turnIntoTasks') }}>
@@ -179,7 +179,7 @@ export function Ideas() {
   const pitch = (t: Task) => t.notes.split('\n').find(l => l.trim() && !l.startsWith('#'))?.trim()
   return (
     <div className="page nocover">
-      <PageHead icon="💡" title="Ideas" sub="Projects you haven’t committed to yet, with their notes and research." />
+      <PageHead icon="" title="Ideas" sub="Projects you haven’t committed to yet, with their notes and research." />
       <div className="board">
         {STAGES.map(([k, l, c]) => (
           <div className="col" key={k}>

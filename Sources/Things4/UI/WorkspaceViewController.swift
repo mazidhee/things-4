@@ -130,6 +130,7 @@ final class WorkspaceViewController: NSViewController, WKScriptMessageHandler, W
     private func native(_ action: String, _ object: [String: Any]) {
         switch action {
         case "quickEntry": QuickEntryWindowController.shared.toggle()
+        case "closeWindow": view.window?.performClose(nil)
         case "settings": SettingsWindowController.shared.showWindow(nil)
         case "classic": MainWindowController.setDesign(newDesign: false)
         case "log": print(object["text"] as? String ?? ""); fflush(stdout)
@@ -200,6 +201,22 @@ final class WorkspaceViewController: NSViewController, WKScriptMessageHandler, W
 /// Remembers the last mouse-down so a drag that starts on the web top bar can move the window.
 final class WorkspaceWebView: WKWebView {
     private(set) var lastMouseDown: NSEvent?
+
+    /// ⌘T, ⌘W and ⌘⇧[ / ⌘⇧] belong to the workspace's tabs (as in Notion), not the window menu.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        var action: String?
+        if flags == .command, key == "t" { action = "new" }
+        else if flags == .command, key == "w" { action = "close" }
+        else if flags == [.command, .shift], key == "[" || key == "{" { action = "prev" }
+        else if flags == [.command, .shift], key == "]" || key == "}" { action = "next" }
+        if let action, window != nil, !isHiddenOrHasHiddenAncestor {
+            evaluateJavaScript("window.__thingsTab && window.__thingsTab('\(action)')")
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
     override func mouseDown(with event: NSEvent) {
         lastMouseDown = event
         super.mouseDown(with: event)

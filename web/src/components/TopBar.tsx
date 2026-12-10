@@ -119,9 +119,9 @@ function UpcomingItem({ id, title, close }: { id: string; title: string; close: 
   )
 }
 
-type Crumb = { label: string; icon?: string; svg?: string; to?: string }
+export type Crumb = { label: string; icon?: string; svg?: string; to?: string }
 
-function crumbsFor(page: string, state: ReturnType<typeof useWS>['state']): Crumb[] {
+export function crumbsFor(page: string, state: ReturnType<typeof useWS>['state']): Crumb[] {
   const personal: Crumb = { label: 'Personal', to: 'tasks' }
   if (page === 'home') return [{ label: 'Home', svg: 'home' }]
   if (page === 'brief') return [{ label: 'Home', svg: 'home', to: 'home' }, { label: 'Today’s brief', icon: '📰' }]

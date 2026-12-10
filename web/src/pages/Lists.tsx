@@ -15,8 +15,8 @@ import { EventStrip, visible } from './Home'
 export function PageHead({ icon, title, sub, children }: { icon: string; title: string; sub?: React.ReactNode; children?: React.ReactNode }) {
   return (
     <div className="page-head">
-      <div className="icon-big">{icon}</div>
-      <h1 className="title">{title}</h1>
+      {icon && <div className="icon-big">{icon}</div>}
+      <h1 className="title" style={icon ? undefined : { marginTop: 40 }}>{title}</h1>
       {sub && <div className="tsub">{sub}</div>}
       {children}
     </div>
@@ -253,7 +253,7 @@ export function Upcoming() {
   later.forEach(t => { const d = parseDay(t['start-date']!); const k = `${MONTHS[d.getMonth()]} ${d.getFullYear()}`; months.set(k, [...(months.get(k) ?? []), t]) })
   return (
     <div className="page nocover">
-      <PageHead icon="📅" title="Upcoming" sub="Scheduled to-dos and events, by the day they start." />
+      <PageHead icon="" title="Upcoming" sub="Scheduled to-dos and events, by the day they start." />
       {days.map((d, i) => {
         const key = dayString(d)
         const ts = list.filter(t => t['start-date'] === key)
@@ -278,7 +278,7 @@ export function TagPage({ tag }: { tag: string }) {
   const list = L.todos(state).filter(t => t.status === 'open' && t.tags.includes(tag))
   return (
     <div className="page nocover">
-      <PageHead icon="🏷️" title={tag} sub={`${list.length} open`} />
+      <PageHead icon="" title={tag} sub={`${list.length} open`} />
       <TaskList tasks={list} o={{ where: true }} />
     </div>
   )

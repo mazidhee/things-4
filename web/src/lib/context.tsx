@@ -22,6 +22,8 @@ export interface Workspace {
   sidebarHidden: boolean
   toggleSidebar: () => void
   refresh: () => void
+  /** Opens a page in a new tab (⌘-click), as in Notion. */
+  openTab?: (page: PageID) => void
 }
 
 export const WorkspaceContext = createContext<Workspace | null>(null)

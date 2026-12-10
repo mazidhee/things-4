@@ -15,7 +15,7 @@ import { childPages } from '../pages/Page'
 // Favorites, Agents as a row of faces, Work, and Personal (Tasks, Scratchpad, Ideas, then
 // areas with their projects).
 export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolean }) {
-  const { state, page, nav, refresh, toggleSidebar, toast } = useWS()
+  const { state, page, nav, refresh, toggleSidebar, toast, openTab } = useWS()
   const [shut, setShut] = useState<Record<string, boolean>>({})
   const [newAnchor, openNew, closeNew] = usePop()
   const [wsAnchor, openWs, closeWs] = usePop()
@@ -54,7 +54,7 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
     const zone = pid && drop?.id === pid ? drop.zone : null
     return (
       <button key={id} className={`si ${page === id ? 'on' : ''} ${zone === 'inside' ? 'drop' : zone ? 'drop-' + zone : ''}`}
-        style={opts.depth ? { paddingLeft: 4 + opts.depth * 12 } : undefined} onClick={() => nav(id)}
+        style={opts.depth ? { paddingLeft: 4 + opts.depth * 12 } : undefined} onClick={e => (e.metaKey && openTab ? openTab(id) : nav(id))}
         draggable={!!pid}
         onDragStart={pid ? e => { e.dataTransfer.setData('text/x-things-page', pid); e.dataTransfer.effectAllowed = 'move'; dragging.current = pid } : undefined}
         onDragEnd={pid ? () => { dragging.current = null; setDrop(null) } : undefined}
