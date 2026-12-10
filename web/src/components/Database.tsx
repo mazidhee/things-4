@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { api } from '../lib/api'
 import { useWS } from '../lib/context'
 import { ago } from '../lib/dates'
 import { PERSONAS } from '../lib/agents'
 import { Face } from './Face'
 import { MenuItem, Popover, usePop } from './Popover'
+import { PageEditor } from '../pages/Page'
+import type { PageFull } from '../lib/types'
 
 // Databases on a page, as in Notion: a table with your own columns that you and your agents fill in.
 // Agents write through the API (Career adds a flight, marks a document Done); each row shows who
@@ -13,7 +16,7 @@ import { MenuItem, Popover, usePop } from './Popover'
 type ColType = 'text' | 'status' | 'select' | 'date' | 'number' | 'checkbox' | 'url' | 'person'
 interface Option { name: string; color: string }
 interface Column { id: string; name: string; type: ColType; options?: Option[] }
-interface Row { id: string; values: Record<string, unknown>; modified: number; 'modified-by'?: string }
+interface Row { id: string; values: Record<string, unknown>; modified: number; 'modified-by'?: string; 'has-page'?: boolean }
 export interface DB { id: string; 'page-id': string; title: string; columns: Column[]; rows: Row[]; modified: number; 'modified-by'?: string }
 
 const TYPES: [ColType, string, string][] = [
@@ -55,6 +58,7 @@ export function PageDatabases({ pageId, locked }: { pageId: string; locked: bool
 function Database({ db, locked, owner, pageTitle, onChange }: { db: DB; locked: boolean; owner: string; pageTitle: string; onChange: (db: DB) => void }) {
   const { refresh, toast } = useWS()
   const [menu, openMenu, closeMenu] = usePop()
+  const [openRow, setOpenRow] = useState<string | null>(null)
   const call = async <T,>(method: string, path: string, body?: unknown) => {
     try { const r = await api<T>(method, `/databases/${db.id}${path}`, body); return r } catch (e) { toast(e instanceof Error ? e.message : 'Couldn’t save that'); return null }
   }
@@ -63,7 +67,10 @@ function Database({ db, locked, owner, pageTitle, onChange }: { db: DB; locked: 
     onChange({ ...db, rows: db.rows.map(r => (r.id === row.id ? { ...r, values: { ...r.values, [col.id]: value }, modified: Date.now() / 1000, 'modified-by': undefined } : r)) })
     await call('PATCH', `/rows/${row.id}`, { values: { [col.id]: value === '' ? null : value } }); refresh()
   }
-  const addRow = async () => { await call('POST', '/rows', { values: {} }); await reload(); refresh() }
+  const addRow = async (open = false) => {
+    const made = await call<Row>('POST', '/rows', { values: {} }); await reload(); refresh()
+    if (open && made?.id) setOpenRow(made.id)
+  }
   const setColumns = async (columns: Column[]) => { onChange({ ...db, columns }); await call('PATCH', '', { columns }); await reload() }
   const done = db.columns.find(c => c.type === 'status')
   const count = done ? db.rows.filter(r => /done|complete/i.test(str(r.values[done.id]))).length : null
@@ -80,7 +87,7 @@ function Database({ db, locked, owner, pageTitle, onChange }: { db: DB; locked: 
           {db['modified-by'] ? `${db['modified-by']} updated ${since(db.modified)}` : `Updated ${since(db.modified)}`}
         </span>
         {!locked && <button className="xdb-more" title="Database options" onClick={e => openMenu(e.currentTarget)}>⋯</button>}
-        {!locked && <button className="xdb-new" onClick={addRow}>New</button>}
+        {!locked && <button className="xdb-new" onClick={() => addRow(true)}>New</button>}
       </div>
       <div className="xdb-scroll">
         <table className="xdb-table">
@@ -94,7 +101,17 @@ function Database({ db, locked, owner, pageTitle, onChange }: { db: DB; locked: 
           <tbody>
             {db.rows.map(r => (
               <tr key={r.id}>
-                {db.columns.map((c, i) => <td key={c.id} className={`t-${c.type} ${i === 0 ? 'first' : ''}`}><Cell col={c} value={r.values[c.id]} locked={locked} onSet={v => setCell(r, c, v)} /></td>)}
+                {db.columns.map((c, i) => (
+                  <td key={c.id} className={`t-${c.type} ${i === 0 ? 'first' : ''}`}>
+                    {i === 0 ? (
+                      <div className="xdb-firstin">
+                        {r['has-page'] && <span className="xdb-doc" title="Has notes">▤</span>}
+                        <Cell col={c} value={r.values[c.id]} locked={locked} onSet={v => setCell(r, c, v)} />
+                        <button className="xdb-open" title="Open as a page" onClick={() => setOpenRow(r.id)}>Open</button>
+                      </div>
+                    ) : <Cell col={c} value={r.values[c.id]} locked={locked} onSet={v => setCell(r, c, v)} />}
+                  </td>
+                ))}
                 {!locked && <td className="add" />}
                 <td className="who"><div className="whoin">
                   {r['modified-by'] && <Face who={r['modified-by']} size="s" title={r['modified-by']} />}<span>{since(r.modified)}</span>
@@ -104,9 +121,14 @@ function Database({ db, locked, owner, pageTitle, onChange }: { db: DB; locked: 
             ))}
           </tbody>
         </table>
-        {!locked && <button className="xdb-add" onClick={addRow}>+ New row</button>}
+        {!locked && <button className="xdb-add" onClick={() => addRow()}>+ New row</button>}
         {!db.rows.length && <div className="xdb-empty">Nothing here yet. Add a row, or ask an agent to fill it in.</div>}
       </div>
+      {openRow && db.rows.some(r => r.id === openRow) && (
+        <RowPeek db={db} rowId={openRow} locked={locked} onSet={setCell} onClose={() => setOpenRow(null)}
+          onMove={d => { const i = db.rows.findIndex(r => r.id === openRow); const n = db.rows[i + d]; if (n) setOpenRow(n.id) }}
+          onDelete={async () => { const id = openRow; setOpenRow(null); await call('DELETE', `/rows/${id}`); await reload(); refresh() }} />
+      )}
       {menu && (
         <Popover anchor={menu} onClose={closeMenu} width={240}>
           <MenuItem onClick={() => { closeMenu(); window.dispatchEvent(new CustomEvent('things:ask', { detail: { agent: owner, text: `Keep the “${db.title || 'Untitled'}” database on my Things 4 page “${pageTitle}” up to date (read it with MAC_DATABASE_READ, change it with MAC_DATABASE_WRITE): ` } })) }}><Face who={owner} size="s" />Ask {owner} to keep it up to date</MenuItem>
@@ -191,4 +213,74 @@ function Cell({ col, value, locked, onSet }: { col: Column; value: unknown; lock
         onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { e.currentTarget.value = v; e.currentTarget.blur() } }} />
     </span>
   )
+}
+
+const TYPE_ICON = Object.fromEntries(TYPES.map(t => [t[0], t[2]])) as Record<ColType, string>
+
+/** A row opened as a page, in a side panel as in Notion: its title (first column), the other
+ *  columns as properties, and its own page body that you or an agent can write in. */
+function RowPeek({ db, rowId, locked, onSet, onClose, onMove, onDelete }: {
+  db: DB; rowId: string; locked: boolean; onSet: (row: Row, col: Column, v: unknown) => void
+  onClose: () => void; onMove: (d: 1 | -1) => void; onDelete: () => void
+}) {
+  const row = db.rows.find(r => r.id === rowId)!
+  const [first, ...props] = db.columns
+  const [body, setBody] = useState<{ markdown: string; blocks: unknown[] | null } | null>(null)
+  const [wide, setWide] = useState(false)
+  useEffect(() => {
+    let live = true
+    setBody(null)
+    api<{ markdown: string; blocks: unknown[] | null }>('GET', `/databases/${db.id}/rows/${rowId}`)
+      .then(r => { if (live) setBody({ markdown: r.markdown ?? '', blocks: Array.isArray(r.blocks) ? r.blocks : null }) }, () => { if (live) setBody({ markdown: '', blocks: null }) })
+    return () => { live = false }
+  }, [db.id, rowId])
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const typing = (e.target as HTMLElement)?.closest?.('input, textarea, [contenteditable=true]')
+      if (e.key === 'Escape' && !typing) onClose()
+      if (!typing && (e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); onMove(e.key === 'ArrowDown' ? 1 : -1) }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [onClose, onMove])
+  const title = str(row.values[first?.id ?? ''])
+  const page: PageFull | null = body && {
+    id: 'row:' + row.id, title, markdown: body.markdown, blocks: body.blocks, children: [], path: []
+  } as unknown as PageFull
+  const save = (blocks: unknown[], markdown: string) => api('PATCH', `/databases/${db.id}/rows/${row.id}`, { blocks, markdown })
+  return createPortal(
+    <div className={`xrow-wrap ${wide ? 'wide' : ''}`} onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
+      <aside className="xrow" role="dialog" aria-label={title || 'Untitled'}>
+        <div className="xrow-top">
+          <button title="Close (Esc)" onClick={onClose}>»</button>
+          <button title={wide ? 'Side peek' : 'Centre peek'} onClick={() => setWide(w => !w)}>{wide ? '⇥' : '⤢'}</button>
+          <span className="grow" />
+          <span className="xrow-crumb">{db.title || 'Untitled database'}</span>
+          <button title="Previous row (⌘⇧↑)" onClick={() => onMove(-1)}>↑</button>
+          <button title="Next row (⌘⇧↓)" onClick={() => onMove(1)}>↓</button>
+          {!locked && <button title="Delete row" onClick={() => { if (window.confirm(`Delete “${title || 'this row'}”?`)) onDelete() }}>🗑</button>}
+        </div>
+        <div className="xrow-scroll">
+          <h1 key={row.id} className="xrow-title" contentEditable={!locked} suppressContentEditableWarning
+            onBlur={e => { const v = e.currentTarget.textContent?.trim() ?? ''; if (first && v !== title) onSet(row, first, v) }}
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); document.querySelector<HTMLElement>('.xrow .bn-editor')?.focus() } }}>{title}</h1>
+          <div className="xrow-props">
+            {props.map(c => (
+              <div key={c.id} className="xrow-prop">
+                <div className="k"><i>{TYPE_ICON[c.type]}</i>{c.name}</div>
+                <div className={`v t-${c.type}`}><Cell col={c} value={row.values[c.id]} locked={locked} onSet={v => onSet(row, c, v)} /></div>
+              </div>
+            ))}
+            <div className="xrow-prop">
+              <div className="k"><i>◷</i>Last edited</div>
+              <div className="v"><span className="xdb-v">{row['modified-by'] && <Face who={row['modified-by']} size="s" />} {row['modified-by'] ? `${row['modified-by']}, ` : ''}{since(row.modified)}</span></div>
+            </div>
+          </div>
+          <div className="xrow-body">
+            {page ? <PageEditor key={row.id} page={page} locked={locked} onSave={save} /> : <div className="muted" style={{ padding: '8px 0' }}>Loading…</div>}
+          </div>
+        </div>
+      </aside>
+    </div>,
+    document.body)
 }

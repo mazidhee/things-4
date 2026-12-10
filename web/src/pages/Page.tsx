@@ -150,7 +150,8 @@ export function Page({ id }: { id: string }) {
   )
 }
 
-export function PageEditor({ page, locked }: { page: PageFull; locked: boolean }) {
+/** onSave replaces the page save (a database row's page saves to its row). */
+export function PageEditor({ page, locked, onSave }: { page: PageFull; locked: boolean; onSave?: (blocks: unknown[], markdown: string) => Promise<unknown> }) {
   const { state, refresh } = useWS()
   const dark = useDark(state.preferences.appearance)
   const timer = useRef<number | undefined>(undefined)
@@ -174,7 +175,8 @@ export function PageEditor({ page, locked }: { page: PageFull; locked: boolean }
     timer.current = window.setTimeout(async () => {
       await sendMentions()
       const markdown = await editor.blocksToMarkdownLossy(editor.document)
-      await api('PATCH', `/pages/${page.id}`, { blocks: editor.document, markdown })
+      if (onSave) await onSave(editor.document, markdown)
+      else await api('PATCH', `/pages/${page.id}`, { blocks: editor.document, markdown })
     }, 600)
   }
 
@@ -219,9 +221,9 @@ export function PageEditor({ page, locked }: { page: PageFull; locked: boolean }
 
   const items = useMemo(() => (query: string) => filterSuggestionItems([
     ...getDefaultReactSlashMenuItems(editor),
-    { title: 'Page', subtext: 'Embed a sub-page inside this page', aliases: ['page', 'subpage', 'doc'], group: 'Basic blocks', icon: <span>📄</span>, onItemClick: newSubPage },
+    ...(onSave ? [] : [{ title: 'Page', subtext: 'Embed a sub-page inside this page', aliases: ['page', 'subpage', 'doc'], group: 'Basic blocks', icon: <span>📄</span>, onItemClick: newSubPage },
     { title: 'Database', subtext: 'A table with your own columns; agents can fill it in', aliases: ['database', 'db', 'table', 'tracker'], group: 'Things', icon: <span>▦</span>,
-      onItemClick: async () => { await api('POST', '/databases', { page: page.id, title: '' }); refresh() } },
+      onItemClick: async () => { await api('POST', '/databases', { page: page.id, title: '' }); refresh() } }]),
     { title: 'Linked to-dos', subtext: 'Show a project’s to-dos, live', aliases: ['tasks', 'todos'], group: 'Things', icon: <span>☑️</span>,
       onItemClick: () => insertOrUpdateBlockForSlashMenu(editor, { type: 'tasks', props: { projectId: '' } }) }
   ], query), [editor]) // eslint-disable-line react-hooks/exhaustive-deps

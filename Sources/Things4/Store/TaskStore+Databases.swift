@@ -28,8 +28,37 @@ extension TaskStore {
     func database(_ id: String) -> [String: Any]? {
         guard let r = (try? db.query("SELECT * FROM dbs WHERE id = ?", [id]))?.first else { return nil }
         var out = Self.database(r)
-        out["rows"] = ((try? db.query("SELECT * FROM db_rows WHERE db_id = ? ORDER BY position, created", [id])) ?? []).map(Self.row)
+        let withPage = Set(((try? db.query("SELECT substr(p.id, 5) AS rid FROM pages p JOIN db_rows r ON r.id = substr(p.id, 5) WHERE p.id LIKE 'row:%' AND r.db_id = ? AND p.body NOT IN ('', '{}')", [id])) ?? []).compactMap { $0["rid"] as? String })
+        out["rows"] = ((try? db.query("SELECT * FROM db_rows WHERE db_id = ? ORDER BY position, created", [id])) ?? []).map { r -> [String: Any] in
+            var row = Self.row(r)
+            if withPage.contains(r["id"] as? String ?? "") { row["has-page"] = true }
+            return row
+        }
         return out
+    }
+
+    /// A row opens as a page, as in Notion: its body (editor blocks plus Markdown for agents) lives in
+    /// pages under "row:<id>".
+    func rowPage(_ rowID: String) -> [String: Any] {
+        guard let r = (try? db.query("SELECT body, modified FROM pages WHERE id = ?", ["row:" + rowID]))?.first,
+              let body = Self.json(r["body"]) as? [String: Any] else { return ["markdown": "", "blocks": NSNull()] }
+        return ["markdown": body["markdown"] ?? "", "blocks": body["blocks"] ?? NSNull(), "page-modified": r["modified"] ?? 0]
+    }
+
+    func setRowPage(_ dbID: String, _ rowID: String, blocks: Any?, markdown: String, by: String?) {
+        let now = Date().timeIntervalSince1970
+        let body: [String: Any] = ["markdown": markdown, "blocks": blocks ?? NSNull()]
+        try? db.run("INSERT INTO pages (id, body, modified) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET body=excluded.body, modified=excluded.modified",
+                    ["row:" + rowID, Self.text(body), now])
+        try? db.run("UPDATE db_rows SET modified = ?, modified_by = ? WHERE id = ?", [now, by, rowID])
+        try? db.run("UPDATE dbs SET modified = ?, modified_by = ? WHERE id = ?", [now, by, dbID])
+        // Typing in the editor doesn't reload the workspace (the editor keeps its own state); agents' edits do.
+        if blocks == nil { notifyStoreChange() }
+    }
+
+    func row(_ dbID: String, _ rowID: String) -> [String: Any]? {
+        guard let r = (try? db.query("SELECT * FROM db_rows WHERE id = ? AND db_id = ?", [rowID, dbID]))?.first else { return nil }
+        return Self.row(r).merging(rowPage(rowID)) { a, _ in a }
     }
 
     /// By id, or by title (case-insensitive), optionally only on one page.
@@ -97,6 +126,7 @@ extension TaskStore {
     }
 
     func deleteDatabase(_ id: String) {
+        try? db.run("DELETE FROM pages WHERE id IN (SELECT 'row:' || id FROM db_rows WHERE db_id = ?)", [id])
         try? db.run("DELETE FROM db_rows WHERE db_id = ?", [id])
         try? db.run("DELETE FROM dbs WHERE id = ?", [id])
         notifyStoreChange()
@@ -158,6 +188,7 @@ extension TaskStore {
 
     func deleteRow(_ dbID: String, _ rowID: String) {
         try? db.run("DELETE FROM db_rows WHERE id = ? AND db_id = ?", [rowID, dbID])
+        try? db.run("DELETE FROM pages WHERE id = ?", ["row:" + rowID])
         notifyStoreChange()
     }
 }

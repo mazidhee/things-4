@@ -515,6 +515,13 @@ enum ThingsAPI {
         return id
     }
 
+    static func row(_ ref: String, _ rowRef: String, _ object: Params) throws -> [String: Any] {
+        let id = try databaseID(ref, page: object["page"] as? String)
+        let key = rowRef.removingPercentEncoding ?? rowRef
+        guard let row = store.rowID(id, key), let out = store.row(id, row) else { throw Failure("No row “\(key)” in that database.", status: 404) }
+        return out
+    }
+
     static func database(_ ref: String, _ object: Params) throws -> [String: Any] {
         store.database(try databaseID(ref, page: object["page"] as? String)) ?? [:]
     }
@@ -552,9 +559,23 @@ enum ThingsAPI {
         let id = try databaseID(ref, page: object["page"] as? String)
         let key = rowRef.removingPercentEncoding ?? rowRef
         if let position = object["position"] as? Double, let row = store.rowID(id, key) { store.moveRow(row, position: position) }
+        // The row's own page: blocks from the editor, or Markdown from an agent (replace or append).
+        let markdown = object["markdown"] as? String, append = object["append-markdown"] as? String
+        if object["blocks"] != nil || markdown != nil || append != nil {
+            var row = store.rowID(id, key)
+            if row == nil, object["values"] == nil, let first = (store.database(id)?["columns"] as? [[String: Any]])?.first?["name"] as? String {
+                row = store.addRow(id, values: [first: key], by: who(object, source))?["id"] as? String
+            }
+            guard let row else { throw Failure("No row “\(key)” in that database.", status: 404) }
+            let current = store.rowPage(row)["markdown"] as? String ?? ""
+            let blocks: Any? = object["blocks"].flatMap { $0 is NSNull ? nil : $0 }
+            let text = markdown ?? append.map { current.isEmpty ? $0 : current + "\n\n" + $0 } ?? current
+            store.setRowPage(id, row, blocks: blocks, markdown: text, by: blocks == nil ? who(object, source) : nil)
+            if object["values"] == nil { return store.row(id, row) ?? [:] }
+        }
         guard let values = object["values"] as? [String: Any] else {
             if object["position"] != nil { return ["ok": true] }
-            throw Failure("Send values: {column: value}.")
+            throw Failure("Send values: {column: value}, or markdown for the row's page.")
         }
         guard let row = store.rowID(id, key) else {
             // Upsert for agents: a row named in the first column that isn't there yet is added.

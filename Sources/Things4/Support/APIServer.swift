@@ -224,6 +224,8 @@ final class APIServer {
                 return .ok(["ok": true])
             case ("POST", "databases", 3) where parts[2] == "rows":
                 return HTTPResponse(status: 201, body: try ThingsAPI.addRows(parts[1], object, source: source))
+            case ("GET", "databases", 4) where parts[2] == "rows":
+                return .ok(try ThingsAPI.row(parts[1], parts[3], object))
             case ("PATCH", "databases", 4) where parts[2] == "rows", ("PUT", "databases", 4) where parts[2] == "rows":
                 return .ok(try ThingsAPI.updateRow(parts[1], parts[3], object, source: source))
             case ("DELETE", "databases", 4) where parts[2] == "rows":
@@ -409,6 +411,7 @@ final class APIServer {
             "GET /v1/tasks?q=&status=open|completed|canceled|all&tags=&list=&completed-since=&modified-since=&limit=",
             "POST /v1/tasks  {title | titles, notes, when, deadline, reminder, tags, checklist-items, list, area, heading, source, completed}  (or an array)",
             "GET /v1/tasks/{id}  (with comments and the project's brief)",
+            "GET /v1/databases?page= · GET /v1/databases/{id or title} · POST /v1/databases {page, title, columns, rows} · PATCH /v1/databases/{id} {title, columns, add-columns} · POST /v1/databases/{id}/rows {values} · GET /v1/databases/{id}/rows/{row id or name} (values, markdown: the row's own page) · PATCH /v1/databases/{id}/rows/{row} {values, markdown, append-markdown}",
             "GET /v1/pages · GET /v1/pages/{id or title} (markdown, children, path) · POST /v1/pages {title, parent, section: work|private, markdown, icon} · PATCH /v1/pages/{id} {title, markdown, append-markdown, parent, icon, cover, trashed} · DELETE moves it to Trash",
             "PUT /v1/brief {date?, markdown, source?} · GET /v1/brief?date=  (the day's brief, shown on Home and the Brief page)",
             "GET /v1/tasks?status=all&modified-since=<ISO>  lists everything changed since then (poll it to follow ticks and edits)",
