@@ -113,6 +113,7 @@
     try { await api('PUT', '/brief', { kind: 'weekly', period: 'next week', markdown: 'x' }) } catch { badPeriod = true }
     check(badPeriod, 'a bad period is refused')
     location.hash = 'briefs'; await sleep(1200)
+    ;[...document.querySelectorAll('.xbr-tabs button')].find(b => b.textContent === 'Weekly')?.click(); await sleep(800)
     check(!!document.querySelector('.xbr-stats .st') && document.querySelector('.xbr-stats em.dn')?.textContent === '−3.5h' && document.querySelectorAll('.xbr-bars .bar').length === 2 && !!document.querySelector('.xbr-fb'),
       'Briefs › Weekly shows the stats (down in red), where the time went and each agent’s feedback')
     // Agent notifications: the same message id is posted once.
