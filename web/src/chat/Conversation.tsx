@@ -308,6 +308,76 @@ function MentionMenu({ items, at, choose }: { items: Pick[]; at: number; choose:
   )
 }
 
+/* ---------- A question docked above the composer (Claude, Perplexity): numbered, keyboard first ---------- */
+const isOpenQuestion = (m: Message) => !!m.answerChoices && !m.choiceAnswer && m.answerChoicesPending !== false
+function DockedQuestion({ questions, onAnswer, onSkip }: {
+  questions: Message[]
+  onAnswer: (m: Message, labels: string[], ids: string[] | null) => void
+  onSkip: () => void
+}) {
+  const [page, setPage] = useState(0)
+  const m = questions[Math.min(page, questions.length - 1)]
+  const c = m.answerChoices!
+  const [at, setAt] = useState(0)
+  const [picked, setPicked] = useState<string[]>([])
+  const [own, setOwn] = useState('')
+  const ownBox = useRef<HTMLInputElement>(null)
+  const rows = c.options.length + 1 // the last row is always "Something else"
+  useEffect(() => { setAt(0); setPicked([]); setOwn('') }, [m.id])
+  const question = (m.text || '').replace(/^⚠\uFE0F?\s*/, '').split('\n').filter(Boolean).pop() ?? 'Your answer'
+  const choose = (i: number) => {
+    if (i >= c.options.length) { setAt(i); ownBox.current?.focus(); return }
+    const o = c.options[i]
+    if (c.multiple) setPicked(p => (p.includes(o.id) ? p.filter(x => x !== o.id) : [...p, o.id]))
+    else onAnswer(m, [o.label], [o.id])
+  }
+  const send = () => {
+    if (own.trim()) return onAnswer(m, [own.trim()], null)
+    if (c.multiple && picked.length) return onAnswer(m, c.options.filter(o => picked.includes(o.id)).map(o => o.label), picked)
+    if (at < c.options.length) choose(at)
+  }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (document.activeElement === ownBox.current) { if (e.key === 'Escape') ownBox.current?.blur(); return }
+      if ((e.target as HTMLElement)?.closest('textarea, input, [contenteditable]')) return
+      if (/^[1-9]$/.test(e.key) && Number(e.key) <= rows) { e.preventDefault(); choose(Number(e.key) - 1) }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); setAt(i => (i + 1) % rows) }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); setAt(i => (i - 1 + rows) % rows) }
+      else if (e.key === 'Enter') { e.preventDefault(); send() }
+      else if (e.key === 'Escape') { e.preventDefault(); onSkip() }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  })
+  return (
+    <div className="xdock" role="dialog" aria-label={question}>
+      <div className="dq"><div className="q">{question}</div>
+        <div className="pg">
+          {questions.length > 1 && <><button disabled={page === 0} onClick={() => setPage(p => p - 1)}>‹</button><b>{Math.min(page, questions.length - 1) + 1} of {questions.length}</b><button disabled={page >= questions.length - 1} onClick={() => setPage(p => p + 1)}>›</button></>}
+          <button title="Keep it for later (esc)" onClick={onSkip}><Icon name="close" size={12} /></button>
+        </div>
+      </div>
+      {c.options.map((o, i) => (
+        <button key={o.id} className={`op ${i === at ? 'on' : ''} ${picked.includes(o.id) ? 'picked' : ''}`} onMouseEnter={() => setAt(i)} onClick={() => choose(i)}>
+          <span className="k">{c.multiple && picked.includes(o.id) ? <Icon name="check" size={11} /> : i + 1}</span>
+          <span className="t">{o.label}</span>{o.description && <span className="src">{o.description}</span>}
+        </button>
+      ))}
+      <label className={`op own ${at === c.options.length ? 'on' : ''}`} onMouseEnter={() => setAt(c.options.length)}>
+        <span className="k">{c.options.length + 1}</span>
+        <input ref={ownBox} value={own} placeholder="Something else…" onChange={e => setOwn(e.target.value)}
+          onFocus={() => setAt(c.options.length)} onKeyDown={e => { if (e.key === 'Enter' && own.trim()) { e.preventDefault(); onAnswer(m, [own.trim()], null) } }} />
+      </label>
+      <div className="df">
+        <span className="hint">{c.multiple ? 'Pick any · ↵ send' : `1–${rows} or ↑↓ · esc keeps it for later`}</span>
+        <span className="grow" />
+        <button className="tbtn ghost" onClick={onSkip}>Skip</button>
+        <button className="tbtn pri" disabled={!own.trim() && !(c.multiple ? picked.length : at < c.options.length)} onClick={send}>Send ↵</button>
+      </div>
+    </div>
+  )
+}
+
 /* ---------- Thinking, as Notion's agent shows it ---------- */
 /** Notion's agent thinking verbs: one a second, starting from a place picked by the thread, so each chat has its own rhythm. */
 const VERBS = ['Brewing', 'Pondering', 'Crafting', 'Processing', 'Computing', 'Generating', 'Working', 'Exploring', 'Organizing', 'Preparing', 'Focusing', 'Discovering', 'Noodling', 'Vibing', 'Cooking']
@@ -348,6 +418,7 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
   const [files, setFiles] = useState<Array<{ id: string; name: string }>>([])
   const [sending, setSending] = useState(false)
   const [mentions, setMentions] = useState<ChatContext[]>([])
+  const [skipped, setSkipped] = useState<string[]>([])
   const [atQuery, setAtQuery] = useState<string | null>(null)
   const [atIndex, setAtIndex] = useState(0)
   const picks = useMentionables(atQuery ?? '')
@@ -396,6 +467,7 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
   }, [agentId, load])
 
   const messages = past ?? chat?.messages ?? []
+  const openQuestions = past ? [] : messages.filter(m => isOpenQuestion(m) && !skipped.includes(m.id))
   // A finished answer replaces its stream.
   useEffect(() => {
     const saved = new Set(messages.map(m => m.streamId).filter(Boolean) as string[])
@@ -544,7 +616,7 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
               {m.text && (warn
                 ? <div className="xm-warn"><span>{m.text.replace(/^⚠\uFE0F?\s*/, '')}</span></div>
                 : <Text text={m.text} onPrompt={past ? undefined : t => void send(t)} />)}
-              {m.answerChoices && !past && <Question m={m} onAnswer={(labels, ids) => void send(labels.join(', '), { replyToMessageId: m.id, questionAnswer: ids ? { choiceIds: ids } : { custom: true } })} />}
+              {m.answerChoices && !past && (isOpenQuestion(m) ? <div className="xm-waiting"><i />Waiting for you</div> : <Question m={m} onAnswer={() => {}} />)}
               {m.approval && !past && <ApprovalCard m={m} onAnswer={(approved, label) => void send(label, { replyToMessageId: m.id, approvalAnswer: { approvalId: m.approval!.id, approved } })} />}
               {lastOfTurn && m.turnId && <ResultCard tasks={tasksFor.get(m.turnId) ?? []} worked={workedIn(steps[m.turnId])} />}
             </div>
@@ -565,6 +637,13 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
       {!past && (
         <div className={where === 'page' ? 'xcp-foot' : 'xc-foot'}>
           {files.length > 0 && <div className="xc-ctx">{files.map(f => <span key={f.id} className="xc-chip">📎 <b>{f.name}</b><span className="x" onClick={() => setFiles(x => x.filter(y => y.id !== f.id))}><Icon name="close" size={10} /></span></span>)}</div>}
+          {openQuestions.length > 0 ? (
+            <DockedQuestion questions={openQuestions} onSkip={() => setSkipped(s => [...s, ...openQuestions.map(q => q.id)])}
+              onAnswer={(q, labels, ids) => void send(labels.join(', '), { replyToMessageId: q.id, questionAnswer: ids ? { choiceIds: ids } : { custom: true } })} />
+          ) : <>
+          {skipped.some(id => messages.some(q => q.id === id && isOpenQuestion(q))) && (
+            <button className="xdock-back" onClick={() => setSkipped([])}><i />{agent} is waiting on {skipped.filter(id => messages.some(q => q.id === id && isOpenQuestion(q))).length === 1 ? 'a question' : 'questions'} · Answer</button>
+          )}
           <div className={`xcomp ${draft.trim() || files.length ? 'has' : ''}`}>
             {atQuery !== null && <MentionMenu items={picks} at={Math.min(atIndex, picks.length - 1)} choose={choose} />}
             {attached.length > 0 && (
@@ -597,6 +676,7 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
                 : <button className="go" title="Send (Enter)" onClick={() => void submit()}><Icon name="up" size={14} /></button>}
             </div>
           </div>
+          </>}
         </div>
       )}
     </div>

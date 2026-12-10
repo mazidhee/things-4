@@ -277,3 +277,32 @@ div.xc-tab-frame{height:auto;min-height:0;display:block;border-radius:0;box-shad
 @media (prefers-reduced-motion:reduce){.xm-shimmer>.m,.xm-shimmer>.m>.c,.loading-dots i{animation:none}}
 /* Notion's squiggle sits at 30% beside the words, in the text colour. */
 .xsquiggle{flex:none;opacity:.3;color:var(--fg);display:block}
+
+/* ---------- The docked question (design v2): replaces the composer while it's open ---------- */
+.xm-waiting{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--fg3)}
+.xm-waiting i{width:6px;height:6px;border-radius:50%;background:#e0a84a}
+.xdock{border-radius:14px;background:color-mix(in srgb,var(--fg) 4%,var(--bg));box-shadow:0 0 0 1px var(--line2),0 -8px 24px rgba(0,0,0,.18);overflow:hidden;padding-bottom:2px;animation:xmrise .26s cubic-bezier(.2,.8,.2,1) both}
+.xdock .dq{display:flex;align-items:flex-start;gap:8px;padding:12px 14px 6px}
+.xdock .dq .q{flex:1;font-size:14.5px;font-weight:500;line-height:1.45}
+.xdock .pg{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--fg3);white-space:nowrap}
+.xdock .pg b{font-weight:400;padding:0 2px}
+.xdock .pg button{border:0;background:none;color:var(--fg3);width:22px;height:22px;border-radius:5px;display:grid;place-items:center;cursor:pointer;font:13px var(--font)}
+.xdock .pg button:hover:not(:disabled){background:var(--hover2);color:var(--fg)}
+.xdock .pg button:disabled{opacity:.35;cursor:default}
+.xdock .op{display:flex;align-items:center;gap:10px;width:calc(100% - 12px);min-height:38px;margin:0 6px;padding:0 8px;border:0;border-radius:8px;background:none;color:var(--fg);font:14px var(--font);text-align:left;cursor:pointer}
+.xdock .op.on{background:var(--hover2)}
+.xdock .op .k{width:20px;height:20px;border-radius:5px;background:var(--hover2);display:grid;place-items:center;font-size:11px;color:var(--fg2);flex:none}
+.xdock .op.on .k,.xdock .op.picked .k{background:var(--accent);color:#fff}
+.xdock .op .t{flex:1;min-width:0}
+.xdock .op .src{font-size:12px;color:var(--fg3);flex:none;max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xdock .op.own .k{background:none;box-shadow:inset 0 0 0 1px var(--line2)}
+.xdock .op.own input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--fg);font:14px var(--font);height:36px}
+.xdock .op.own input::placeholder{color:var(--fg3)}
+.xdock .df{display:flex;align-items:center;gap:6px;padding:8px 10px 8px 14px}
+.xdock .df .hint{font-size:11.5px;color:var(--fg3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xdock .df .grow{flex:1}
+.xdock .tbtn{white-space:nowrap}
+.xdock .tbtn:disabled{opacity:.45;cursor:default}
+.xdock-back{display:flex;align-items:center;gap:7px;margin:0 0 8px 2px;border:0;background:none;color:var(--fg2);font:13px var(--font);cursor:pointer;padding:0}
+.xdock-back i{width:6px;height:6px;border-radius:50%;background:#e0a84a}
+.xdock-back:hover{color:var(--fg)}
