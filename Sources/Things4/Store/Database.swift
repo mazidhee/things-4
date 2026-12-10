@@ -57,6 +57,8 @@ final class Database {
                 sqlite3_bind_int(statement, index, value ? 1 : 0)
             case let value as Date:
                 sqlite3_bind_double(statement, index, value.timeIntervalSince1970)
+            case let value as Data:
+                _ = value.withUnsafeBytes { sqlite3_bind_blob(statement, index, $0.baseAddress, Int32($0.count), SQLITE_TRANSIENT) }
             default:
                 sqlite3_bind_text(statement, index, String(describing: value!), -1, SQLITE_TRANSIENT)
             }
@@ -98,6 +100,9 @@ final class Database {
                     row[name] = sqlite3_column_double(statement, column)
                 case SQLITE_TEXT:
                     row[name] = String(cString: sqlite3_column_text(statement, column))
+                case SQLITE_BLOB:
+                    let count = Int(sqlite3_column_bytes(statement, column))
+                    row[name] = count > 0 ? Data(bytes: sqlite3_column_blob(statement, column), count: count) : Data()
                 case SQLITE_NULL:
                     row[name] = nil
                 default:

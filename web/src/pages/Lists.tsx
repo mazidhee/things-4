@@ -12,6 +12,8 @@ import { Icon } from '../components/Icon'
 import { MenuItem, Popover, usePop } from '../components/Popover'
 import { PERSONAS, personaOf, shownTags } from '../lib/agents'
 import { EventStrip, visible } from './Home'
+import { IconGlyph } from '../components/IconPicker'
+import { PageGlyph } from '../editor/blocks'
 
 export function PageHead({ icon, title, sub, children }: { icon: string; title: string; sub?: React.ReactNode; children?: React.ReactNode }) {
   return (
@@ -399,11 +401,24 @@ export function Upcoming() {
 export function TagPage({ tag }: { tag: string }) {
   const { state, nav } = useWS()
   const list = L.todos(state).filter(t => t.status === 'open' && t.tags.includes(tag))
+  // Pages share tags with to-dos (page properties, as AFFiNE's tags).
+  const pages = state.pages.filter(p => (p.props?.tags ?? []).some(t => t.toLowerCase() === tag.toLowerCase()))
   return (
     <div className="page nocover">
-      <PageHead icon="" title={tag} sub={`${list.length} open`} />
+      <PageHead icon="" title={tag} sub={`${list.length} open${pages.length ? ` · ${pages.length} page${pages.length === 1 ? '' : 's'}` : ''}`} />
+      {pages.length > 0 && (
+        <div className="xtag-pages">
+          <div className="ph">Pages</div>
+          {pages.map(p => (
+            <button key={p.id} className="xjpanel-item" onClick={() => nav('page:' + p.id)}>
+              <span className="ic">{p.icon ? <IconGlyph icon={p.icon} size={16} /> : <PageGlyph />}</span><span className="t">{p.title || 'Untitled'}</span>
+            </button>
+          ))}
+          {list.length > 0 && <div className="ph">To-dos</div>}
+        </div>
+      )}
       {list.length ? <TaskList tasks={list} o={{ where: true }} />
-        : <Empty title={`Nothing tagged ${tag}`} text={`Open to-dos tagged ${tag} show here. Open a to-do and add the tag in its Tags field.`} action={{ label: 'Go to Tasks', run: () => nav('tasks') }} />}
+        : !pages.length && <Empty title={`Nothing tagged ${tag}`} text={`Open to-dos and pages tagged ${tag} show here. Add the tag in a to-do’s Tags field, or in a page’s properties.`} action={{ label: 'Go to Tasks', run: () => nav('tasks') }} />}
     </div>
   )
 }

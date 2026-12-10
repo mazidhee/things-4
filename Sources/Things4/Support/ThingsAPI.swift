@@ -482,6 +482,8 @@ enum ThingsAPI {
         if let by = d.modifiedBy { out["modified-by"] = by }
         if d.trashed { out["trashed"] = true }
         if d.fullWidth { out["full-width"] = true }
+        let props = store.docProps(d)
+        if !props.isEmpty { out["props"] = props }
         if full {
             out["markdown"] = d.markdown
             out["blocks"] = d.blocks.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } ?? NSNull()
@@ -631,6 +633,12 @@ enum ThingsAPI {
         let parent = try string(params, "parent").flatMap { $0.isEmpty ? nil : try page($0).id }
         let d = store.createDoc(title: string(params, "title") ?? "", parentID: parent, section: string(params, "section"),
                                 markdown: string(params, "markdown") ?? "", icon: string(params, "icon"), by: Agents.canonical(source))
+        if params["props"] != nil || params["tags"] != nil {
+            var patch = params["props"] as? [String: Any] ?? [:]
+            if let tags = params["tags"] { patch["tags"] = tags }
+            store.updateDoc(d.id) { $0.props = TaskStore.mergeProps([:], patch) }
+            return encode(store.doc(d.id)!, full: true)
+        }
         return encode(d, full: true)
     }
 
@@ -657,6 +665,8 @@ enum ThingsAPI {
             if let section = string(params, "section"), parent == nil || parent! == nil { doc.section = section }
             if let index = params["index"] as? Double ?? (params["index"] as? Int).map(Double.init) { doc.index = index }
             if let wide = bool(params, "full-width") { doc.fullWidth = wide }
+            if let props = params["props"] as? [String: Any] { doc.props = TaskStore.mergeProps(store.docProps(doc), props) }
+            if let tags = params["tags"] { doc.props = TaskStore.mergeProps(store.docProps(doc), ["tags": tags]) }
             if let blocks = params["blocks"], !(blocks is NSNull), let data = try? JSONSerialization.data(withJSONObject: blocks) {
                 doc.blocks = String(data: data, encoding: .utf8)
                 if let md = string(params, "markdown") { doc.markdown = md }

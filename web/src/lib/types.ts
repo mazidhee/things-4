@@ -62,10 +62,15 @@ export interface Comment {
 
 export interface CalendarEvent { id: string; title: string; start: string; end: string; 'all-day': boolean; calendar: string; color: string }
 
+/** A page's properties (AFFiNE's doc properties): tags, the day it's the journal for, custom values. */
+export interface PageProps { tags?: string[]; journal?: string; custom?: Record<string, unknown> }
+/** A custom page property, defined for the whole workspace (AFFiNE's workspace properties). */
+export interface PagePropDef { id: string; name: string; type: 'text' | 'number' | 'checkbox' | 'date' | 'url' }
+
 export interface PageDoc {
   id: string
   title: string
-  section: 'work' | 'private'
+  section: 'work' | 'private' | 'journal'
   index: number
   created: string
   modified: string
@@ -74,6 +79,7 @@ export interface PageDoc {
   cover?: string
   'modified-by'?: string
   'full-width'?: boolean
+  props?: PageProps
 }
 
 export interface PageFull extends PageDoc {

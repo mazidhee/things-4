@@ -92,7 +92,7 @@ export function TopBar({ onMenu, onAsk, chatOpen }: { onMenu: () => void; onAsk:
             <div className="mdiv" />
             <MenuItem onClick={() => { closeMore(); exportPDF(pageDoc.title) }}>📄 Export as PDF…</MenuItem>
             <MenuItem onClick={() => { closeMore(); if (editorEnv.editor) exportMarkdown(editorEnv.editor as never, pageDoc.title) }}>⬇︎ Export as Markdown…</MenuItem>
-            <MenuItem onClick={() => { closeMore(); nativeAction('importNotion', { section: pageDoc.section }) }}>📥 Import from Notion…</MenuItem>
+            <MenuItem onClick={() => { closeMore(); nativeAction('importNotion', { section: pageDoc.section, parent: pageDoc.id }) }}>📥 Import from Notion…</MenuItem>
           </>}
           <MenuItem hint="⌘\\" onClick={() => { closeMore(); toggleSidebar() }}>{sidebarHidden ? '◧ Show sidebar' : '◧ Hide sidebar'}</MenuItem>
           <MenuItem hint="⌃⌘F" onClick={() => { closeMore(); nativeAction('fullscreen') }}>⛶ Full screen</MenuItem>
@@ -155,6 +155,11 @@ export function crumbsFor(page: string, state: ReturnType<typeof useWS>['state']
   if (page === 'upcoming') return [personal, { label: 'Upcoming' }]
   if (page === 'scratchpad') return [personal, { label: 'Scratchpad' }]
   if (page === 'ideas') return [personal, { label: 'Ideas' }]
+  if (page === 'journal') return [personal, { label: 'Journal', svg: 'cal' }]
+  if (page.startsWith('journal:')) {
+    const d = new Date(page.slice(8) + 'T12:00:00')
+    return [personal, { label: 'Journal', svg: 'cal', to: 'journal' }, { label: isNaN(+d) ? page.slice(8) : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }) }]
+  }
   if (page.startsWith('agent:')) return [{ label: 'Agents' }, { label: page.slice(6) }]
   if (page.startsWith('tag:')) return [personal, { label: page.slice(4), icon: '🏷️' }]
   // Work › Rank › recon › its pages: groups and projects sit in their section.

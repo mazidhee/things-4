@@ -160,9 +160,60 @@ export const ColumnListBlock = createReactBlockSpec(
   { renderFrame: ({ slotRef }) => <div className="xcols" ref={slotRef} /> }
 )
 
+type ColEditor = {
+  getBlock: (id: string) => { id: string; type: string; props: Record<string, unknown>; children: { id: string }[] } | undefined
+  getParentBlock: (id: string) => { id: string; children: { id: string; props?: Record<string, unknown> }[] } | undefined
+  updateBlock: (id: string, update: { props: Record<string, unknown> }) => void
+  transact: (fn: () => void) => void
+  isEditable: boolean
+}
+
+/** A column's frame: its blocks, its share of the row (the `width` prop, a flex ratio), and a
+ *  handle on its left edge that resizes it against the column before it, as in Notion. */
+function ColumnFrame({ id, width, editor, slotRef }: { id: string; width: number; editor: ColEditor; slotRef: (el: HTMLElement | null) => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  // The frame is the flex item (the node views around it are display: contents).
+  const host = () => ref.current
+  useEffect(() => { const h = host(); if (h) h.style.flexGrow = String(width > 0 ? width : 1) })
+  const begin = (e: React.MouseEvent) => {
+    if (!editor.isEditable) return
+    const parent = editor.getParentBlock(id)
+    const i = parent?.children.findIndex(c => c.id === id) ?? -1
+    const prevId = i > 0 ? parent!.children[i - 1].id : null
+    const me = host()
+    const frames = me ? [...(me.closest('.xcols')?.querySelectorAll<HTMLElement>('.xcol-frame') ?? [])] : []
+    const prev = me ? frames[frames.indexOf(me) - 1] ?? null : null
+    if (!prevId || !me || !prev) return
+    e.preventDefault(); e.stopPropagation()
+    const ga = Number(editor.getBlock(prevId)?.props.width) || 1, gb = width > 0 ? width : 1
+    const wa = prev.getBoundingClientRect().width, wb = me.getBoundingClientRect().width
+    const x0 = e.clientX, min = 80
+    let na = ga, nb = gb
+    document.body.classList.add('xcol-resizing')
+    const move = (ev: MouseEvent) => {
+      const dx = Math.max(min - wa, Math.min(wb - min, ev.clientX - x0))
+      na = ((ga + gb) * (wa + dx)) / (wa + wb); nb = ga + gb - na
+      prev.style.flexGrow = String(na); me.style.flexGrow = String(nb)
+    }
+    const up = () => {
+      window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up)
+      document.body.classList.remove('xcol-resizing')
+      const r = (n: number) => Math.round(n * 1000) / 1000
+      if (Math.abs(na - ga) > 0.001) editor.transact(() => { editor.updateBlock(prevId, { props: { width: r(na) } }); editor.updateBlock(id, { props: { width: r(nb) } }) })
+    }
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up)
+  }
+  return (
+    <div className="xcol-frame" ref={ref}>
+      <div className="xcol-resize" contentEditable={false} title="Drag to resize the columns" onMouseDown={begin} />
+      <div className="xcol" ref={slotRef} />
+    </div>
+  )
+}
+
 export const ColumnBlock = createReactBlockSpec(
-  { type: 'column', propSchema: {}, content: 'none', layoutOnly: true, placeable: 'namedOnly', children: { exclude: ['columnList'] } },
-  { renderFrame: ({ slotRef }) => <div className="xcol" ref={slotRef} /> }
+  { type: 'column', propSchema: { width: { default: 1 } }, content: 'none', layoutOnly: true, placeable: 'namedOnly', children: { exclude: ['columnList'] } },
+  { renderFrame: ({ block, editor, slotRef }) => <ColumnFrame id={block.id} width={Number(block.props.width) || 1} editor={editor as unknown as ColEditor} slotRef={slotRef as (el: HTMLElement | null) => void} /> }
 )
 
 /* ---------- Table of contents ---------- */

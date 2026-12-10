@@ -43,10 +43,17 @@ extension TaskStore {
     func database(_ id: String) -> [String: Any]? {
         guard let r = (try? db.query("SELECT * FROM dbs WHERE id = ? AND deleted IS NULL", [id]))?.first else { return nil }
         var out = Self.database(r)
-        let withPage = Set(((try? db.query("SELECT substr(p.id, 5) AS rid FROM pages p JOIN db_rows r ON r.id = substr(p.id, 5) WHERE p.id LIKE 'row:%' AND r.db_id = ? AND p.body NOT IN ('', '{}')", [id])) ?? []).compactMap { $0["rid"] as? String })
+        var bodies: [String: Any] = [:]
+        for p in (try? db.query("SELECT substr(p.id, 5) AS rid, p.body FROM pages p JOIN db_rows r ON r.id = substr(p.id, 5) WHERE p.id LIKE 'row:%' AND r.db_id = ? AND p.body NOT IN ('', '{}')", [id])) ?? [] {
+            if let rid = p["rid"] as? String { bodies[rid] = p["body"] ?? "" }
+        }
         var rows = liveRows(id).map { r -> [String: Any] in
             var row = r
-            if withPage.contains(r["id"] as? String ?? "") { row["has-page"] = true }
+            if let body = bodies[r["id"] as? String ?? ""] {
+                row["has-page"] = true
+                // What a gallery card shows of the row's page: its first lines and first image.
+                if let preview = Self.pagePreview(Self.json(body) as? [String: Any] ?? [:]) { row["preview"] = preview }
+            }
             return row
         }
         // Relations, rollups and formulas worked out here too, so agents read what the owner sees.
@@ -140,7 +147,10 @@ extension TaskStore {
                 out["options"] = opts
             }
             if let w = c["width"] as? Double { out["width"] = w }
-            for k in ["db", "relation", "target", "fn", "expr"] { if let v = (c[k] ?? existing?[k]) as? String { out[k] = v } }
+            for k in ["db", "relation", "target", "fn", "expr", "back"] { if let v = (c[k] ?? existing?[k]) as? String { out[k] = v } }
+            // Two-way relations: "two-way": true/false asks for (or drops) the partner column; linkRelations acts on it.
+            if type == "relation", let two = (c["two-way"] ?? c["twoWay"]) as? Bool { out["two-way"] = two }
+            if type != "relation" { out.removeValue(forKey: "back") }
             return out
         }
     }
@@ -176,6 +186,10 @@ extension TaskStore {
         let position = ((try? db.query("SELECT MAX(position) AS p FROM dbs WHERE page_id = ?", [pageID]))?.first?["p"] as? Double ?? 0) + 1
         try? db.run("INSERT INTO dbs (id, page_id, title, columns, position, created, modified, modified_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     [id, pageID, title, Self.text(cols), position, now, now, by])
+        if cols.contains(where: { $0["two-way"] != nil }) {
+            cols = linkRelations(cols, old: [], own: id, title: title)
+            try? db.run("UPDATE dbs SET columns = ? WHERE id = ?", [Self.text(cols), id])
+        }
         notifyStoreChange()
         return database(id) ?? [:]
     }
@@ -188,6 +202,7 @@ extension TaskStore {
         if let add = addColumns { cols += Self.columns(add).filter { n in !cols.contains { ($0["name"] as? String)?.caseInsensitiveCompare(n["name"] as? String ?? "") == .orderedSame } } }
         cols = resolveColumnRefs(cols, own: id)
         let newTitle = title ?? current["title"] as? String ?? ""
+        cols = linkRelations(cols, old: old, own: id, title: newTitle)
         try? db.run("UPDATE dbs SET title = ?, columns = ?, page_id = ?, modified = ?, modified_by = ? WHERE id = ?",
                     [newTitle, Self.text(cols), pageID ?? current["page-id"] as? String ?? "", Date().timeIntervalSince1970, by, id])
         if let views { try? db.run("UPDATE dbs SET views = ? WHERE id = ?", [Self.text(views), id]) }
@@ -273,6 +288,7 @@ extension TaskStore {
                     [id, dbID, Self.text(vals), position, now, now, by])
         try? db.run("UPDATE dbs SET modified = ?, modified_by = ? WHERE id = ?", [now, by, dbID])
         logChange(dbID, id, by, "add", before: nil, after: vals)
+        syncBackLinks(dbID, id, before: [:], after: vals)
         if let md = tpl?["markdown"] as? String, !md.isEmpty { setRowPage(dbID, id, blocks: nil, markdown: md, by: by, log: false) }
         notifyStoreChange()
         return ((try? db.query("SELECT * FROM db_rows WHERE id = ?", [id]))?.first).map(Self.row)
@@ -304,6 +320,7 @@ extension TaskStore {
         try? db.run("UPDATE db_rows SET vals = ?, modified = ?, modified_by = ? WHERE id = ?", [Self.text(vals), now, by, rowID])
         try? db.run("UPDATE dbs SET modified = ?, modified_by = ? WHERE id = ?", [now, by, dbID])
         if log { logChange(dbID, rowID, by, "update", before: before, after: after) }
+        syncBackLinks(dbID, rowID, before: before, after: after)
         notifyStoreChange()
         return ((try? db.query("SELECT * FROM db_rows WHERE id = ?", [rowID]))?.first).map(Self.row)
     }
@@ -321,8 +338,148 @@ extension TaskStore {
         try? db.run("UPDATE db_rows SET deleted = ? WHERE id = ?", [now, rowID])
         try? db.run("UPDATE dbs SET modified = ?, modified_by = ? WHERE id = ?", [now, by, dbID])
         let change = logChange(dbID, rowID, by, "delete", before: ["values": Self.json(r["vals"]) ?? [:], "position": r["position"] ?? 0], after: nil)
+        syncBackLinks(dbID, rowID, before: Self.json(r["vals"]) as? [String: Any] ?? [:], after: [:])
         notifyStoreChange()
         return change
+    }
+
+    // MARK: - Two-way relations
+
+    static func relIDs(_ v: Any?) -> [String] {
+        if let list = v as? [Any] { return list.compactMap { $0 as? String } }
+        if let s = v as? String, !s.isEmpty { return [s] }
+        return []
+    }
+
+    private func columnsOf(_ dbID: String) -> [[String: Any]] {
+        Self.json((try? db.query("SELECT columns FROM dbs WHERE id = ?", [dbID]))?.first?["columns"]) as? [[String: Any]] ?? []
+    }
+
+    /// Two-way relations, as in Notion: a relation column with `back` has a partner column in the
+    /// database it links to, and linking row A to row B also links B back to A. "two-way": true on a
+    /// relation column makes the partner (filled from the links already there); false removes it. A
+    /// relation that's deleted, retyped or pointed at another database leaves its partner as a
+    /// one-way relation, with its links kept.
+    func linkRelations(_ input: [[String: Any]], old: [[String: Any]], own: String, title: String) -> [[String: Any]] {
+        var cols = input
+        let now = Date().timeIntervalSince1970
+        /// Changes another database's columns (or ours, for a relation to the same database).
+        func editColumns(_ target: String, _ change: (inout [[String: Any]]) -> Void) {
+            if target == own { change(&cols); return }
+            var tcols = columnsOf(target)
+            change(&tcols)
+            try? db.run("UPDATE dbs SET columns = ?, modified = ? WHERE id = ?", [Self.text(tcols), now, target])
+        }
+        // Gone, retyped or retargeted: the partner stays, one way.
+        for o in old where o["type"] as? String == "relation" {
+            guard let back = o["back"] as? String else { continue }
+            let target = o["db"] as? String ?? own
+            let still = cols.first { ($0["id"] as? String) == (o["id"] as? String) }
+            if let still, still["type"] as? String == "relation", (still["db"] as? String ?? own) == target { continue }
+            editColumns(target) { tc in
+                if let i = tc.firstIndex(where: { ($0["id"] as? String) == back }) { tc[i].removeValue(forKey: "back") }
+            }
+            if let i = cols.firstIndex(where: { ($0["id"] as? String) == (o["id"] as? String) }) { cols[i].removeValue(forKey: "back") }
+        }
+        for i in cols.indices where cols[i]["type"] as? String == "relation" {
+            let want = cols[i].removeValue(forKey: "two-way") as? Bool
+            guard let colID = cols[i]["id"] as? String else { continue }
+            let target = cols[i]["db"] as? String ?? own
+            let back = cols[i]["back"] as? String
+            if want == false, let back {
+                cols[i].removeValue(forKey: "back")
+                // The partner's values stay in its rows, unread, as with any deleted column.
+                editColumns(target) { tc in tc.removeAll { ($0["id"] as? String) == back } }
+                continue
+            }
+            guard want == true, back == nil else { continue }
+            let partnerID = "c" + TaskItem.newID().prefix(8)
+            let colName = cols[i]["name"] as? String ?? "Relation"
+            editColumns(target) { tc in
+                let taken = Set(tc.compactMap { ($0["name"] as? String)?.lowercased() })
+                var name = target == own ? "\(colName) (back)" : (title.isEmpty ? "Related" : title)
+                var n = 2
+                while taken.contains(name.lowercased()) { name = (target == own ? "\(colName) (back)" : (title.isEmpty ? "Related" : title)) + " \(n)"; n += 1 }
+                tc.append(["id": partnerID, "name": name, "type": "relation", "db": own, "back": colID])
+            }
+            cols[i]["back"] = partnerID
+            // Fill the partner from the links already there.
+            for r in liveRows(own) {
+                for t in Self.relIDs((r["values"] as? [String: Any])?[colID]) { addBackLink(target, t, column: partnerID, link: r["id"] as? String ?? "", add: true) }
+            }
+        }
+        return cols.map { var c = $0; c.removeValue(forKey: "two-way"); return c }
+    }
+
+    /// Adds or removes `link` in row `rowID`'s relation column `column` (no change log: it's the
+    /// other half of a change that's already logged).
+    private func addBackLink(_ dbID: String, _ rowID: String, column: String, link: String, add: Bool) {
+        guard !link.isEmpty, let r = (try? db.query("SELECT vals FROM db_rows WHERE id = ? AND db_id = ? AND deleted IS NULL", [rowID, dbID]))?.first else { return }
+        var vals = Self.json(r["vals"]) as? [String: Any] ?? [:]
+        var ids = Self.relIDs(vals[column])
+        if add { if ids.contains(link) { return }; ids.append(link) } else { guard ids.contains(link) else { return }; ids.removeAll { $0 == link } }
+        if ids.isEmpty { vals.removeValue(forKey: column) } else { vals[column] = ids }
+        let now = Date().timeIntervalSince1970
+        try? db.run("UPDATE db_rows SET vals = ?, modified = ? WHERE id = ?", [Self.text(vals), now, rowID])
+        try? db.run("UPDATE dbs SET modified = ? WHERE id = ?", [now, dbID])
+    }
+
+    /// After a row's relation values change, its partners follow: rows newly linked link back, rows unlinked unlink.
+    func syncBackLinks(_ dbID: String, _ rowID: String, before: [String: Any], after: [String: Any]) {
+        for c in columnsOf(dbID) where c["type"] as? String == "relation" {
+            guard let id = c["id"] as? String, let back = c["back"] as? String, before[id] != nil || after[id] != nil else { continue }
+            let target = c["db"] as? String ?? dbID
+            let old = Set(Self.relIDs(before[id])), new = Set(Self.relIDs(after[id]))
+            for t in new.subtracting(old) { addBackLink(target, t, column: back, link: rowID, add: true) }
+            for t in old.subtracting(new) { addBackLink(target, t, column: back, link: rowID, add: false) }
+        }
+    }
+
+    // MARK: - Gallery previews
+
+    /// The first lines of text and the first image of a row's page (blocks first, then Markdown).
+    static func pagePreview(_ body: [String: Any]) -> [String: Any]? {
+        var image: String?
+        var lines: [String] = []
+        func inline(_ content: Any?) -> String {
+            guard let items = content as? [[String: Any]] else { return "" }
+            return items.map { c in
+                if let t = c["text"] as? String { return t }
+                if c["type"] as? String == "link" { return inline(c["content"]) }
+                return ""
+            }.joined()
+        }
+        func walk(_ blocks: [[String: Any]]) {
+            for b in blocks {
+                let type = b["type"] as? String ?? ""
+                if type == "image", image == nil, let url = (b["props"] as? [String: Any])?["url"] as? String, !url.isEmpty { image = url }
+                if lines.count < 4 {
+                    let text = inline(b["content"]).trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !text.isEmpty { lines.append(type == "checkListItem" ? "☐ " + text : type == "bulletListItem" ? "• " + text : text) }
+                }
+                walk(b["children"] as? [[String: Any]] ?? [])
+            }
+        }
+        if let blocks = body["blocks"] as? [[String: Any]], !blocks.isEmpty {
+            walk(blocks)
+        } else if let md = body["markdown"] as? String {
+            for raw in md.components(separatedBy: "\n") {
+                var line = raw.trimmingCharacters(in: .whitespaces)
+                if image == nil, let open = line.range(of: "!["), let mid = line.range(of: "](", range: open.upperBound..<line.endIndex),
+                   let close = line.range(of: ")", range: mid.upperBound..<line.endIndex) {
+                    image = String(line[mid.upperBound..<close.lowerBound])
+                    line.removeSubrange(open.lowerBound..<close.upperBound)
+                }
+                line = line.replacingOccurrences(of: "^(#{1,6}|>|[-*+]( \\[[ xX]\\])?|\\d+\\.)\\s+", with: "", options: .regularExpression)
+                if !line.isEmpty, lines.count < 4 { lines.append(line) }
+            }
+        }
+        let text = String(lines.joined(separator: "\n").prefix(280))
+        if text.isEmpty && image == nil { return nil }
+        var out: [String: Any] = ["text": text]
+        // A pasted data: image can be megabytes; cards don't need one that big on every reload.
+        if let image, !(image.hasPrefix("data:") && image.count > 400_000) { out["image"] = image }
+        return out
     }
 
     // MARK: - Change log
@@ -381,6 +538,7 @@ extension TaskStore {
                             [rid, dbID, Self.text(before?["values"] ?? [:]), before?["position"] as? Double ?? 0, now, now, by])
             }
             logChange(dbID, rid, by, "add", before: nil, after: before?["values"] ?? [:])
+            syncBackLinks(dbID, rid, before: [:], after: before?["values"] as? [String: Any] ?? [:])
         case ("add", let rid?):
             deleteRow(dbID, rid, by: by)
         case ("update", let rid?):

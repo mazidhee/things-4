@@ -6,15 +6,31 @@ export function Popover({ anchor, onClose, children, width }: { anchor: HTMLElem
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState<{ left: number; top: number }>({ left: -9999, top: -9999 })
 
+  // Follows its anchor: content that moves (a row added above, a cell that grows, a scroll, the
+  // window resizing, the menu's own size changing) moves the popover with it. Once it has opened
+  // on one side it stays there unless that side no longer fits, so it doesn't flicker.
   useLayoutEffect(() => {
-    const r = anchor.getBoundingClientRect()
-    const el = ref.current
-    const w = el?.offsetWidth ?? 240, h = el?.offsetHeight ?? 200
-    let left = Math.min(r.left, window.innerWidth - w - 8)
-    let top = r.bottom + 4
-    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 4)
-    left = Math.max(8, left)
-    setPos({ left, top })
+    let frame = 0, last = '', above: boolean | null = null
+    const place = () => {
+      const el = ref.current
+      const r = anchor.getBoundingClientRect()
+      const w = el?.offsetWidth ?? 240, h = el?.offsetHeight ?? 200
+      const key = `${r.left},${r.top},${r.bottom},${w},${h},${window.innerWidth},${window.innerHeight}`
+      if (key !== last) {
+        last = key
+        // An anchor that left the page (re-rendered away): stay where it was.
+        if (anchor.isConnected && (r.width || r.height)) {
+          const fitsBelow = r.bottom + 4 + h <= window.innerHeight - 8
+          if (above === null || (above === false && !fitsBelow) || (above && fitsBelow && r.top - h - 4 < 8)) above = !fitsBelow
+          const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8))
+          const top = above ? Math.max(8, r.top - h - 4) : r.bottom + 4
+          setPos(p => (p.left === left && p.top === top ? p : { left, top }))
+        }
+      }
+      frame = requestAnimationFrame(place)
+    }
+    place()
+    return () => cancelAnimationFrame(frame)
   }, [anchor])
 
   useEffect(() => {

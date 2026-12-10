@@ -29,6 +29,7 @@ final class WorkspaceViewController: NSViewController, WKScriptMessageHandler, W
         controller.addUserScript(WKUserScript(source: "window.__THINGS_NATIVE__ = true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController = controller
         config.setURLSchemeHandler(plainEmbed, forURLScheme: PlainEmbedSchemeHandler.scheme)
+        config.setURLSchemeHandler(FileSchemeHandler.shared, forURLScheme: FileSchemeHandler.scheme)
         config.preferences.setValue(true, forKey: "developerExtrasEnabled")
         let web = WorkspaceWebView(frame: NSRect(x: 0, y: 0, width: 1240, height: 800), configuration: config)
         web.navigationDelegate = self

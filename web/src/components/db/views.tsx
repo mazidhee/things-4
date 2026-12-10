@@ -201,11 +201,19 @@ function Card({ ctx, r, cls, onDown, compact, skip }: { ctx: Ctx; r: Row; cls: s
     <div className={`xdb-card ${cls}`} data-row={r.id} role="button" tabIndex={0}
       onMouseDownCapture={e => { if (!onControl(e)) { mine(e); onDown(e) } }}
       onClick={() => ctx.openRow(r.id)} onKeyDown={e => { if (e.key === 'Enter') ctx.openRow(r.id) }}>
-      {!compact && <div className="xdb-card-top">{r['has-page'] ? <span title="Has notes">▤</span> : null}</div>}
+      {!compact && <CardPreview r={r} />}
       <div className="xdb-card-title">{title(ctx, r) || <span className="muted">Untitled</span>}</div>
       <div className="xdb-card-props">{props.map(c => <PropView key={c.id} col={c} row={r} ctx={ctx} />)}</div>
     </div>
   )
+}
+
+/** The top of a gallery card: the row page's first image, or its first lines, as in Notion's "Page content" preview. */
+function CardPreview({ r }: { r: Row }) {
+  const p = r.preview
+  if (p?.image) return <div className="xdb-card-top img"><img src={p.image} alt="" loading="lazy" draggable={false} /></div>
+  if (p?.text) return <div className="xdb-card-top text"><div className="xdb-card-lines">{p.text.split('\n').map((l, i) => <p key={i}>{l}</p>)}</div></div>
+  return <div className="xdb-card-top">{r['has-page'] ? <span title="Has notes">▤</span> : null}</div>
 }
 
 export function BoardView({ ctx }: { ctx: Ctx }) {

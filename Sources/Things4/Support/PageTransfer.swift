@@ -31,7 +31,10 @@ enum PageTransfer {
             chooseSource(path: path, window: window) { url in
                 guard let url else { return reply(["action": action, "ok": false, "cancelled": true]) }
                 do {
-                    let r = try NotionImporter().run(url, section: object["section"] as? String ?? "private")
+                    // Into the page that's open (as its sub-pages), or at the top of the section.
+                    let parent = (object["parent"] as? String).flatMap { TaskStore.shared.doc($0)?.id }
+                    let section = parent.flatMap { TaskStore.shared.doc($0)?.section } ?? object["section"] as? String ?? "private"
+                    let r = try NotionImporter().run(url, section: section, parent: parent)
                     reply(["action": action, "ok": true, "page": r.top, "pages": r.pages, "databases": r.databases, "rows": r.rows])
                 } catch { reply(["action": action, "ok": false, "error": error.localizedDescription]) }
             }
@@ -73,7 +76,10 @@ final class PDFPrinter: NSObject, WKNavigationDelegate {
     private let width: CGFloat = 700
 
     func print(html: String, to url: URL, window: NSWindow?, done: @escaping (Bool, String?) -> Void) {
-        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: width, height: 1000), configuration: WKWebViewConfiguration())
+        let config = WKWebViewConfiguration()
+        // Images and files in the page are served from the database.
+        config.setURLSchemeHandler(FileSchemeHandler.shared, forURLScheme: FileSchemeHandler.scheme)
+        let web = WKWebView(frame: NSRect(x: 0, y: 0, width: width, height: 1000), configuration: config)
         web.navigationDelegate = self
         web.setValue(false, forKey: "drawsBackground")
         let holder = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: width, height: 1000), styleMask: [.borderless], backing: .buffered, defer: false)
@@ -191,7 +197,8 @@ struct NotionImporter {
     private let fm = FileManager.default
     private let store = TaskStore.shared
 
-    func run(_ source: URL, section: String) throws -> Result {
+    /// `parent`: the page the import goes inside (nil: the top of the section).
+    func run(_ source: URL, section: String, parent top: String? = nil) throws -> Result {
         let root = try unpack(source)
         var counts = Result(top: "", pages: 0, databases: 0, rows: 0)
         var made: [String: String] = [:]          // .md path → page id
@@ -211,7 +218,7 @@ struct NotionImporter {
                 let d = store.createDoc(title: title, parentID: parent, section: section)
                 made[item.standardizedFileURL.path] = d.id
                 pending.append((item, d.id)); counts.pages += 1
-                if parent == nil { tops.append(d.id) }
+                if parent == top { tops.append(d.id) }
                 let folder = dir.appendingPathComponent(Self.stem(item), isDirectory: true)
                 if fm.fileExists(atPath: folder.path) { try walk(folder, parent: d.id, owner: d.id) }
             }
@@ -229,7 +236,7 @@ struct NotionImporter {
                 try walk(item, parent: parent, owner: owner)
             }
         }
-        try walk(root, parent: nil, owner: nil)
+        try walk(root, parent: top, owner: nil)
 
         // Pass 2: databases (a page of their own when they were top-level / full-page).
         var rowFiles: [String: (db: String, row: String)] = [:]
@@ -238,7 +245,7 @@ struct NotionImporter {
             let title = Self.clean(stem)
             let pageID: String
             if let owner { pageID = owner } else {
-                let d = store.createDoc(title: title, parentID: nil, section: section)
+                let d = store.createDoc(title: title, parentID: top, section: section)
                 pageID = d.id; tops.append(d.id); counts.pages += 1
             }
             let table = Self.parseCSV((try? String(contentsOf: csv, encoding: .utf8)) ?? "")
@@ -284,7 +291,7 @@ struct NotionImporter {
 
         // Many top-level pages go inside one "Imported from Notion" page.
         if tops.count > 1 {
-            let box = store.createDoc(title: "Imported from Notion", parentID: nil, section: section, icon: "📥")
+            let box = store.createDoc(title: "Imported from Notion", parentID: top, section: section, icon: "📥")
             for (i, id) in tops.enumerated() { store.updateDoc(id, notify: false) { $0.parentID = box.id; $0.index = Double(i + 1) } }
             counts.top = box.id; counts.pages += 1
         } else {

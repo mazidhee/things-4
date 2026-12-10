@@ -204,6 +204,7 @@ export function ColumnMenu({ anchor, col, ctx, onClose }: { anchor: HTMLElement;
             <option value={db.id}>This database ({db.title || 'Untitled'})</option>
             {(dbs ?? []).filter(d => d.id !== db.id).map(d => <option key={d.id} value={d.id}>{d.title || 'Untitled'}</option>)}
           </select>
+          {!ctx.locked && <TwoWay col={col} ctx={ctx} put={put} />}
         </>)}
         {col.type === 'rollup' && (<>
           <div className="ph">Relation</div>
@@ -242,6 +243,22 @@ export function ColumnMenu({ anchor, col, ctx, onClose }: { anchor: HTMLElement;
         {!ctx.locked && cols.length > 1 && <><div className="sep" /><MenuItem onClick={() => { onClose(); ctx.setColumns(cols.filter(c => c.id !== col.id)) }}><i className="ti">🗑</i>Delete column</MenuItem></>}
       </div>
     </Popover>
+  )
+}
+
+/** Two-way relation, as in Notion: "Show on <other database>" adds a partner column there that
+ *  stays in step (link A to B here and B shows A there). */
+function TwoWay({ col, ctx, put }: { col: Column; ctx: Ctx; put: (c: Column) => void }) {
+  const self = (col.db ?? ctx.db.id) === ctx.db.id
+  const target = self ? ctx.db : ctx.related[col.db ?? '']
+  const partner = target?.columns.find(c => c.id === col.back)
+  const on = !!col.back
+  return (
+    <label className="xdb-twoway" title="Links made on either side show on both">
+      <input type="checkbox" checked={on} onChange={e => put({ ...col, 'two-way': e.target.checked })} />
+      <span>Two-way: show on {self ? 'this database too' : (target?.title || 'the other database')}
+        {on && partner && <em> as “{partner.name}”</em>}</span>
+    </label>
   )
 }
 

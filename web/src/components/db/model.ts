@@ -7,10 +7,13 @@ export interface Option { name: string; color: string }
 export interface Column {
   id: string; name: string; type: ColType; options?: Option[]; width?: number
   /** relation: the database it links to */ db?: string
+  /** relation: its partner column in that database (two-way relations) */ back?: string
+  /** sent to ask for (true) or drop (false) the partner column */ 'two-way'?: boolean
   /** rollup: relation column, column in the related database, function */ relation?: string; target?: string; fn?: RollupFn
   /** formula */ expr?: string
 }
-export interface Row { id: string; values: Record<string, unknown>; position: number; modified: number; 'modified-by'?: string; 'has-page'?: boolean }
+export interface Row { id: string; values: Record<string, unknown>; position: number; modified: number; 'modified-by'?: string; 'has-page'?: boolean
+  /** The row page's first lines and first image (gallery cards) */ preview?: { text: string; image?: string } }
 export type ViewType = 'table' | 'board' | 'calendar' | 'list' | 'gallery'
 export type Op = 'is' | 'is_not' | 'contains' | 'not_contains' | 'empty' | 'not_empty' | 'before' | 'after'
 export interface Rule { col: string; op: Op; value?: string }

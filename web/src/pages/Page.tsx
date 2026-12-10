@@ -8,6 +8,8 @@ import { fromMarkdown, toMarkdown } from '../editor/markdown'
 import { Backlinks, editorSlashItems, exportPDF, Outline, pageItems } from '../editor/PageExtras'
 import { threadStore } from '../editor/threads'
 import { attachColumnDrop, columnDropCursor, placeInColumns } from '../editor/columnDrop'
+import { uploadFile } from '../editor/files'
+import { PageProperties } from '../components/PageProperties'
 import '../styles/editor.css'
 import { Face } from '../components/Face'
 import { PERSONAS, PERSONA_ROLE } from '../lib/agents'
@@ -136,6 +138,7 @@ export function Page({ id }: { id: string }) {
   const [inBody, setInBody] = useState<{ ids: string[]; only: boolean } | null>(null)
   useEffect(() => setInBody(null), [id])
   const style = ((state.meta?.pageStyle as Record<string, PageStyle> | undefined) ?? {})[id] ?? {}
+  const [addingProp, setAddingProp] = useState(false)
 
   useEffect(() => {
     let live = true
@@ -165,12 +168,14 @@ export function Page({ id }: { id: string }) {
           <PageIcon icon={summary.icon} onPick={icon => patch({ icon })} />
           <div className="title-tools">
             <AddCoverButton coverKey={'page:' + id} />
+            {!style.locked && <button className="xadd-prop" onClick={() => setAddingProp(true)}>☰ Add property</button>}
           </div>
           <h1 className="title" contentEditable={!style.locked} suppressContentEditableWarning spellCheck={false} data-ph="Untitled"
             onBlur={e => { const v = e.currentTarget.textContent?.trim() ?? ''; if (v !== summary.title) patch({ title: v }) }}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); (e.currentTarget as HTMLElement).blur(); document.querySelector<HTMLElement>('.bn-editor')?.focus() } }}>
             {summary.title}
           </h1>
+          <PageProperties page={summary} locked={!!style.locked} adding={addingProp} onAdded={() => setAddingProp(false)} />
           <div className="muted page-meta" style={{ fontSize: 12.5, marginTop: 4 }}>Edited {ago(summary.modified)}{summary['modified-by'] ? ` by ${summary['modified-by']}` : ''}{style.locked ? ' · 🔒 Locked' : ''}<CommentsSummary /></div>
         </div>
         <PageEditor key={id + ':' + full.modified} page={full} locked={!!style.locked}
@@ -191,7 +196,7 @@ export function PageEditor({ page, locked, onSave, onDatabases }: {
   const { state, refresh, nav } = useWS()
   const dark = useDark(state.preferences.appearance)
   const timer = useRef<number | undefined>(undefined)
-  const editor = useCreateBlockNote({ schema, dropCursor: columnDropCursor as never }) as Editor
+  const editor = useCreateBlockNote({ schema, dropCursor: columnDropCursor as never, uploadFile }) as Editor
   const isPage = !onSave
   // Blocks read pages (titles, icons) and navigate outside React too.
   editorEnv.pages = state.pages

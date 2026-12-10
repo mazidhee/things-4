@@ -140,7 +140,7 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
     return () => window.removeEventListener('things:pick-you', pick)
   })
 
-  const newPage = async (section: 'work' | 'private', parent?: string) => {
+  const newPage = async (section: 'work' | 'private' | 'journal', parent?: string) => {
     const created = await api<{ id: string }>('POST', '/pages', { title: '', section, ...(parent ? { parent } : {}) })
     if (parent) setShut(s => ({ ...s, ['page:' + parent]: false }))
     refresh()
@@ -277,6 +277,7 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
           {row('tasks', <span className="ic-line"><Icon name="check" size={16} /></span>, 'Tasks')}
           {row('scratchpad', <span className="ic-line"><Icon name="text" size={16} /></span>, 'Scratchpad', { after: scratch ? <span className="cnt">{scratch}</span> : null })}
           {row('ideas', <span className="ic-line"><Icon name="bolt" size={16} /></span>, 'Ideas')}
+          {row('journal', <span className="ic-line"><Icon name="cal" size={16} /></span>, 'Journal')}
           <div className="si-gap" />
           {groupRows('personal')}
           {L.projects(state, null).filter(p => p.bucket !== 'someday').map(p => projectRow(p, 0))}
