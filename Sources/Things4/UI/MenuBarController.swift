@@ -1,13 +1,65 @@
 import AppKit
 
-/// The menu bar item: Today's count (or the focus countdown) and a popover
-/// with Today's to-dos and the timer controls.
+/// Who's working right now, from Things itself: to-dos in progress with an agent, and agents'
+/// open questions. Coding sessions count as Work; old "Plain" data is Dee.
+struct AgentActivity: Equatable {
+    var working: [String] = []   // oldest first; the last one is drawn in front
+    var waiting: [(persona: String, question: TaskComment, task: TaskItem)] = []
+
+    static func == (a: AgentActivity, b: AgentActivity) -> Bool {
+        a.working == b.working && a.waiting.map(\.question.id) == b.waiting.map(\.question.id)
+    }
+
+    static let engines: Set<String> = ["Claude Code", "Codex", "Copilot", "Gemini"]
+    static func persona(_ raw: String?) -> String? {
+        guard let name = Agents.canonical(raw) else { return nil }
+        return engines.contains(name) ? "Work" : name
+    }
+
+    static func now() -> AgentActivity {
+        let store = TaskStore.shared
+        var out = AgentActivity()
+        let busy = store.tasks.filter { $0.isOpen && !$0.isProject && $0.stage.rawValue == "progress" && $0.agent != nil }
+            .sorted { $0.modifiedAt < $1.modifiedAt }
+        for t in busy { if let p = persona(t.agent), !out.working.contains(p) { out.working.append(p) } }
+        for t in store.tasks where t.isOpen {
+            for q in store.openQuestions(t.id) where !q.isFromYou {
+                out.waiting.append((persona(q.author) ?? q.authorName, q, t))
+            }
+        }
+        out.waiting.sort { $0.question.created > $1.question.created }
+        return out
+    }
+}
+
+/// Faces from the workspace's own images (Resources/web/faces).
+enum AgentFaces {
+    private static var cache: [String: NSImage] = [:]
+    private static let files: [String: [String]] = ["Dee": ["plain"], "Plain": ["plain"], "Work": ["work", "codex"],
+                                                    "School": ["school", "gemini"], "Career": ["career", "copilot"]]
+    static func image(_ persona: String) -> NSImage? {
+        if let hit = cache[persona] { return hit }
+        let dir = Bundle.main.resourceURL?.appendingPathComponent("web/faces")
+        for name in files[persona] ?? [persona.lowercased()] {
+            if let url = dir?.appendingPathComponent(name + ".png"), let img = NSImage(contentsOf: url) { cache[persona] = img; return img }
+        }
+        return nil
+    }
+}
+
+/// The menu bar item. Quiet: the Things 4 mark. Working: the agent's face with three dancing
+/// dots (two agents overlap, newest in front). Waiting on you: the face held still with an
+/// amber dot. Just finished: a green tick for 10 seconds. A focus session shows its countdown.
 final class MenuBarController: NSObject, NSPopoverDelegate {
     static let shared = MenuBarController()
 
     private var item: NSStatusItem?
     private let popover = NSPopover()
     private let content = MenuBarListViewController()
+    private var activity = AgentActivity()
+    private var finishedUntil: Date?
+    private var animation: Timer?
+    private let started = Date()
 
     func start() {
         NotificationCenter.default.addObserver(self, selector: #selector(update), name: .storeDidChange, object: nil)
@@ -16,12 +68,14 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         popover.behavior = .transient
         popover.contentViewController = content
         popover.delegate = self
+        activity = AgentActivity.now()
         update()
     }
 
     @objc private func update() {
         guard Preferences.menuBarEnabled else {
             if let item { NSStatusBar.system.removeStatusItem(item); self.item = nil }
+            animation?.invalidate(); animation = nil
             return
         }
         if item == nil {
@@ -30,21 +84,102 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             item?.button?.action = #selector(toggle)
             item?.button?.imagePosition = .imageLeading
         }
+        let next = AgentActivity.now()
+        // An agent that just stopped working and finished something: a tick for 10 seconds.
+        let stopped = activity.working.filter { !next.working.contains($0) }
+        if !stopped.isEmpty, TaskStore.shared.tasks.contains(where: { $0.status == .completed && stopped.contains(AgentActivity.persona($0.agent) ?? "") && ($0.completedAt.map { Date().timeIntervalSince($0) < 120 } ?? false) }) {
+            finishedUntil = Date().addingTimeInterval(10)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10.1) { [weak self] in self?.redraw() }
+        }
+        activity = next
+        redraw()
+        if popover.isShown { content.reload() }
+    }
+
+    private func redraw() {
         guard let button = item?.button else { return }
         let timer = FocusTimer.shared
-        if timer.isRunning {
-            button.image = NSImage(systemSymbolName: timer.isPaused ? "pause.circle" : "timer", accessibilityDescription: "Focus timer")
-            button.image?.isTemplate = true
-            button.attributedTitle = NSAttributedString(string: " " + timer.remainingText,
-                                                        attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)])
-        } else {
-            let count = TaskStore.shared.todayBadgeCount
-            button.image = NSImage(systemSymbolName: "star.fill", accessibilityDescription: "Today")
-            button.image?.isTemplate = true
-            button.attributedTitle = NSAttributedString(string: count > 0 ? " \(count)" : "",
-                                                        attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)])
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .medium)
+        let moving = !activity.working.isEmpty
+        if moving, animation == nil {
+            animation = Timer.scheduledTimer(withTimeInterval: 1.0 / 20, repeats: true) { [weak self] _ in self?.drawIcon() }
+        } else if !moving {
+            animation?.invalidate(); animation = nil
         }
-        if popover.isShown { content.reload() }
+        if timer.isRunning {
+            button.attributedTitle = NSAttributedString(string: " " + timer.remainingText, attributes: [.font: font])
+        } else {
+            button.attributedTitle = NSAttributedString(string: "")
+        }
+        drawIcon()
+        let who = activity.working.isEmpty ? "" : activity.working.joined(separator: " and ") + (activity.working.count > 1 ? " are working" : " is working")
+        let waits = activity.waiting.isEmpty ? "" : "\(activity.waiting.count) waiting on you"
+        button.toolTip = [who, waits].filter { !$0.isEmpty }.joined(separator: " · ").nilIfEmpty ?? "Things 4"
+    }
+
+    private func drawIcon() {
+        guard let button = item?.button else { return }
+        let timer = FocusTimer.shared
+        let finished = (finishedUntil.map { $0 > Date() } ?? false)
+        if activity.working.isEmpty && activity.waiting.isEmpty && !finished {
+            let symbol = timer.isRunning ? (timer.isPaused ? "pause.circle" : "timer") : "checkmark.circle"
+            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Things 4")
+            button.image?.isTemplate = true
+            return
+        }
+        if finished && activity.working.isEmpty && activity.waiting.isEmpty {
+            let tick = NSImage(systemSymbolName: "checkmark.circle.fill", accessibilityDescription: "Finished")?
+                .withSymbolConfiguration(.init(paletteColors: [.white, NSColor.systemGreen]))
+            button.image = tick
+            button.image?.isTemplate = false
+            return
+        }
+        let faces = activity.working.isEmpty ? [activity.waiting[0].persona] : Array(activity.working.suffix(2))
+        let face: CGFloat = 16, overlap: CGFloat = 6
+        let facesWidth = face + CGFloat(faces.count - 1) * (face - overlap)
+        let tail: CGFloat = activity.working.isEmpty ? 0 : 15
+        let size = NSSize(width: facesWidth + tail + (activity.working.isEmpty ? 0 : 1), height: 18)
+        let t = Date().timeIntervalSince(started)
+        let image = NSImage(size: size, flipped: false) { _ in
+            for (n, persona) in faces.enumerated() {
+                let r = NSRect(x: CGFloat(n) * (face - overlap), y: 1, width: face, height: face)
+                if n > 0 {  // a ring separates overlapping faces
+                    NSColor.windowBackgroundColor.setFill(); NSBezierPath(ovalIn: r.insetBy(dx: -1, dy: -1)).fill()
+                }
+                NSGraphicsContext.saveGraphicsState()
+                NSBezierPath(ovalIn: r).addClip()
+                NSColor.white.setFill(); r.fill()
+                if let img = AgentFaces.image(persona) { img.draw(in: r) }
+                else {
+                    let s = NSAttributedString(string: String(persona.prefix(1)), attributes: [.font: NSFont.systemFont(ofSize: 10, weight: .semibold), .foregroundColor: NSColor.darkGray])
+                    s.draw(at: NSPoint(x: r.midX - s.size().width / 2, y: r.midY - s.size().height / 2))
+                }
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            if self.activity.working.isEmpty {
+                // Waiting on you: still, with an amber dot.
+                let dot = NSRect(x: facesWidth - 6, y: 11, width: 7, height: 7)
+                NSColor.windowBackgroundColor.setFill(); NSBezierPath(ovalIn: dot.insetBy(dx: -1, dy: -1)).fill()
+                NSColor.systemOrange.setFill(); NSBezierPath(ovalIn: dot).fill()
+            } else {
+                // Notion's dancing dots: yellow, red, blue; 2px, .5s alternate, staggered .2/.4/.6s.
+                let colors = [NSColor(srgbRed: 0.96, green: 0.76, blue: 0.20, alpha: 1), NSColor(srgbRed: 0.92, green: 0.34, blue: 0.34, alpha: 1),
+                              NSColor(srgbRed: 0.18, green: 0.50, blue: 0.93, alpha: 1)]
+                for (n, color) in colors.enumerated() {
+                    let phase = (t - 0.2 * Double(n + 1)).truncatingRemainder(dividingBy: 1.0)
+                    let lift = CGFloat(phase < 0.5 ? phase / 0.5 : (1 - phase) / 0.5) * 2
+                    color.setFill()
+                    NSBezierPath(ovalIn: NSRect(x: facesWidth + 3 + CGFloat(n) * 4.5, y: 6 + lift, width: 3, height: 3)).fill()
+                }
+                if !self.activity.waiting.isEmpty {
+                    NSColor.systemOrange.setFill()
+                    NSBezierPath(ovalIn: NSRect(x: facesWidth - 6, y: 11, width: 6, height: 6)).fill()
+                }
+            }
+            return true
+        }
+        image.isTemplate = false
+        button.image = image
     }
 
     @objc private func toggle() {
@@ -61,16 +196,21 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     func close() { popover.performClose(nil) }
 }
 
-final class MenuBarListViewController: NSViewController {
+private extension String { var nilIfEmpty: String? { isEmpty ? nil : self } }
+
+/// The popover: the few seconds between other apps. Now (Done / Not now), Waiting on you
+/// (Answer), a capture line ("@Work …" hands it over) and Open Things 4. No lists, no chat.
+final class MenuBarListViewController: NSViewController, NSTextFieldDelegate {
     private let stack = NSStackView()
     private let width: CGFloat = 340
+    private let capture = NSTextField()
 
     override func loadView() {
         let root = FlippedView(fill: Theme.window)
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 0
-        stack.edgeInsets = NSEdgeInsets(top: 12, left: 0, bottom: 10, right: 0)
+        stack.edgeInsets = NSEdgeInsets(top: 10, left: 0, bottom: 8, right: 0)
         stack.translatesAutoresizingMaskIntoConstraints = false
         root.addSubview(stack)
         NSLayoutConstraint.activate([
@@ -83,44 +223,90 @@ final class MenuBarListViewController: NSViewController {
         reload()
     }
 
+    /// What you're on: the focus session's to-do, else the first open to-do in Today.
+    private var nowTask: TaskItem? {
+        if let t = FocusTimer.shared.task, FocusTimer.shared.isRunning { return t }
+        return TaskStore.shared.tasks(in: .builtin(.today)).first { $0.isOpen }
+    }
+
     func reload() {
         guard isViewLoaded else { return }
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        let timer = FocusTimer.shared
-        if timer.isRunning { add(FocusPanel(), height: 118) ; add(divider(), height: 9) }
+        if FocusTimer.shared.isRunning { add(FocusPanel(), height: 118); add(divider(), height: 9) }
 
-        let header = FlippedView()
-        let icon = NSImageView(); icon.image = NSImage.symbol("things.today", size: 14, color: Theme.listColor(.today))
-        icon.frame = NSRect(x: 14, y: 6, width: 20, height: 20)
-        let title = NSTextField.label("Today", font: Fonts.bold(15), color: Theme.text)
-        title.frame = NSRect(x: 40, y: 7, width: 200, height: 20)
-        [icon, title].forEach(header.addSubview)
-        add(header, height: 32)
+        if let now = nowTask {
+            add(heading("Now"), height: 22)
+            let row = FlippedView()
+            let title = NSTextField.label(now.title, font: Fonts.medium(13.5), color: Theme.text)
+            title.lineBreakMode = .byTruncatingTail
+            title.frame = NSRect(x: 16, y: 4, width: width - 32, height: 18)
+            let done = button("Done", #selector(nowDone)); done.frame = NSRect(x: 14, y: 28, width: 64, height: 24)
+            let later = button("Not now", #selector(nowLater)); later.frame = NSRect(x: 84, y: 28, width: 80, height: 24)
+            [title, done, later].forEach(row.addSubview)
+            add(row, height: 58)
+            add(divider(), height: 9)
+        }
 
-        let tasks = TaskStore.shared.tasks(in: .builtin(.today))
-        if tasks.isEmpty {
-            let empty = NSTextField.label("Nothing left for today.", font: Fonts.regular(13), color: Theme.tertiary)
-            let host = FlippedView(); empty.frame = NSRect(x: 16, y: 6, width: 300, height: 18); host.addSubview(empty)
-            add(host, height: 30)
+        let waiting = AgentActivity.now().waiting
+        if !waiting.isEmpty {
+            add(heading("Waiting on you"), height: 22)
+            for (n, w) in waiting.prefix(5).enumerated() {
+                let row = FlippedView()
+                let face = NSImageView(); face.image = AgentFaces.image(w.persona); face.imageScaling = .scaleProportionallyUpOrDown
+                face.wantsLayer = true; face.layer?.cornerRadius = 8; face.layer?.masksToBounds = true
+                face.frame = NSRect(x: 16, y: 6, width: 16, height: 16)
+                let text = NSTextField.label(w.question.body.replacingOccurrences(of: "\n", with: " "), font: Fonts.regular(13), color: Theme.text)
+                text.lineBreakMode = .byTruncatingTail
+                text.toolTip = "\(w.persona) on “\(w.task.title)”: \(w.question.body)"
+                text.frame = NSRect(x: 40, y: 5, width: width - 40 - 84, height: 18)
+                let answer = button("Answer", #selector(answer(_:))); answer.tag = n
+                answer.frame = NSRect(x: width - 80, y: 2, width: 68, height: 24)
+                [face, text, answer].forEach(row.addSubview)
+                add(row, height: 28)
+            }
+            add(divider(), height: 9)
         }
-        for task in tasks.prefix(14) { add(MiniTaskRow(task: task), height: 30) }
-        if tasks.count > 14 {
-            let more = NSTextField.label("and \(tasks.count - 14) more…", font: Fonts.regular(12), color: Theme.tertiary)
-            let host = FlippedView(); more.frame = NSRect(x: 40, y: 4, width: 200, height: 16); host.addSubview(more)
-            add(host, height: 22)
-        }
+
+        let jot = FlippedView()
+        capture.placeholderString = "Jot something, or @Work…"
+        capture.font = Fonts.regular(13)
+        capture.bezelStyle = .roundedBezel
+        capture.focusRingType = .none
+        capture.delegate = self
+        capture.target = self
+        capture.action = #selector(captureLine)
+        capture.frame = NSRect(x: 14, y: 4, width: width - 28 - 56, height: 24)
+        let hint = NSTextField.label("⌃Space", font: Fonts.regular(11.5), color: Theme.tertiary)
+        hint.toolTip = "Quick Entry from anywhere"
+        hint.frame = NSRect(x: width - 62, y: 8, width: 52, height: 16)
+        [capture, hint].forEach(jot.addSubview)
+        add(jot, height: 32)
         add(divider(), height: 9)
+
         let footer = FlippedView()
-        let newButton = FlatButton(title: "New To-Do", symbol: "plus", color: Theme.accent, fontSize: 12.5)
-        newButton.target = self; newButton.action = #selector(newTodo)
-        newButton.frame = NSRect(x: 12, y: 4, width: 110, height: 22)
-        let open = FlatButton(title: "Open Things 4", symbol: nil, color: Theme.secondary, fontSize: 12.5)
+        let open = FlatButton(title: "Open Things 4 ›", symbol: nil, color: Theme.secondary, fontSize: 12.5)
         open.target = self; open.action = #selector(openApp)
-        open.frame = NSRect(x: width - 122, y: 4, width: 110, height: 22)
-        [newButton, open].forEach(footer.addSubview)
-        add(footer, height: 30)
+        open.frame = NSRect(x: 12, y: 2, width: 130, height: 22)
+        footer.addSubview(open)
+        add(footer, height: 26)
         view.layoutSubtreeIfNeeded()
         preferredContentSize = NSSize(width: width, height: stack.fittingSize.height)
+    }
+
+    private func heading(_ text: String) -> NSView {
+        let host = FlippedView()
+        let l = NSTextField.label(text, font: Fonts.medium(11.5), color: Theme.tertiary)
+        l.frame = NSRect(x: 16, y: 3, width: 200, height: 16)
+        host.addSubview(l)
+        return host
+    }
+
+    private func button(_ title: String, _ action: Selector) -> NSButton {
+        let b = NSButton(title: title, target: self, action: action)
+        b.bezelStyle = .rounded
+        b.controlSize = .small
+        b.font = Fonts.medium(11.5)
+        return b
     }
 
     private func add(_ view: NSView, height: CGFloat) {
@@ -138,9 +324,46 @@ final class MenuBarListViewController: NSViewController {
         return host
     }
 
-    @objc private func newTodo() {
+    @objc private func nowDone() {
+        guard let t = nowTask else { return }
+        if FocusTimer.shared.isRunning, FocusTimer.shared.task?.id == t.id { FocusTimer.shared.completeTask() }
+        else { TaskStore.shared.toggleCompletion(t.id) }
+    }
+
+    /// Not now: off today, to tomorrow (Dee re-plans around it).
+    @objc private func nowLater() {
+        guard let t = nowTask else { return }
+        if FocusTimer.shared.isRunning, FocusTimer.shared.task?.id == t.id { FocusTimer.shared.stop() }
+        _ = try? ThingsAPI.update(["id": t.id, "when": "tomorrow"])
+    }
+
+    @objc private func answer(_ sender: NSButton) {
+        let waiting = AgentActivity.now().waiting
+        guard sender.tag < waiting.count else { return }
+        let id = waiting[sender.tag].task.id
         MenuBarController.shared.close()
-        QuickEntryWindowController.shared.show()
+        MainWindowController.shared.showWindow(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        NotificationCenter.default.post(name: .openTask, object: id)
+    }
+
+    /// One line to the Inbox; "@Work fix the alerts" hands it to Work.
+    @objc private func captureLine() {
+        var text = capture.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        var agent: String?
+        if text.hasPrefix("@"), let space = text.firstIndex(of: " ") {
+            let name = String(text[text.index(after: text.startIndex)..<space])
+            if let who = Agents.canonical(name), Agents.builtin.contains(where: { $0.name == who }) {
+                agent = who
+                text = String(text[space...]).trimmingCharacters(in: .whitespaces)
+            }
+        }
+        guard !text.isEmpty else { return }
+        let made = TaskStore.shared.createTask(title: text)
+        if let agent { TaskStore.shared.setAgent(made.id, agent) }
+        capture.stringValue = ""
+        MenuBarController.shared.close()
     }
 
     @objc private func openApp() {
