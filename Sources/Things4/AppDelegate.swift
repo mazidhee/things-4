@@ -1,4 +1,5 @@
 import AppKit
+import Security
 import UserNotifications
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
@@ -27,9 +28,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if !CommandLine.arguments.contains(where: { $0.hasPrefix("--") }) { RemindersSync.shared.start() }
         // Plain's engine runs while Things 4 is open, so the brief, alerts and planning keep going.
         if !CommandLine.arguments.contains(where: { $0.hasPrefix("--") }) {
-            MainWindowController.shared.workspace.plainEmbed.launchPlainIfNeeded()
             // Plain's Mac engine runs as Things 4's child, so its privacy permissions are Things 4's.
             EngineSupervisor.shared.start()
+            // Then Dee's agent server (falls back to PlainEngine when it isn't installed).
+            MainWindowController.shared.workspace.plainEmbed.launchPlainIfNeeded()
         }
         if !CommandLine.arguments.contains(where: { $0.hasPrefix("--") }) || ProcessInfo.processInfo.environment["THINGS4_API_PORT"] != nil {
             APIServer.shared.refresh()
@@ -124,6 +126,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         updateBadge()
         if CommandLine.arguments.contains("--uitest") { UITest.run() }
 
+        if CommandLine.arguments.contains("--server-test") {
+            // Test hook: Dee's agent server on a throwaway profile (THINGS4_SERVER_ROOT, NOD_DATA_ROOT,
+            // NOD_CONNECT_FILE), with a key passed directly instead of the keychain.
+            let s = ServerSupervisor.shared
+            var bytes = [UInt8](repeating: 0, count: 32); _ = SecRandomCopyBytes(kSecRandomDefault, 32, &bytes)
+            s.testKey = Data(bytes).base64EncodedString()
+            let connect = ProcessInfo.processInfo.environment["NOD_CONNECT_FILE"] ?? ""
+            print("installed: \(s.isInstalled)"); fflush(stdout)
+            s.ensureStarted()
+            print("started: pid=\(s.pid) problem=\(s.lastProblem ?? "none")"); fflush(stdout)
+            let began = Date()
+            func poll() {
+                if FileManager.default.fileExists(atPath: connect) {
+                    print(String(format: "ready: connect.json after %.1fs", Date().timeIntervalSince(began))); fflush(stdout)
+                    let child = s.pid
+                    s.stop()
+                    print("after stop: process gone=\(kill(child, 0) != 0) connect.json gone=\(!FileManager.default.fileExists(atPath: connect))"); fflush(stdout)
+                    exit(0)
+                }
+                if Date().timeIntervalSince(began) > 60 { print("FAIL: not ready in 60s; running=\(s.isRunning)"); s.stop(); exit(1) }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: poll)
+            }
+            poll()
+            return
+        }
         if CommandLine.arguments.contains("--engine-test") {
             // Test hook: the engine supervisor, with THINGS4_ENGINE_PATH pointing at a stand-in.
             let e = EngineSupervisor.shared
@@ -340,6 +367,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        ServerSupervisor.shared.stop()
         EngineSupervisor.shared.stop()
     }
 

@@ -95,10 +95,25 @@ PLIST
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(date +%Y%m%d%H%M)" "$APP_BUNDLE/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${THINGS4_VERSION:-1.8}" "$APP_BUNDLE/Contents/Info.plist"
 
-echo "==> Signing (ad hoc)"
-# Pin the designated requirement to the bundle ID: the default ad-hoc requirement is the
-# build's cdhash, so macOS forgot the Calendar permission after every rebuild.
-codesign --force --deep --sign - -r='designated => identifier "com.tanay.things4"' "$APP_BUNDLE"
+# Sign with the local "Plain Local Signing" certificate when it's there (it lives in its own
+# keychain). A stable certificate keeps Things 4 the same
+# app to macOS across rebuilds, so Keychain "Always Allow" and privacy permissions stick.
+# No hardened runtime: it would block Apple Events (Ghostty, Calendar) without entitlements.
+SIGN_KEYCHAIN="$HOME/Library/Keychains/plain-signing.keychain-db"
+if [ -f "$SIGN_KEYCHAIN" ] && security find-certificate -c "Plain Local Signing" "$SIGN_KEYCHAIN" >/dev/null 2>&1; then
+    echo "==> Signing (Plain Local Signing)"
+    # The keychain's password stays out of the repo: a private file, or THINGS4_SIGNING_PASSWORD.
+    PASS_FILE="$HOME/Library/Application Support/Things4/signing-password"
+    SIGN_PASS="${THINGS4_SIGNING_PASSWORD:-$( [ -f "$PASS_FILE" ] && cat "$PASS_FILE" )}"
+    [ -n "$SIGN_PASS" ] && security unlock-keychain -p "$SIGN_PASS" "$SIGN_KEYCHAIN" >/dev/null 2>&1 || true
+    codesign --force --deep --keychain "$SIGN_KEYCHAIN" --sign "Plain Local Signing" \
+        -r='designated => identifier "com.tanay.things4" and certificate leaf[subject.CN] = "Plain Local Signing"' "$APP_BUNDLE"
+else
+    echo "==> Signing (ad hoc)"
+    # Pin the designated requirement to the bundle ID: the default ad-hoc requirement is the
+    # build's cdhash, so macOS forgot the Calendar permission after every rebuild.
+    codesign --force --deep --sign - -r='designated => identifier "com.tanay.things4"' "$APP_BUNDLE"
+fi
 
 echo
 echo "Built: $APP_BUNDLE"

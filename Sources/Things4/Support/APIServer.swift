@@ -262,6 +262,11 @@ final class APIServer {
             case ("DELETE", "meetings", 2):
                 TaskStore.shared.deleteMeeting(parts[1])
                 return .ok(["ok": true])
+            case ("GET", "server", 1):
+                return .ok(ServerSupervisor.shared.status)
+            case ("POST", "server", 2) where parts[1] == "retry":
+                ServerSupervisor.shared.retry()
+                return .ok(ServerSupervisor.shared.status)
             case ("GET", "engine", 1):
                 return .ok(EngineSupervisor.shared.status)
             case ("POST", "engine", 2) where parts[1] == "retry":

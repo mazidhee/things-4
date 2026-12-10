@@ -43,6 +43,14 @@ final class PlainEmbedSchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDat
 
     func launchPlainIfNeeded(visible: Bool = false) {
         guard Self.readConnect() == nil else { return }
+        // Things 4 runs the agent server itself once it's installed; PlainEngine is the fallback.
+        if ServerSupervisor.shared.ensureStarted() { return }
+        launchLegacyEngine()
+    }
+
+    /// PlainEngine.app (or an older Plain.app), for when Things 4's own server isn't installed.
+    func launchLegacyEngine() {
+        guard Self.readConnect() == nil else { return }
         // A start takes a few seconds (it unlocks Plain's keys); never interrupt one in progress.
         if let at = launchedAt, Date().timeIntervalSince(at) < 30 { return }
         launchedAt = Date()
@@ -71,7 +79,8 @@ final class PlainEmbedSchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDat
         resolve(attempt: 0, visible: retry) { [weak self] connect in
             guard let self else { return }
             guard let connect else {
-                let body = Data((Self.engineInstalled || Self.legacyPlainInstalled ? Self.offlinePage : Self.notInstalledPage).utf8)
+                let body = Data((ServerSupervisor.shared.isRunning ? Self.startingPage
+                    : Self.engineInstalled || Self.legacyPlainInstalled || ServerSupervisor.shared.isInstalled ? Self.offlinePage : Self.notInstalledPage).utf8)
                 urlSchemeTask.didReceive(HTTPURLResponse(url: url, statusCode: 503, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "text/html; charset=utf-8"])!)
                 urlSchemeTask.didReceive(body)
                 urlSchemeTask.didFinish()
@@ -196,6 +205,13 @@ final class PlainEmbedSchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDat
         guard let schemeTask = live.removeValue(forKey: task.taskIdentifier) else { return }
         if let error, (error as NSError).code != NSURLErrorCancelled { schemeTask.didFailWithError(error) } else { schemeTask.didFinish() }
     }
+
+    /// The server is up but not ready yet (it opens its database first): retry shortly.
+    private static let startingPage = """
+    <!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="2">
+    <body style="font:14px -apple-system;color:#888;display:grid;place-items:center;height:90vh;margin:0;background:transparent">
+    <div>Agents are starting…</div></body>
+    """
 
     private static var legacyPlainInstalled: Bool {
         NSWorkspace.shared.urlForApplication(withBundleIdentifier: "local.rakazo.desktop") != nil
