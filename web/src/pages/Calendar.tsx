@@ -9,7 +9,8 @@ import { Popover, usePop } from '../components/Popover'
 
 // The Calendar page (design v1, screens 7–8): Week by default, Day and Month; meetings, classes,
 // Dee's plan and timed to-dos on one grid. Dee's proposals are outlined until you accept them.
-// The rail: a mini month, the calendars to show, and to-dos not yet given a time (drag them in).
+// The rail: a mini month, what's next today and how the day is filling up, to-dos not yet given a time
+// (drag them in), and the calendars to show tucked into one button at the bottom.
 
 type View = 'day' | 'week' | 'month'
 interface Block { id: string; day: string; kind: string; title: string; start: string; end: string; reason: string; state: 'proposed' | 'accepted' | 'dropped'; conflict?: string; link?: string; proposal: string }
@@ -191,21 +192,18 @@ export function CalendarPage() {
 
       <aside className="xcal-rail">
         <MiniMonth anchor={anchor} onPick={d => setAnchor(d)} />
-        <div className="rh">Calendars</div>
-        {cals.length ? cals.map(c => (
-          <label key={c.id} className="calrow">
-            <input type="checkbox" checked={c.shown} onChange={async e => { setCals(await api<Cal[]>('PATCH', `/calendars/${encodeURIComponent(c.id)}`, { shown: e.target.checked })); load() }} />
-            <i style={{ background: c.color }} /><span>{c.title}</span>
-          </label>
-        )) : <div className="muted small">{state.preferences ? 'Turn on calendars in Settings › Calendar.' : ''}</div>}
-        <div className="calrow static"><i className="dee" /><span>Dee’s plan</span></div>
+        <TodayRail tasks={state.tasks} openPeek={openPeek} />
         <div className="rh">Not scheduled<span>{unscheduled.length}</span></div>
-        <div className="muted small" style={{ marginBottom: 6 }}>Today’s to-dos without a time. Drag one onto the calendar.</div>
+        {unscheduled.length ? <div className="muted small" style={{ marginBottom: 6 }}>Drag one onto the calendar to give it a time.</div>
+          : <div className="muted small">Every to-do for today has a time.</div>}
         {unscheduled.map((t: Task) => (
           <div key={t.id} className="uns" draggable onDragStart={e => e.dataTransfer.setData('text/x-things-task', t.id)} onClick={() => openPeek(t.id)}>
             <span className="grip">⋮⋮</span><span className="t">{t.title}</span>{t.estimate_minutes ? <span className="m">{t.estimate_minutes}m</span> : null}
           </div>
         ))}
+        <span className="grow" />
+        <CalendarsButton cals={cals} hint={state.preferences ? 'Turn on calendars in Settings › Calendar.' : ''}
+          onToggle={async (c, shown) => { setCals(await api<Cal[]>('PATCH', `/calendars/${encodeURIComponent(c.id)}`, { shown })); load() }} />
       </aside>
     </div>
   )
@@ -278,4 +276,76 @@ function MiniMonth({ anchor, onPick }: { anchor: Date; onPick: (d: Date) => void
       </div>
     </div>
   )
+}
+
+/** What's next today and how full the day is: meetings, Dee's plan and timed to-dos, against the free time left. */
+function TodayRail({ tasks, openPeek }: { tasks: Task[]; openPeek: (id: string) => void }) {
+  const [evs, setEvs] = useState<CalendarEvent[]>([])
+  const [plan, setPlan] = useState<Block[]>([])
+  const [now, setNow] = useState(() => new Date())
+  const day = dayString(startOfToday())
+  useEffect(() => {
+    api<CalendarEvent[]>('GET', `/events?from=${day}&to=${day}`).then(setEvs, () => setEvs([]))
+    api<{ proposal: Proposal | null }>('GET', `/plain/api/mac/plan?day=${day}`)
+      .then(r => setPlan((r.proposal?.blocks ?? []).filter(b => b.day === day && b.state !== 'dropped').map(b => ({ ...b, proposal: r.proposal!.id }))), () => setPlan([]))
+    const t = window.setInterval(() => setNow(new Date()), 60_000)
+    return () => window.clearInterval(t)
+  }, [day])
+  const nowM = now.getHours() * 60 + now.getMinutes()
+  type Item = { key: string; title: string; s: number; e: number; kind: 'meet' | 'plan' | 'todo'; color?: string; proposed?: boolean; onClick?: () => void }
+  const items: Item[] = [
+    ...evs.filter(e => !e['all-day'] && dayString(new Date(e.start)) === day).map(e => ({ key: 'e' + e.id, title: e.title, s: isoMins(e.start), e: Math.max(isoMins(e.start) + 15, isoMins(e.end)), kind: 'meet' as const, color: e.color })),
+    ...plan.map(b => ({ key: 'b' + b.id, title: b.title, s: mins(b.start), e: Math.max(mins(b.start) + 15, mins(b.end)), kind: 'plan' as const, proposed: b.state === 'proposed' })),
+    ...tasks.filter(t => t.status === 'open' && t.reminder?.slice(0, 10) === day).map(t => ({ key: 't' + t.id, title: t.title, s: isoMins(t.reminder!), e: isoMins(t.reminder!) + Math.max(20, t.estimate_minutes ?? 30), kind: 'todo' as const, onClick: () => openPeek(t.id) }))
+  ].sort((a, b) => a.s - b.s)
+  const next = items.filter(i => i.e > nowM).slice(0, 4)
+  // The rest of the waking day (until 10 PM), split into what's booked and what's free.
+  const endDay = 22 * 60, from = Math.min(Math.max(nowM, 8 * 60), endDay)
+  const left = (k: Item['kind']) => items.filter(i => i.kind === k).reduce((n, i) => n + Math.max(0, Math.min(i.e, endDay) - Math.max(i.s, from)), 0)
+  const meet = left('meet'), planned = left('plan') + left('todo'), free = Math.max(0, endDay - from - meet - planned), total = Math.max(1, meet + planned + free)
+  const until = (i: Item) => i.s <= nowM ? `now · until ${clock(i.e)}` : i.s - nowM < 60 ? `in ${i.s - nowM} min` : clock(i.s)
+  const h = (m: number) => m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ''}` : `${m}m`
+  return (<>
+    <div className="rh">Up next</div>
+    {next.length ? next.map((i, n) => (
+      <button key={i.key} className={`xnext ${n === 0 ? 'first' : ''} k-${i.kind} ${i.proposed ? 'proposed' : ''}`} style={i.color ? { ['--c' as string]: i.color } : undefined} onClick={i.onClick}>
+        <i /><span className="t">{i.title}</span><span className="w">{until(i)}</span>
+      </button>
+    )) : <div className="muted small">{from >= endDay ? 'That’s the day done.' : `Nothing else today. You’re free until 10 PM.`}</div>}
+    {from < endDay && (<>
+      <div className="rh">Rest of today<span>{h(free)} free</span></div>
+      <div className="xday-bar">
+        {meet > 0 && <i className="meet" style={{ flexGrow: meet / total }} title={`Meetings ${h(meet)}`} />}
+        {planned > 0 && <i className="plan" style={{ flexGrow: planned / total }} title={`Planned ${h(planned)}`} />}
+        <i className="free" style={{ flexGrow: free / total }} title={`Free ${h(free)}`} />
+      </div>
+      <div className="xday-key"><span><i className="meet" />Meetings {h(meet)}</span><span><i className="plan" />Planned {h(planned)}</span></div>
+    </>)}
+  </>)
+}
+const clock = (m: number) => { const h = Math.floor(m / 60) % 24, mm = m % 60; return `${h % 12 || 12}:${String(mm).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` }
+
+/** The calendars to show, behind one button: a row of their colours and how many are on. */
+function CalendarsButton({ cals, hint, onToggle }: { cals: Cal[]; hint: string; onToggle: (c: Cal, shown: boolean) => void }) {
+  const [anchor, open, close] = usePop()
+  const on = cals.filter(c => c.shown)
+  return (<>
+    <button className="xcals-btn" onClick={e => open(e.currentTarget)}>
+      <span className="dots">{on.slice(0, 5).map(c => <i key={c.id} style={{ background: c.color }} />)}</span>
+      <span>Calendars</span><span className="n">{cals.length ? `${on.length} of ${cals.length}` : 'none'}</span>
+    </button>
+    {anchor && (
+      <Popover anchor={anchor} onClose={close} width={260}>
+        <div className="xcals-pop">
+          {cals.length ? cals.map(c => (
+            <label key={c.id} className="calrow">
+              <input type="checkbox" checked={c.shown} onChange={e => onToggle(c, e.target.checked)} />
+              <i style={{ background: c.color }} /><span>{c.title}</span><span className="acct">{c.account}</span>
+            </label>
+          )) : <div className="muted small">{hint}</div>}
+          <div className="calrow static"><i className="dee" /><span>Dee’s plan, outlined until you accept</span></div>
+        </div>
+      </Popover>
+    )}
+  </>)
 }

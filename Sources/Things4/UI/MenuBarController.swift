@@ -47,7 +47,7 @@ enum AgentFaces {
     }
 }
 
-/// The menu bar item. Quiet: the Things 4 mark. Working: the agent's face with three dancing
+/// The menu bar item. Quiet: the Paper Cube 4 mark. Working: the agent's face with three dancing
 /// dots (two agents overlap, newest in front). Waiting on you: the face held still with an
 /// amber dot. Just finished: a green tick for 10 seconds. A focus session shows its countdown.
 final class MenuBarController: NSObject, NSPopoverDelegate {
@@ -122,8 +122,11 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         let timer = FocusTimer.shared
         let finished = (finishedUntil.map { $0 > Date() } ?? false)
         if activity.working.isEmpty && activity.waiting.isEmpty && !finished {
-            let symbol = timer.isRunning ? (timer.isPaused ? "pause.circle" : "timer") : "checkmark.circle"
-            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Things 4")
+            if timer.isRunning {
+                button.image = NSImage(systemSymbolName: timer.isPaused ? "pause.circle" : "timer", accessibilityDescription: "Things 4")
+            } else {
+                button.image = Self.cubeMark
+            }
             button.image?.isTemplate = true
             return
         }
@@ -181,6 +184,32 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         image.isTemplate = false
         button.image = image
     }
+
+    /// The Paper Cube 4 from the app icon, as a menu bar template (drawn from AppIcon.svg's cube, 436 units → 15pt).
+    static let cubeMark: NSImage = {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
+            let k: CGFloat = 15 / 436
+            func p(_ x: CGFloat, _ y: CGFloat) -> NSPoint { NSPoint(x: (x - 300) * k + 1.5, y: (y - 296) * k + 1.5) }
+            func poly(_ pts: [(CGFloat, CGFloat)]) -> NSBezierPath {
+                let path = NSBezierPath(); path.move(to: p(pts[0].0, pts[0].1))
+                for q in pts.dropFirst() { path.line(to: p(q.0, q.1)) }
+                path.close(); path.lineJoinStyle = .round; path.lineWidth = 1.3; return path
+            }
+            NSColor.black.setStroke(); NSColor.black.setFill()
+            let side = poly([(660, 372), (736, 296), (736, 656), (660, 732)]); side.fill(); side.stroke()
+            let top = poly([(300, 372), (376, 296), (736, 296), (660, 372)])
+            NSColor.black.withAlphaComponent(0.45).setFill(); top.fill(); NSColor.black.setFill(); top.stroke()
+            poly([(300, 372), (660, 372), (660, 732), (300, 732)]).stroke()
+            // The 4: an upright, a crossbar and the diagonal, with the counter cut out.
+            let four = poly([(520, 432), (584, 432), (584, 592), (628, 592), (628, 640), (584, 640), (584, 700), (520, 700), (520, 640), (372, 640), (372, 598)])
+            let hole = poly([(520, 508), (520, 592), (438, 592)])
+            four.append(hole); four.windingRule = .evenOdd; four.fill()
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = "Things 4"
+        return image
+    }()
 
     @objc private func toggle() {
         guard let button = item?.button else { return }

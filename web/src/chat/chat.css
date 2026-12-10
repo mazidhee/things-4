@@ -276,7 +276,10 @@ div.xc-tab-frame{height:auto;min-height:0;display:block;border-radius:0;box-shad
 @keyframes xdotdance{0%{transform:translateY(0)}to{transform:translateY(2px)}}
 @media (prefers-reduced-motion:reduce){.xm-shimmer>.m,.xm-shimmer>.m>.c,.loading-dots i{animation:none}}
 /* Notion's squiggle sits at 30% beside the words, in the text colour. */
-.xsquiggle{flex:none;opacity:.3;color:var(--fg);display:block}
+.xsquiggle{flex:none;opacity:.3;color:var(--fg);display:block;overflow:hidden;position:relative;-webkit-mask-image:linear-gradient(to right,transparent,#000 40%,#000 78%,transparent);mask-image:linear-gradient(to right,transparent,#000 40%,#000 78%,transparent)}
+.xsquiggle>svg{position:absolute;left:0;top:0;will-change:transform;animation:xsquig 2.4s linear infinite}
+@keyframes xsquig{from{transform:translate3d(0,0,0)}to{transform:translate3d(-31.366px,0,0)}}
+@media (prefers-reduced-motion:reduce){.xsquiggle>svg{animation:none}}
 
 /* ---------- The docked question (design v2): replaces the composer while it's open ---------- */
 .xm-waiting{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--fg3)}

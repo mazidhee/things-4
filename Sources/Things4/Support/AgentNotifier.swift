@@ -26,8 +26,13 @@ enum AgentNotifier {
 
     /// The agent named at the start of the title ("Work is asking" → Work).
     private static func faceAttachment(for title: String) -> UNNotificationAttachment? {
-        guard let agent = Array(faces.keys).first(where: { title.hasPrefix($0) }),
-              let dir = Bundle.main.resourceURL?.appendingPathComponent("web/faces") else { return nil }
+        guard let agent = Array(faces.keys).first(where: { title.hasPrefix($0) }) else { return nil }
+        return faceAttachment(forAgent: agent)
+    }
+
+    /// A copy of the agent's face for a notification (Dee, Work, School, Career).
+    static func faceAttachment(forAgent agent: String) -> UNNotificationAttachment? {
+        guard Bundle.main.bundleIdentifier != nil, let dir = Bundle.main.resourceURL?.appendingPathComponent("web/faces") else { return nil }
         let candidates = [faces[agent], fallbackFaces[agent]].compactMap { $0 }.map { dir.appendingPathComponent($0 + ".png") }
         guard let source = candidates.first(where: { FileManager.default.fileExists(atPath: $0.path) }) else { return nil }
         // The system takes the file, so hand it a copy.

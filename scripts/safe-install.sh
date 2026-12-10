@@ -41,6 +41,13 @@ osascript -e 'quit app "Things 4"' >/dev/null 2>&1
 for _ in $(seq 1 40); do pgrep -f "MacOS/Things4$|headless/serve.mjs" >/dev/null || break; sleep 1; done
 rm -rf "/Applications/Things 4.app" && cp -R "build/Things 4.app" /Applications/ || { echo "Copy failed."; exit 1; }
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "/Applications/Things 4.app"
+# Notification Center and the Dock cache the icon by bundle id: forget stale copies (the DMG stage, an old
+# mounted DMG) and re-read the installed one, so notifications show the current icon, not an old one.
+LSR=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+$LSR -dump 2>/dev/null | awk '/^path:/{sub(/^path: +/,""); sub(/ \(0x[0-9a-f]+\)$/,""); p=$0} /identifier: +com.tanay.things4$/{print p}' | sort -u |
+  while IFS= read -r copy; do [ "$copy" != "/Applications/Things 4.app" ] && $LSR -u "$copy" 2>/dev/null; done
+$LSR -f "/Applications/Things 4.app"
+killall usernoted NotificationCenter 2>/dev/null || true
 open "/Applications/Things 4.app"
 for _ in $(seq 1 90); do
   [ -f "$HOME/Library/Application Support/Plain/connect.json" ] && pgrep -f "headless/serve.mjs" >/dev/null && pgrep -f "Things4/Engine/Wren" >/dev/null && break

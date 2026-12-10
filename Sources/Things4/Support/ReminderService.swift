@@ -88,6 +88,10 @@ final class ReminderService: NSObject, UNUserNotificationCenterDelegate {
                 content.sound = .default
                 content.categoryIdentifier = Self.category
                 content.userInfo = ["taskID": task.id]
+                // An agent's to-do carries its face, like the agents' own messages.
+                if let persona = AgentActivity.persona(task.agent), let face = AgentNotifier.faceAttachment(forAgent: persona) {
+                    content.subtitle = "\(persona)’s to-do"; content.attachments = [face]
+                }
                 let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
                 let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
                 center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
