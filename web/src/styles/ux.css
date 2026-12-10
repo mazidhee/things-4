@@ -67,3 +67,11 @@
 .xkeys-body h4{margin:0 0 4px;font-size:12px;font-weight:500;color:var(--fg3)}
 .xkeys-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:5px 0;font-size:13.5px;border-bottom:1px solid var(--line)}
 .xkeys-row span{color:var(--fg)}
+
+/* Upcoming: an empty day is one quiet line */
+.up-empty .tg-h{border-bottom-color:transparent;padding-bottom:2px;margin:12px 0 0;font-weight:500;color:var(--fg2)}
+.up-empty .tg-h .num{opacity:.55}
+.up-none{font-size:13px;font-weight:400;color:var(--fg3);margin-left:10px}
+.up-add{margin-left:auto;width:24px;height:24px;border-radius:5px;color:var(--fg3);font-size:16px;opacity:0;transition:opacity .12s}
+.up-empty:hover .up-add{opacity:1}
+.up-add:hover{background:var(--hover);color:var(--fg)}

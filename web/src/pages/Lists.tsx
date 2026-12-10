@@ -67,15 +67,19 @@ export function Inbox() {
           verb={c.kind === 'question' ? (c.answered ? 'asked' : 'asked you on') : c.kind === 'update' ? 'updated' : 'commented on'}
           task={task!} text={c.text} when={c.created} ask={c.kind === 'question' && !c.answered} unread={unread} />
       })),
-    ...chats.map(m => ({
-      key: m.id, created: m.created, question: m.asking,
+    // One card per agent: its latest message, with how many came before it (five "School wrote to
+    // you" cards in a row said less than one).
+    ...PERSONAS.map(p => chats.filter(m => m.persona === p).sort((a, b) => b.created.localeCompare(a.created)))
+      .filter(list => list.length).map(([m, ...rest]) => ({ m, newer: rest.filter(r => r.created > readAt).length, more: rest.length, asking: m.asking || rest.some(r => r.asking && r.created > readAt) }))
+      .map(({ m, more, newer, asking }) => ({
+      key: m.id, created: m.created, question: asking,
       render: (unread: boolean) => (
         <div key={m.id} className={`it ${unread ? 'unread' : ''}`} onClick={() => nav(`agent:${m.persona}` as never)}>
           <Face who={m.persona} size="l" />
           <div className="ib2">
-            <div className="l1"><b>{m.persona}</b> {m.asking ? 'is asking you' : 'wrote to you'}</div>
+            <div className="l1"><b>{m.persona}</b> {asking ? 'is asking you' : 'wrote to you'}</div>
             <div className={`q ${m.asking ? 'ask' : ''}`}>{m.text}</div>
-            <div className="l2">Chat · {ago(m.created)}</div>
+            <div className="l2">Chat · {ago(m.created)}{more > 0 && ` · ${unread && newer ? `${newer} more new` : `${more} earlier`} message${(unread && newer ? newer : more) === 1 ? '' : 's'}`}</div>
           </div>
         </div>
       )
@@ -356,6 +360,7 @@ function GroupedEmpty({ view }: { view: 'anytime' | 'someday' }) {
 }
 
 export function Upcoming() {
+  const [dayAdd, setDayAdd] = useState<Record<string, number>>({})
   const { state } = useWS()
   const list = L.upcoming(state)
   const days = Array.from({ length: 7 }, (_, i) => addDays(startOfToday(), i + 1))
@@ -372,11 +377,15 @@ export function Upcoming() {
         const key = dayString(d)
         const ts = list.filter(t => t['start-date'] === key)
         const evs = state.events.filter(e => dayString(new Date(e.start)) === key)
+        // A day with nothing on it is one quiet line; its + opens the add line there.
+        const empty = !ts.length && !evs.length && !(dayAdd[key] || (i === 0 && adding))
         return (
-          <div key={key}>
-            <div className="tg-h"><span className="num">{d.getDate()}</span>{i === 0 ? 'Tomorrow' : WD[d.getDay()]}</div>
-            <EventStrip events={evs} />
-            <TaskList tasks={ts} target={{ kind: 'date', day: key }} addLabel="New" startAdding={i === 0 ? adding : undefined} />
+          <div key={key} className={empty ? 'up-empty' : undefined}>
+            <div className="tg-h"><span className="num">{d.getDate()}</span>{i === 0 ? 'Tomorrow' : WD[d.getDay()]}
+              {empty && <><span className="up-none">Nothing planned</span><button className="up-add" title="Add a to-do on this day" onClick={() => setDayAdd(x => ({ ...x, [key]: (x[key] ?? 0) + 1 }))}>+</button></>}
+            </div>
+            {!empty && <EventStrip events={evs} />}
+            {!empty && <TaskList tasks={ts} target={{ kind: 'date', day: key }} addLabel="New" startAdding={dayAdd[key] || (i === 0 ? adding : undefined)} />}
           </div>
         )
       })}
