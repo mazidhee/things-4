@@ -32,9 +32,18 @@
   const ds = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
   try {
-    for (let i = 0; i < 40 && !document.querySelector('.tr'); i++) await sleep(200)
+    for (let i = 0; i < 40 && !document.querySelector('.xh-hello'); i++) await sleep(200)
     if (window.__errs?.length) log('page errors: ' + JSON.stringify(window.__errs))
     check(/Good (morning|afternoon|evening)/.test(document.body.textContent), 'Home opens on today with a greeting')
+    check(document.body.textContent.includes('Your three') && !!$('.xh-three-in input'), 'Home asks for your three, and agents don’t fill them')
+    check(!document.body.textContent.includes('Plan My Day') && !$('.tev'), 'no Plan My Day buttons or calendar strip on Home')
+    // Pick one of your three from today's to-dos.
+    const firstToday = (await state()).tasks.find(t => t.status === 'open' && t.list === 'today')
+    setInput($('.xh-three-in input'), firstToday.title.slice(0, 12)); await sleep(300)
+    $('.xh-sugg button')?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); await sleep(800)
+    check((await state()).meta.three?.ids?.length === 1 && !!$('.xh-row'), 'picking a to-do makes it one of your three')
+    // The rest of today opens from "N more today".
+    $('.xh-more')?.click(); await sleep(400)
     const rowsBefore = $$('.tr').length
     check(rowsBefore > 0, `Home lists today’s to-dos (${rowsBefore})`)
 
@@ -159,7 +168,7 @@
     await go('upcoming'); check(document.body.textContent.includes('Upcoming'), 'Upcoming opens')
     // Today and the brief are one page: the brief's sections sit under Home's head.
     await go('home')
-    check(document.body.textContent.includes('The 3 things that matter most') && document.body.textContent.includes('Good '), 'Home and the brief are one page')
+    check(document.body.textContent.includes('Your three') && document.body.textContent.includes('Good ') && document.body.textContent.includes('From '), 'Home is the daily brief: a letter from Dee, then your three')
     check(!$('.xbrief') && !$('.tline'), 'no separate brief line, and no time plan on Home')
     await go('brief'); check(location.hash !== '#brief' && !!$('#brief'), 'old brief links open Home at the brief')
     await go('ideas'); check(document.body.textContent.includes('Ideas'), 'Ideas opens')

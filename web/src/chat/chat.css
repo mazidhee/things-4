@@ -340,3 +340,27 @@ div.xc-tab-frame{height:auto;min-height:0;display:block;border-radius:0;box-shad
 .xfilesview .empty{color:var(--fg3);font-size:13.5px;margin:20px 2px}
 .xc-h .ib.on,.xcp-threads button.on{background:var(--hover2);color:var(--fg)}
 .xcp-threads .grow{flex:1}
+
+/* The model menu in the composer, as in Notion AI. */
+.xmp-trigger{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 7px;border:0;border-radius:6px;background:none;color:var(--fg3);font:inherit;font-size:13px;cursor:pointer;white-space:nowrap;max-width:180px}
+.xmp-trigger span{overflow:hidden;text-overflow:ellipsis}
+.xmp-trigger:hover,.xmp-trigger.on{background:var(--hover);color:var(--fg2)}
+.xmp-trigger svg{flex:none;opacity:.8}
+.xmp-menu{position:fixed;z-index:100;width:268px;max-height:min(440px,70vh);overflow:auto;padding:4px;border-radius:10px;background:var(--bg);
+  box-shadow:0 0 0 1px rgba(15,15,15,.05),0 3px 6px rgba(15,15,15,.1),0 9px 24px rgba(15,15,15,.2);font-size:14px;animation:xmp-in .12s ease-out}
+@keyframes xmp-in{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.xmp-menu{animation:none}}
+.xmp-group+.xmp-group{margin-top:2px;padding-top:4px;border-top:1px solid var(--line)}
+.xmp-h{display:flex;align-items:baseline;gap:6px;padding:6px 8px 3px;font-size:12px;font-weight:500;color:var(--fg3)}
+.xmp-h span{font-weight:400;opacity:.8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xmp-row{display:flex;align-items:center;width:100%;height:30px;padding:0 8px;border:0;border-radius:6px;background:none;color:var(--fg);font:inherit;font-size:14px;text-align:left;cursor:pointer}
+.xmp-row:hover:not(:disabled){background:var(--hover)}
+.xmp-row:disabled{color:var(--fg3);cursor:default}
+.xmp-row .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xmp-row .ck{color:var(--fg);flex:none}
+.xmp-effort{display:flex;align-items:center;gap:8px;margin-top:4px;padding:8px 8px 6px;border-top:1px solid var(--line)}
+.xmp-effort .l{font-size:12px;color:var(--fg3);flex:none}
+.xmp-effort .seg{display:flex;flex:1;gap:2px;padding:2px;border-radius:7px;background:var(--hover)}
+.xmp-effort .seg button{flex:1;height:22px;border:0;border-radius:5px;background:none;color:var(--fg2);font:inherit;font-size:12px;cursor:pointer;white-space:nowrap;padding:0 4px}
+.xmp-effort .seg button.on{background:var(--bg);color:var(--fg);box-shadow:0 1px 2px rgba(15,15,15,.12)}
+.xmp-issue{padding:6px 8px;font-size:12.5px;color:var(--fg3);line-height:1.4}

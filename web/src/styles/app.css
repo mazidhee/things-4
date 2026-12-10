@@ -189,3 +189,42 @@ h1.title:empty::before{content:attr(data-ph);color:var(--fg3)}
 .xemo-grid button:hover{background:var(--hover)}
 /* A page with no icon: a faint outline, not an emoji (as in Notion). */
 .si .ic.none{display:grid;place-items:center;color:var(--fg3);opacity:.7}
+
+/* Home: the daily brief (design v4, screen 1). One 620px column. */
+.xhome .xh-letter{max-width:620px;margin:0 auto;padding-top:34px;font-size:16px;line-height:1.7;position:relative}
+.xh-date{color:var(--fg3);font-size:14px}
+.xh-hello{font-size:34px;font-weight:700;letter-spacing:-.015em;margin:2px 0 10px;line-height:1.2}
+.xh-sig{display:flex;align-items:center;gap:8px;color:var(--fg3);font-size:13px;margin:0 0 10px}
+.xh-body{margin:0 0 14px}
+.xh-body p{margin:0 0 14px}
+.xh-h2{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--fg3);font-weight:500;margin:24px 0 6px}
+.xh-h2 .c{font-weight:400}
+.xh-row{display:flex;align-items:center;gap:10px;min-height:36px;font-size:14.5px;border-radius:6px;padding:0 6px;margin:0 -6px;cursor:default}
+.xh-row:hover{background:var(--hover)}
+.xh-row .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xh-row.done .t{color:var(--fg3);text-decoration:line-through}
+.xh-row .meta{font-size:12.5px;color:var(--fg3);white-space:nowrap}
+.xh-row .x{opacity:0;color:var(--fg3);width:20px}
+.xh-row:hover .x{opacity:1}
+.xh-three-in{position:relative;display:flex;align-items:center;gap:10px;min-height:36px;padding:0 6px;margin:0 -6px}
+.xh-three-in .ck{width:16px;height:16px;border-radius:5px;box-shadow:inset 0 0 0 1.5px var(--line2);flex:none}
+.xh-three-in input{flex:1;border:0;outline:0;background:none;font:inherit;font-size:14.5px;color:var(--fg)}
+.xh-three-in input::placeholder{color:var(--fg3)}
+.xh-sugg{position:absolute;left:32px;right:0;top:36px;z-index:5;background:var(--bg);box-shadow:var(--shadow);border-radius:8px;padding:4px}
+.xh-sugg button{display:flex;width:100%;gap:8px;text-align:left;padding:5px 8px;border-radius:5px;font-size:14px}
+.xh-sugg button:hover{background:var(--hover)}
+.xh-sugg button span{margin-left:auto;color:var(--fg3);font-size:12.5px}
+.xh-more{color:var(--fg3);font-size:13.5px;display:flex;align-items:center;gap:6px;margin-top:4px}
+.xh-more:hover{color:var(--fg2)}
+.xh-all{margin-top:6px}
+.xh-wait{display:flex;gap:10px;align-items:flex-start;padding:9px 6px;margin:0 -6px;border-radius:8px;cursor:default}
+.xh-wait:hover{background:var(--hover)}
+.xh-wait .t{flex:1;min-width:0;font-size:14.5px;line-height:1.45}
+.xh-wait .t span{display:block;color:var(--fg3);font-size:12.5px}
+.xh-wait .a{font-size:12.5px;color:var(--fg2);height:26px;padding:0 10px;border-radius:7px;box-shadow:inset 0 0 0 1px var(--line2);flex:none}
+.xh-wait .a:hover{background:var(--hover)}
+.xh-wait .when{color:var(--fg3);font-size:12.5px;white-space:nowrap}
+.xh-away{display:flex;align-items:center;gap:8px;width:100%;text-align:left;color:var(--fg2);font-size:13.5px;padding:10px 0 8px;border-top:1px solid var(--line);margin-top:18px}
+.xh-away .stack{display:flex}
+.xh-away .stack .av{margin-left:-5px;box-shadow:0 0 0 2px var(--bg)}
+.xh-away .stack .av:first-child{margin-left:0}

@@ -9,6 +9,7 @@ import { Icon } from '../components/Icon'
 import { plain, stepWords, subscribe, type Activity, type ChatState, type ChatSummary, type Message, type TurnStep, type TurnSteps } from './plain'
 import { Block, pieces } from './blocks'
 import { Squiggle } from './Squiggle'
+import { ModelPicker } from './ModelPicker'
 import { FilesView, MessageFiles, filesOf } from './files'
 import './chat.css'
 
@@ -678,6 +679,7 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
             <div className="row">
               <button className="tb" title="Attach a file" onClick={attach}><Icon name="plus" size={15} /></button>
               <button className="tb at" title="Mention a project, page, to-do or agent" onClick={() => { const el = box.current; const v = draft + (draft && !draft.endsWith(' ') ? ' @' : '@'); setDraft(v); setAtQuery(''); requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(v.length, v.length) }) }}>@</button>
+              <ModelPicker />
               <span className="grow" />
               {working && !draft.trim()
                 ? <button className="go stop" title="Stop" onClick={() => void plain.stop(agentId ?? null).then(load)}><span className="sq" /></button>
