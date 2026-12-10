@@ -25,6 +25,13 @@ function agentIdFor(persona: string): Promise<string | null> {
   return agentIds.then(m => m.get(persona.toLowerCase()) ?? null)
 }
 
+/** Sends a message into an agent's chat from elsewhere in Things 4 (an @mention on a page). */
+export async function sendToAgent(persona: string, text: string, displayText?: string) {
+  const agentId = await agentIdFor(persona)
+  const st = await plain.state(agentId)
+  return plain.send({ agentId, threadId: st.threadId, text, ...(displayText ? { displayText } : {}) })
+}
+
 /* ---------- Words ---------- */
 function when(iso: string) {
   const t = new Date(iso).getTime(), m = Math.round((Date.now() - t) / 60000)

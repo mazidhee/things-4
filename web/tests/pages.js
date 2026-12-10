@@ -21,6 +21,20 @@
       const tabs = [...document.querySelectorAll('.xtab')]; const other = tabs.findIndex(t => !t.classList.contains('on'))
       tabs[other]?.querySelector('.x')?.click(); await sleep(150)
     }
+    // @Agent on a line: once you move off the finished line it goes to that agent, once.
+    window.__thingsDryRun = true; window.__thingsSent = []
+    const mp = await api('POST', '/pages', { title: 'Mention test', section: 'private' })
+    location.hash = 'page:' + mp.id; await sleep(1200)
+    const ed = window.__thingsEditor
+    ed.replaceBlocks(ed.document, [
+      { type: 'paragraph', content: [{ type: 'mention', props: { agent: 'Work', sent: 'no' } }, { type: 'text', text: ' pull last week’s failed transfers', styles: {} }] },
+      { type: 'paragraph', content: [] }])
+    ed.setTextCursorPosition(ed.document[1].id); await sleep(1500)
+    check(window.__thingsSent.length === 1 && window.__thingsSent[0].startsWith('Work: @Work pull last week'), 'a finished line with @Work goes to Work')
+    check(!!document.querySelector('.xmention.sent'), 'the mention shows it was sent')
+    ed.insertBlocks([{ type: 'paragraph', content: [{ type: 'text', text: 'more', styles: {} }] }], ed.document[1], 'after'); await sleep(1500)
+    check(window.__thingsSent.length === 1, 'and it’s never sent twice')
+    window.__thingsDryRun = false
     // An agent writes a page in Markdown.
     const md = '# Why\nSupport leads can’t see first response time.\n\n## Metrics\n- First response time\n- Ticket volume\n- [ ] Agree definitions\n\n> Keep it to one screen.\n\n```sql\nselect 1;\n```'
     const cx = await api('POST', '/pages', { title: 'CX Dashboard', section: 'work', icon: '📊', markdown: md })

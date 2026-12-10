@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BlockNoteSchema, defaultBlockSpecs, filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from '@blocknote/core'
-import { createReactBlockSpec, getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlockNote } from '@blocknote/react'
+import { BlockNoteSchema, defaultBlockSpecs, defaultInlineContentSpecs, filterSuggestionItems, insertOrUpdateBlockForSlashMenu } from '@blocknote/core'
+import { createReactBlockSpec, createReactInlineContentSpec, getDefaultReactSlashMenuItems, SuggestionMenuController, useCreateBlockNote } from '@blocknote/react'
+import { Face } from '../components/Face'
+import { PERSONAS, PERSONA_ROLE } from '../lib/agents'
+import { sendToAgent } from '../chat/Conversation'
 import { BlockNoteView } from '@blocknote/mantine'
 import '@blocknote/core/fonts/inter.css'
 import '@blocknote/mantine/style.css'
@@ -33,7 +36,17 @@ const TasksBlock = createReactBlockSpec(
   { render: ({ block, editor }) => <LinkedTasks projectId={block.props.projectId} onPick={id => editor.updateBlock(block, { props: { projectId: id } })} /> }
 )
 
-const schema = BlockNoteSchema.create({ blockSpecs: { ...defaultBlockSpecs, page: PageBlock(), tasks: TasksBlock() } })
+/** @Agent in a page: the line it's on goes to that agent, who answers on the page. */
+const Mention = createReactInlineContentSpec(
+  { type: 'mention', propSchema: { agent: { default: 'Work' }, sent: { default: 'no' } }, content: 'none' },
+  { render: ({ inlineContent }) => (
+    <span className={`xmention ${inlineContent.props.sent === 'yes' ? 'sent' : ''}`} title={inlineContent.props.sent === 'yes' ? `Sent to ${inlineContent.props.agent}` : `${inlineContent.props.agent} gets this line when you move on`}>
+      <Face who={inlineContent.props.agent} size="s" />@{inlineContent.props.agent}{inlineContent.props.sent === 'yes' && <span className="ok">✓</span>}
+    </span>
+  ) }
+)
+
+const schema = BlockNoteSchema.create({ blockSpecs: { ...defaultBlockSpecs, page: PageBlock(), tasks: TasksBlock() }, inlineContentSpecs: { ...defaultInlineContentSpecs, mention: Mention } })
 type Editor = typeof schema.BlockNoteEditor
 
 function PageLink({ id }: { id: string }) {
@@ -157,11 +170,44 @@ function PageEditor({ page, locked }: { page: PageFull; locked: boolean }) {
   const save = () => {
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(async () => {
+      await sendMentions()
       const markdown = await editor.blocksToMarkdownLossy(editor.document)
       await api('PATCH', `/pages/${page.id}`, { blocks: editor.document, markdown })
     }, 600)
   }
+
+  /** A line with an @agent is sent once you've moved off it (it's finished), then marked sent. */
+  const sendMentions = async () => {
+    const here = editor.getTextCursorPosition().block.id
+    const lines: { block: Editor['document'][number]; agents: string[]; text: string }[] = []
+    const walk = (bs: Editor['document']) => bs.forEach(b => {
+      const content = Array.isArray(b.content) ? (b.content as { type: string; text?: string; props?: { agent: string; sent: string } }[]) : []
+      const pending = content.filter(c => c.type === 'mention' && c.props?.sent !== 'yes').map(c => c.props!.agent)
+      const text = content.map(c => (c.type === 'mention' ? `@${c.props?.agent}` : c.text ?? '')).join('').trim()
+      if (pending.length && b.id !== here && text.replace(/@\w+/g, '').trim().length >= 3) lines.push({ block: b, agents: [...new Set(pending)], text })
+      walk(b.children as Editor['document'])
+    })
+    walk(editor.document)
+    for (const { block, agents, text } of lines) {
+      const content = (block.content as { type: string; props?: { agent: string; sent: string } }[]).map(c => (c.type === 'mention' ? { ...c, props: { ...c.props!, sent: 'yes' } } : c))
+      editor.updateBlock(block, { content } as never)
+      for (const agent of agents) {
+        const ask = `On my Things 4 page “${page.title || 'Untitled'}” (page id ${page.id}) I tagged you on this line:\n\n> ${text}\n\nDo what it asks. Then put your answer on the page right under that line (read the page with MAC_PAGE_READ and write it back with MAC_PAGE_WRITE, keeping everything else exactly as it is), and tell me here in one line what you did.`
+        // Tests set __thingsDryRun so they never message your real agents.
+        const w = window as unknown as { __thingsDryRun?: boolean; __thingsSent?: string[] }
+        if (w.__thingsDryRun) { (w.__thingsSent ??= []).push(`${agent}: ${text}`); continue }
+        await sendToAgent(agent, ask, `From “${page.title || 'Untitled'}”: ${text}`).catch(() => {})
+      }
+    }
+  }
+
+  const mentionItems = (query: string) => PERSONAS
+    .filter(a => a.toLowerCase().startsWith(query.toLowerCase()))
+    .map(a => ({ title: a, subtext: PERSONA_ROLE[a], icon: <Face who={a} size="s" />,
+      onItemClick: () => editor.insertInlineContent([{ type: 'mention', props: { agent: a, sent: 'no' } } as never, ' ']) }))
   useEffect(() => () => window.clearTimeout(timer.current), [])
+  // Test hook: the open page's editor.
+  useEffect(() => { (window as unknown as { __thingsEditor?: unknown }).__thingsEditor = editor }, [editor])
 
   const newSubPage = async () => {
     const child = await api<PageDoc>('POST', '/pages', { title: '', parent: page.id })
@@ -180,6 +226,7 @@ function PageEditor({ page, locked }: { page: PageFull; locked: boolean }) {
     <div className="page-editor">
       <BlockNoteView editor={editor} editable={!locked} theme={dark ? 'dark' : 'light'} slashMenu={false} onChange={save}>
         <SuggestionMenuController triggerCharacter="/" getItems={async q => items(q)} />
+        <SuggestionMenuController triggerCharacter="@" getItems={async q => mentionItems(q)} />
       </BlockNoteView>
     </div>
   )

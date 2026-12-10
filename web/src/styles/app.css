@@ -544,3 +544,9 @@ h1.title:empty::before{content:attr(data-ph);color:var(--fg3)}
 .xcal-mini button.sel{background:var(--hover2);color:var(--fg)}
 .xblk .tt{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;white-space:normal;word-break:break-word}
 .xblk.k-todo .tt{display:flex}
+
+/* @Agent in a page. */
+.xmention{display:inline-flex;align-items:center;gap:4px;padding:0 6px 0 2px;margin:0 1px;border-radius:12px;background:var(--hover2);font-size:.92em;font-weight:500;vertical-align:1px;white-space:nowrap}
+.xmention .av{width:16px;height:16px}
+.xmention.sent{background:var(--green-bg,rgba(68,131,97,.16))}
+.xmention .ok{font-size:11px;color:var(--green,#448361)}
