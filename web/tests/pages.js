@@ -15,6 +15,12 @@
 
   try {
     await waitFor(() => $('.sb'))
+    // Only one tab: hidden tabs keep their pages alive, which would confuse the selectors below.
+    location.hash = 'home'; await sleep(400)
+    for (let i = 0; i < 12 && document.querySelectorAll('.xtab').length > 1; i++) {
+      const tabs = [...document.querySelectorAll('.xtab')]; const other = tabs.findIndex(t => !t.classList.contains('on'))
+      tabs[other]?.querySelector('.x')?.click(); await sleep(150)
+    }
     // An agent writes a page in Markdown.
     const md = '# Why\nSupport leads can’t see first response time.\n\n## Metrics\n- First response time\n- Ticket volume\n- [ ] Agree definitions\n\n> Keep it to one screen.\n\n```sql\nselect 1;\n```'
     const cx = await api('POST', '/pages', { title: 'CX Dashboard', section: 'work', icon: '📊', markdown: md })
