@@ -189,6 +189,18 @@
     key(find, 'Escape'); await sleep(150)
     check(!$('.tfind'), 'Esc closes search')
 
+    // Tabs, as in Notion: ⌘T opens one, ⌘-click opens a page in one, ⌘W closes it.
+    await go('tasks')
+    const tabsBefore = $$('.xtab').length
+    window.__thingsTab('new'); await sleep(400)
+    check($$('.xtab').length === tabsBefore + 1 && location.hash === '#home', '⌘T opens a new tab on Home')
+    $$('.sb .si').find(e => e.textContent.includes('Scratchpad')).dispatchEvent(new MouseEvent('click', { bubbles: true, metaKey: true })); await sleep(400)
+    check($$('.xtab').length === tabsBefore + 2 && location.hash === '#scratchpad', '⌘-click opens a page in a new tab')
+    $$('.xtab')[0].click(); await sleep(400)
+    check(location.hash === '#tasks' && $$('.xtab')[0].classList.contains('on'), 'clicking a tab switches to its page')
+    window.__thingsTab('close'); await sleep(400)
+    check($$('.xtab').length === tabsBefore + 1, '⌘W closes the tab')
+    window.__thingsTab('close'); await sleep(300); window.__thingsTab('next'); await sleep(300)
     // Sidebar navigation.
     $$('.sb .si').find(e => e.textContent.includes('Tasks')).click(); await sleep(300)
     check(location.hash === '#tasks', 'sidebar Tasks navigates')
