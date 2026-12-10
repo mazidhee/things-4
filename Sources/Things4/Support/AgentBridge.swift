@@ -93,7 +93,7 @@ enum AgentBridge {
         "estimate": ["type": "string", "description": "Expected effort: minutes (90) or hours (1.5h)."],
         "waiting_on": ["type": "string", "description": "Who or what it is waiting on, e.g. Henry. Sets the state to waiting."],
         "person": ["type": "string", "description": "Who it's for or with, e.g. Feyikemi. It shows under their name in People."],
-        "agent": ["type": "string", "description": "The AI agent it's handed to: Claude Code, Codex, Copilot, Gemini, Plain, or another name. That agent finds it with my_tasks."],
+        "agent": ["type": "string", "description": "The AI agent it's handed to: Claude Code, Codex, Copilot, Gemini, Dee, or another name. That agent finds it with my_tasks."],
         "link": ["type": "string", "description": "Where the work lives, e.g. the chat it came from (nod://chats/…) or a PR URL. Shown on the to-do."],
         "kind": ["type": "string", "enum": ["task", "bug", "feature", "chore", "design", "copy", "research"], "description": "What sort of work it is; bug, feature, chore, design, copy and research add that tag."]
     ]
@@ -113,7 +113,7 @@ enum AgentBridge {
         update["when"] = ["type": "string", "description": "As for add_todo; an empty string moves it to Anytime."]
         update["left_off"] = ["type": "string", "description": "Where work on it stopped: one line the user sees next time they open it. Empty clears it."]
         update["blocked_by"] = ["type": "string", "description": "Id of the to-do that must finish first. Sets the state to waiting; completing the blocker moves this back to todo."]
-        update["agent"] = ["type": "string", "description": "Hand it to an agent (Claude Code, Codex, Copilot, Gemini, Plain…); an empty string takes it back."]
+        update["agent"] = ["type": "string", "description": "Hand it to an agent (Claude Code, Codex, Copilot, Gemini, Dee…); an empty string takes it back."]
         let me = ["type": "string", "description": "Your agent name. Defaults to the name your client gives, e.g. Claude Code."]
         let listNames = "today, evening, active (in progress or waiting), inbox, upcoming, anytime, someday, logbook, or a project, area or tag name"
         return [

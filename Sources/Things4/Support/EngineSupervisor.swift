@@ -50,7 +50,7 @@ final class EngineSupervisor {
         }
         guard gaveUp == false else { lastProblem = "The engine stopped 5 times in 10 minutes, so Things 4 stopped restarting it."; return }
         guard Self.signatureIsValid(Self.binaryURL) else {
-            lastProblem = "The engine at \(Self.binaryURL.path) isn't signed as Plain's, so it wasn't started."
+            lastProblem = "The engine at \(Self.binaryURL.path) isn't signed as Dee's engine, so it wasn't started."
             NSLog("Things 4: refusing to start an engine with an unexpected signature")
             return
         }

@@ -44,6 +44,17 @@ export default function App() {
   const [sidebarHidden, setSidebarHidden] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
   const [chatAgent, setChatAgent] = useState<string | null>(null)
+  // "Ask Dee…" buttons elsewhere: open the panel on that agent with the message ready to send.
+  useEffect(() => {
+    const ask = (e: Event) => {
+      const d = (e as CustomEvent<{ agent: string; text: string }>).detail
+      ;(window as unknown as { __thingsAsk?: unknown }).__thingsAsk = d
+      setChatAgent(d.agent); setChatOpen(true)
+      setTimeout(() => window.dispatchEvent(new Event('things:ask-ready')), 50)
+    }
+    window.addEventListener('things:ask', ask)
+    return () => window.removeEventListener('things:ask', ask)
+  }, [])
   // The panel follows the page's agent; a manual pick lasts while you stay on that page.
   useEffect(() => { setChatAgent(null) }, [page])
   const toggleSidebar = useCallback(() => setSidebarHidden(h => !h), [])

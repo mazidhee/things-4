@@ -422,6 +422,18 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
   const [activity, setActivity] = useState<Activity[]>([])
   const [steps, setSteps] = useState<Record<string, TurnSteps>>({})
   const [draft, setDraft] = useState('')
+  // A message handed over by a button elsewhere ("Write it now" on Home): put it in the box.
+  useEffect(() => {
+    if (where !== 'panel') return
+    const take = () => {
+      const w = window as unknown as { __thingsAsk?: { agent: string; text: string } }
+      if (w.__thingsAsk?.agent !== agent) return
+      setDraft(w.__thingsAsk.text); w.__thingsAsk = undefined
+    }
+    take()
+    window.addEventListener('things:ask-ready', take)
+    return () => window.removeEventListener('things:ask-ready', take)
+  }, [agent, where])
   const [files, setFiles] = useState<Array<{ id: string; name: string }>>([])
   const [sending, setSending] = useState(false)
   const [mentions, setMentions] = useState<ChatContext[]>([])
@@ -444,10 +456,10 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
   const body = useRef<HTMLDivElement>(null)
   const nearBottom = useRef(true)
 
-  useEffect(() => { setChat(null); setError(null); agentIdFor(agent).then(setAgentId, () => setError('Plain isn’t answering.')) }, [agent])
+  useEffect(() => { setChat(null); setError(null); agentIdFor(agent).then(setAgentId, () => setError('Dee isn’t answering.')) }, [agent])
   const load = useCallback(async () => {
     if (agentId === undefined) return
-    try { setChat(await plain.state(agentId)); setError(null) } catch (e) { setError(e instanceof Error ? e.message : 'Plain isn’t answering.') }
+    try { setChat(await plain.state(agentId)); setError(null) } catch (e) { setError(e instanceof Error ? e.message : 'Dee isn’t answering.') }
   }, [agentId])
   useEffect(() => { void load() }, [load])
   useEffect(() => {

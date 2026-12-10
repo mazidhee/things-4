@@ -389,7 +389,7 @@ enum TaskMenus {
             done()
         })
         if items.count == 1, items[0].isTodo, items[0].isOpen, Plain.isInstalled {
-            menu.addItem(ClosureMenuItem("Focus in Plain") { Plain.focus(on: items[0]) })
+            menu.addItem(ClosureMenuItem("Focus with Dee") { Plain.focus(on: items[0]) })
         }
         if items.count == 1, items[0].isTodo, items[0].isOpen {
             let focusItem = NSMenuItem(title: "Start Focus Timer", action: nil, keyEquivalent: "")
@@ -489,7 +489,7 @@ extension TaskMenus {
     static func timeMenu(for task: TaskItem) -> NSMenu {
         let menu = NSMenu()
         if task.isOpen, task.isTodo {
-            if Plain.isInstalled { menu.addItem(ClosureMenuItem("Focus in Plain") { Plain.focus(on: task) }) }
+            if Plain.isInstalled { menu.addItem(ClosureMenuItem("Focus with Dee") { Plain.focus(on: task) }) }
             menu.addItem(ClosureMenuItem("Start 25-Minute Focus Timer") { FocusTimer.shared.start(taskID: task.id, minutes: 25) })
             menu.addItem(.separator())
         }

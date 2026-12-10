@@ -32,7 +32,7 @@ final class TaskRowView: HoverRowView, NSDraggingSource {
     private let noteIcon = NSImageView()
     private let focusIcon = NSImageView()
     private let timeLabel = NSTextField.label("", font: Fonts.medium(10.5), color: Theme.tertiary)
-    private let plainButton = IconButton(symbol: "timer", size: 12, color: Theme.accent, tooltip: "Focus in Plain")
+    private let plainButton = IconButton(symbol: "timer", size: 12, color: Theme.accent, tooltip: "Focus with Dee")
     private let checklistIcon = NSImageView()
     private let dateChip = TagChip("")
     private let countChip = TagChip("")

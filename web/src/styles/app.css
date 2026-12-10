@@ -228,3 +228,5 @@ h1.title:empty::before{content:attr(data-ph);color:var(--fg3)}
 .xh-away .stack{display:flex}
 .xh-away .stack .av{margin-left:-5px;box-shadow:0 0 0 2px var(--bg)}
 .xh-away .stack .av:first-child{margin-left:0}
+.xh-inl{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:7px;box-shadow:inset 0 0 0 1px var(--line2);font-size:12.5px;color:var(--fg2);vertical-align:1px;margin-left:4px}
+.xh-inl:hover{background:var(--hover)}

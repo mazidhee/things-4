@@ -87,6 +87,11 @@ function ThreeInput({ onPick }: { onPick: (id: string) => void }) {
   )
 }
 
+/** Opens the chat on Dee with a message ready to send. */
+function askDee(text: string) {
+  window.dispatchEvent(new CustomEvent('things:ask', { detail: { agent: 'Dee', text } }))
+}
+
 const WHEN_DUE = (t: Task, today: string) => t.deadline ? (t.deadline <= today ? (t.deadline < today ? 'overdue' : 'due today') : `due ${t.deadline.slice(5).replace('-', '/')}`) : ''
 
 export function Home() {
@@ -120,7 +125,7 @@ export function Home() {
         <div className="xh-sig"><Face who={personaOf(brief?.source) || 'Dee'} size="s" />From {personaOf(brief?.source) || 'Dee'}{written ? ` · ${written}` : ''}</div>
         {brief?.markdown?.trim()
           ? <div className="xh-body"><Markdown text={brief.markdown} /></div>
-          : <p className="xh-body muted">Dee hasn’t written today’s letter yet. It arrives in the morning; ask Dee with ⌘J if you want it now.</p>}
+          : <p className="xh-body muted">No letter from Dee yet today. <button className="xh-inl" onClick={() => askDee('Write my letter for today: the one thing to sort out, and what’s coming up.')}>Write it now</button></p>}
 
         <div className="xh-h2">Your three <span className="c">· you set these</span></div>
         {three.tasks.map(t => (
