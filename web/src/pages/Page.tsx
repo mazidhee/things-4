@@ -148,7 +148,7 @@ export function Page({ id }: { id: string }) {
   )
 }
 
-function PageEditor({ page, locked }: { page: PageFull; locked: boolean }) {
+export function PageEditor({ page, locked }: { page: PageFull; locked: boolean }) {
   const { state, refresh } = useWS()
   const dark = useDark(state.preferences.appearance)
   const timer = useRef<number | undefined>(undefined)

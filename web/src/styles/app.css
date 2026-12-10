@@ -550,3 +550,5 @@ h1.title:empty::before{content:attr(data-ph);color:var(--fg3)}
 .xmention .av{width:16px;height:16px}
 .xmention.sent{background:var(--green-bg,rgba(68,131,97,.16))}
 .xmention .ok{font-size:11px;color:var(--green,#448361)}
+.xproj-body{margin:6px 0 18px}
+.xproj-body .page-editor{min-height:60px}

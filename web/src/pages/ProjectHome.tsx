@@ -6,7 +6,8 @@ import { MenuItem, Popover, usePop } from '../components/Popover'
 import { Face } from '../components/Face'
 import { PERSONAS } from '../lib/agents'
 import { IconGlyph } from '../components/IconPicker'
-import type { PageDoc, Task } from '../lib/types'
+import type { PageDoc, PageFull, Task } from '../lib/types'
+import { PageEditor } from './Page'
 
 /** A project's home, as in the approved design: properties, the owner's Priorities,
  *  "Where it stands" (kept by the agent), the page body, sub-pages and, for work, Meetings. */
@@ -107,9 +108,17 @@ export function ProjectHomeTop({ p, home, reload }: { p: Task; home: Home; reloa
           <div className="xstand-cap">Where it stands{by ? <> · kept by {by}</> : null}{home['standing-at'] ? <> · updated {ago(home['standing-at'])}</> : null}</div>
         </div>
       )}
-      <EditableMarkdown className="page-notes" text={home.markdown} placeholder="Write anything: what this is, decisions, links…" onSave={v => save({ markdown: v })} />
+      <ProjectBody id={p.id} />
     </>
   )
+}
+
+/** The project's own page body, in the same block editor as any page (sub-pages, @agents, /commands). */
+function ProjectBody({ id }: { id: string }) {
+  const [full, setFull] = useState<PageFull | null>(null)
+  useEffect(() => { api<PageFull>('GET', `/pages/${id}`).then(setFull, () => setFull(null)) }, [id])
+  if (!full) return null
+  return <div className="xproj-body"><PageEditor key={full.id} page={full} locked={false} /></div>
 }
 
 export function SubPages({ p, pages }: { p: Task; pages: PageDoc[] }) {

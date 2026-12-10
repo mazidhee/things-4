@@ -15,7 +15,7 @@ import { Icon } from '../components/Icon'
 import { FlowPill } from '../components/Peek'
 import { shownTags } from '../lib/agents'
 import { CodeSessions } from '../components/CodeSessions'
-import { Meetings, ProjectHomeTop, ProjectProps, SubPages, useProjectHome } from './ProjectHome'
+import { Meetings, ProjectHomeTop, ProjectProps, useProjectHome } from './ProjectHome'
 import { IconGlyph, IconPicker as IconMenu } from '../components/IconPicker'
 import { Checkbox, Empty, PriorityMark, TagPill, TaskList } from '../components/TaskRow'
 
@@ -98,7 +98,6 @@ export function Project({ id }: { id: string }) {
       </div>
       <ProjectProps p={p} />
       {home ? <ProjectHomeTop p={p} home={home} reload={load} /> : <PageNotes key={p.id} task={p} />}
-      {home && home.pages.length > 0 && <SubPages p={p} pages={home.pages} />}
       {p.repo && <CodeSessions repo={p.repo} title="Claude Code" />}
       <TagBar tasks={L.children(state, id)} tag={tag} onTag={setTag} />
       <div className="db">
