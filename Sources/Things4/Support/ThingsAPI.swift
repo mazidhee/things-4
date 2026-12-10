@@ -628,7 +628,13 @@ enum ThingsAPI {
 
     /// PUT /v1/brief {kind: daily|weekly|monthly, period, markdown, stats?, sections?, feedback?, next?, …}.
     /// Without kind it's today's daily brief, as before.
-    static func putBrief(_ raw: Params, source: String?) throws -> [String: Any] {
+    static func putBrief(_ rawIn: Params, source: String?) throws -> [String: Any] {
+        // Dee's engine may send its review as {kind, period, review: {letter, stats, …}} (or a JSON
+        // string of it): flatten it, and take "letter" as the brief's Markdown.
+        var raw = rawIn
+        if let s = raw["review"] as? String, let obj = try? JSONSerialization.jsonObject(with: Data(s.utf8)) as? Params { raw["review"] = obj }
+        if let review = raw["review"] as? Params { for (k, v) in review where raw[k] == nil { raw[k] = v } }
+        if raw["markdown"] == nil, let letter = raw["letter"] { raw["markdown"] = letter }
         let params = normalize(raw)
         let kind = string(params, "kind") ?? "daily"
         guard ["daily", "weekly", "monthly"].contains(kind) else { throw Failure("kind is daily, weekly or monthly.") }
