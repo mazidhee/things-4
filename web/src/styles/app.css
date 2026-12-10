@@ -722,3 +722,13 @@ h1.title:empty::before{content:attr(data-ph);color:var(--fg3)}
 .xblk.tide.short .tt,.xblk.tide .tt{padding-right:12px}
 .xcal-pop-acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
 .xh-tide{color:var(--fg3);font-size:13px;margin:-4px 0 12px}
+/* Settings › Models */
+.xmodels{display:flex;flex-direction:column;gap:2px;width:100%}
+.xmodels-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:10px 0;border-bottom:1px solid var(--line)}
+.xmodels-row:last-child{border-bottom:0}
+.xmodels-name{font-size:14px;color:var(--fg);margin-bottom:3px}
+.xmodels-code{margin-top:10px;padding:14px 16px;border-radius:10px;box-shadow:inset 0 0 0 1px var(--line2);font-size:13.5px;color:var(--fg2)}
+.xmodels-usercode{font:600 26px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.12em;color:var(--fg);margin:8px 0 4px;user-select:all}
+.xmodels-actions{display:flex;gap:8px;margin-top:10px}
+.xmodels-error{margin-top:8px;font-size:13px;color:var(--red,#d44)}
+.xs-row.xs-wide{display:block}

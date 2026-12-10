@@ -3,6 +3,7 @@ import { api, nativeAction } from '../lib/api'
 import { useWS } from '../lib/context'
 import { PERSONA_ROLE, PERSONAS } from '../lib/agents'
 import { Face } from './Face'
+import { ModelAccounts } from './ModelAccounts'
 
 // Settings, as in Notion: a large sheet with a search box and grouped sections on the left, and on
 // the right a title, a subtitle, and rows (label and grey description, control on the right).
@@ -119,6 +120,10 @@ export function SettingsSheet({ onClose, start }: { onClose: () => void; start?:
       ]
     },
     {
+      key: 'models', group: 'Workspace', label: 'Models', icon: ICONS.agents, title: 'Models', subtitle: 'The AI accounts your agents can use',
+      blocks: [{ rows: [{ label: 'AI accounts Copilot GitHub Claude models', wide: <ModelAccounts /> }] }]
+    },
+    {
       key: 'connections', group: 'Workspace', label: 'Connections', icon: ICONS.connections, title: 'Connections', subtitle: 'What Dee reads on this Mac, and whether it can',
       blocks: [{ rows: conns.map(c => ({ label: c.name, desc: <span className="xs-dotline"><i className={`xs-dot ${c.state}`} />{c.detail}</span>,
         control: c.fix ? <Btn onClick={() => fix(c.fix)}>{c.fix === 'fda' ? 'Allow' : 'Open Settings'}</Btn> : undefined })) }]
@@ -162,7 +167,7 @@ export function SettingsSheet({ onClose, start }: { onClose: () => void; start?:
   const query = q.trim().toLowerCase()
   const hits = query ? sections.flatMap(sec => sec.blocks.flatMap(b => b.rows.filter(r => `${r.label} ${typeof r.desc === 'string' ? r.desc : ''}`.toLowerCase().includes(query)).map(r => ({ sec, r })))) : []
   const cur = sections.find(x => x.key === section) ?? sections[1]
-  const rowEl = (r: Row, i: number) => (
+  const rowEl = (r: Row, i: number) => r.wide ? <div key={i} className="xs-row xs-wide">{r.wide}</div> : (
     <div key={i} className="xs-row">
       <div className="l"><div className="t">{r.label}</div>{r.desc && <div className="d">{r.desc}</div>}</div>
       {r.control && <div className="c">{r.control}</div>}
