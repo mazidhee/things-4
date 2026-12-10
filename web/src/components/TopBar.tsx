@@ -122,14 +122,14 @@ function UpcomingItem({ id, title, close }: { id: string; title: string; close: 
 type Crumb = { label: string; icon?: string; svg?: string; to?: string }
 
 function crumbsFor(page: string, state: ReturnType<typeof useWS>['state']): Crumb[] {
-  const personal: Crumb = { label: 'Personal', icon: '🔒', to: 'tasks' }
+  const personal: Crumb = { label: 'Personal', to: 'tasks' }
   if (page === 'home') return [{ label: 'Home', svg: 'home' }]
   if (page === 'brief') return [{ label: 'Home', svg: 'home', to: 'home' }, { label: 'Today’s brief', icon: '📰' }]
   if (page === 'inbox') return [{ label: 'Inbox', svg: 'inbox' }]
-  if (page === 'tasks') return [personal, { label: 'Tasks', icon: '🗂️' }]
-  if (page === 'upcoming') return [personal, { label: 'Upcoming', icon: '📅' }]
-  if (page === 'scratchpad') return [personal, { label: 'Scratchpad', icon: '📝' }]
-  if (page === 'ideas') return [personal, { label: 'Ideas', icon: '💡' }]
+  if (page === 'tasks') return [personal, { label: 'Tasks' }]
+  if (page === 'upcoming') return [personal, { label: 'Upcoming' }]
+  if (page === 'scratchpad') return [personal, { label: 'Scratchpad' }]
+  if (page === 'ideas') return [personal, { label: 'Ideas' }]
   if (page.startsWith('agent:')) return [{ label: 'Agents' }, { label: page.slice(6) }]
   if (page.startsWith('tag:')) return [personal, { label: page.slice(4), icon: '🏷️' }]
   // Work › Rank › recon › its pages: groups and projects sit in their section.
@@ -152,7 +152,7 @@ function crumbsFor(page: string, state: ReturnType<typeof useWS>['state']): Crum
     if (chain.length) delete chain[chain.length - 1].to
     const top = cur === undefined && chain.length ? state.pages.find(x => x.id === (chain[0].to ?? page).slice(5))?.parent : undefined
     if (top && state.tasks.some(t => t.id === top && t.type === 'project')) return [...projectCrumbs(top), ...chain]
-    return [section === 'work' ? { label: 'Work' } : { label: 'Private', icon: '🔒' }, ...chain]
+    return [section === 'work' ? { label: 'Work' } : { label: 'Personal' }, ...chain]
   }
   if (page.startsWith('project:')) {
     const cs = projectCrumbs(page.slice(8))

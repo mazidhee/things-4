@@ -150,10 +150,12 @@
 
     // Tasks views.
     await go('tasks')
-    for (const tab of ['Someday', 'Active', 'Logbook', 'Trash', 'By person', 'Anytime']) {
+    check(document.body.textContent.includes('Your agents') && !!byText('.views .vt.on', 'Today'), 'Tasks opens on Today: yours, then your agents’')
+    for (const tab of ['Mine', 'Agents', 'Table', 'Done', 'Today']) {
       byText('.views .vt', tab).click(); await sleep(250)
       check(!!byText('.views .vt.on', tab), `Tasks › ${tab} opens`)
     }
+    check(!$('.tbar'), 'no row of tag buttons')
 
     // A project page with board and table views.
     const project = s.tasks.find(t => t.type === 'project' && t.status === 'open' && s.tasks.some(c => c['project-id'] === t.id))

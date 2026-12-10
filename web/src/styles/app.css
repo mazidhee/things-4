@@ -278,3 +278,22 @@ h1.title:empty::before{content:attr(data-ph);color:var(--fg3)}
 .pop:has(.xip){max-width:none;max-height:none;overflow:visible;padding:4px 0}
 .xeng svg{display:block}
 .av.xeng{background:var(--hover);}
+
+/* Tasks as a database: Today (you / your agents), Mine, Agents, Table, Done. */
+.xt-views{margin:0 0 8px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.xt-h{display:flex;align-items:center;gap:8px;width:100%;text-align:left;font-size:13px;font-weight:500;color:var(--fg2);margin:18px 0 4px}
+.xt-h .gc{color:var(--fg3);font-weight:400}
+.xt-h.agent:hover span:nth-child(2){text-decoration:underline}
+.xt-none{font-size:13.5px;color:var(--fg3);padding:4px 0}
+.xt-arow{display:flex;align-items:center;gap:9px;min-height:34px;padding:0 6px;margin:0 -6px;border-radius:6px;font-size:14.5px;cursor:default}
+.xt-arow:hover{background:var(--hover)}
+.xt-arow .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xt-arow.done .t{color:var(--fg3);text-decoration:line-through}
+.xt-arow .where{font-size:12.5px;color:var(--fg3);white-space:nowrap;max-width:160px;overflow:hidden;text-overflow:ellipsis}
+.xt-st{font-size:12px;height:20px;padding:0 7px;border-radius:10px;display:inline-flex;align-items:center;white-space:nowrap;background:var(--gray-bg);color:var(--fg2)}
+.xt-st.on{background:var(--blue-bg,rgba(51,126,169,.18));color:var(--blue,#337ea9)}
+.xt-st.you{background:var(--orange-bg,rgba(217,115,13,.18));color:var(--orange,#d9730d)}
+.xt-st.done{background:var(--green-bg,rgba(68,131,97,.18));color:var(--green,#448361)}
+.xt-tbl th{cursor:pointer;user-select:none}
+.xt-tbl tbody tr{cursor:default}
+.xt-tbl tbody tr:hover td{background:var(--hover)}

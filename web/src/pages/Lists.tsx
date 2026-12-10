@@ -6,7 +6,10 @@ import { addDays, ago, dayString, MONTHS, parseDay, relativeDay, startOfToday, W
 import * as L from '../lib/lists'
 import type { Task } from '../lib/types'
 import { Face } from '../components/Face'
-import { Empty, TaskList, TaskRow } from '../components/TaskRow'
+import { Checkbox, Empty, PriorityMark, TaskList, TaskRow } from '../components/TaskRow'
+import { Icon } from '../components/Icon'
+import { MenuItem, Popover, usePop } from '../components/Popover'
+import { PERSONAS, personaOf, shownTags } from '../lib/agents'
 import { EventStrip, visible } from './Home'
 
 export function PageHead({ icon, title, sub, children }: { icon: string; title: string; sub?: React.ReactNode; children?: React.ReactNode }) {
@@ -78,54 +81,140 @@ function UpdateItem({ author, verb, task, text, when, ask, unread }: { author: s
   )
 }
 
-const TASK_VIEWS = [['anytime', 'Anytime'], ['someday', 'Someday'], ['active', 'Active'], ['logbook', 'Logbook'], ['trash', 'Trash'], ['people', 'By person']] as const
-type TaskView = typeof TASK_VIEWS[number][0]
+const TASK_VIEWS = [['today', 'Today'], ['mine', 'Mine'], ['agents', 'Agents'], ['table', 'Table'], ['done', 'Done']] as const
+const MORE_VIEWS = [['someday', 'Someday'], ['people', 'By person'], ['trash', 'Trash']] as const
+type TaskView = typeof TASK_VIEWS[number][0] | typeof MORE_VIEWS[number][0]
 
+/** One word for where an agent's to-do is: on it, needs you, queued, done. */
+function agentState(s: ReturnType<typeof useWS>['state'], t: Task) {
+  if (t.status !== 'open') return { label: 'Done', cls: 'done' }
+  if (L.openQuestions(s, t.id).length) return { label: 'Needs you', cls: 'you' }
+  if (t.state === 'in-progress') return { label: 'On it', cls: 'on' }
+  if (t.state === 'waiting') return { label: 'Waiting', cls: 'wait' }
+  return { label: 'Queued', cls: 'q' }
+}
+
+/** Tasks, as a database: Today first (yours and your agents'), then views of everything else. */
 export function Tasks() {
-  const { state, justDone } = useWS()
-  const [view, setView] = useState<TaskView>('anytime')
+  const { state, justDone, openPeek, nav } = useWS()
+  const [view, setView] = useState<TaskView>('today')
   const [tag, setTag] = useState<string | null>(null)
-  let body: React.ReactNode
+  const [sort, setSort] = useState<{ key: string; dir: 1 | -1 }>({ key: 'when', dir: 1 })
+  const [moreAnchor, openMore, closeMore] = usePop()
+  const [tagAnchor, openTags, closeTags] = usePop()
   const filter = (ts: Task[]) => (tag ? ts.filter(t => t.tags.includes(tag)) : ts)
-  if (view === 'anytime' || view === 'someday') {
-    const list = filter(visible(view === 'anytime' ? L.anytime(state) : L.someday(state), justDone, state.tasks))
-    body = <Grouped tasks={list} view={view} />
-  } else if (view === 'active') {
-    const list = filter(L.active(state))
-    body = list.length ? <TaskList tasks={list} o={{ where: true }} /> : <Empty emoji="▶" title="Nothing in progress." text="Set a to-do’s Status to In Progress or Waiting and it shows here." />
-  } else if (view === 'logbook') {
+  const open = filter(L.todos(state).filter(t => t.status === 'open' && t.type === 'to-do'))
+  const persona = (t: Task) => personaOf(t.agent) ?? t.agent ?? ''
+  let body: React.ReactNode
+
+  if (view === 'today') {
+    const today = filter(visible(L.today(state), justDone, state.tasks))
+    const mine = today.filter(t => !t.agent), theirs = today.filter(t => !!t.agent)
+    body = (<>
+      <div className="xt-h"><span>You</span><span className="gc">{mine.filter(t => t.status === 'open').length}</span></div>
+      {mine.length ? <TaskList tasks={mine} o={{ where: true }} target={{ kind: 'list', list: 'today' }} />
+        : <TaskList tasks={[]} target={{ kind: 'list', list: 'today' }} />}
+      <div className="xt-h"><span>Your agents</span><span className="gc">{theirs.filter(t => t.status === 'open').length}</span></div>
+      {theirs.length ? theirs.map(t => <AgentRow key={t.id} t={t} />) : <div className="xt-none">Nothing handed to an agent for today. Set a to-do’s Assignee to hand it over.</div>}
+    </>)
+  } else if (view === 'mine') {
+    body = <Grouped tasks={open.filter(t => !t.agent && t.bucket !== 'someday')} view="anytime" />
+  } else if (view === 'agents') {
+    const groups = new Map<string, Task[]>()
+    open.filter(t => t.agent).forEach(t => groups.set(persona(t), [...(groups.get(persona(t)) ?? []), t]))
+    const order = [...PERSONAS, ...[...groups.keys()].filter(a => !PERSONAS.includes(a))]
+    body = groups.size ? order.filter(a => groups.has(a)).map(a => (
+      <div key={a}>
+        <button className="xt-h agent" onClick={() => nav('agent:' + a)}><Face who={a} size="s" /><span>{a}</span><span className="gc">{groups.get(a)!.length}</span></button>
+        {groups.get(a)!.map(t => <AgentRow key={t.id} t={t} />)}
+      </div>
+    )) : <Empty emoji="🤝" title="Nothing handed to an agent." text="Open a to-do and set its Assignee to Work, School, Career or Dee." />
+  } else if (view === 'table') {
+    const val = (t: Task, k: string): string => k === 'title' ? t.title.toLowerCase() : k === 'when' ? (t.list === 'today' || t.list === 'evening' ? '0' : t['start-date'] ?? (t.bucket === 'someday' ? '~' : 'z'))
+      : k === 'project' ? (t.project?.title ?? t.area?.title ?? '~').toLowerCase() : k === 'agent' ? persona(t) || '~' : k === 'deadline' ? t.deadline ?? '~'
+      : k === 'priority' ? String(5 - (['none', 'low', 'medium', 'high', 'urgent'].indexOf(t.priority ?? 'none'))) : ''
+    const rows = [...open].sort((a, b) => val(a, sort.key).localeCompare(val(b, sort.key)) * sort.dir)
+    const th = (k: string, l: string) => <th key={k} onClick={() => setSort(s => ({ key: k, dir: s.key === k ? (s.dir === 1 ? -1 : 1) : 1 }))}><span className="h">{l}{sort.key === k ? (sort.dir === 1 ? ' ↑' : ' ↓') : ''}</span></th>
+    body = (
+      <div className="tbl-wrap">
+        <table className="tbl xt-tbl">
+          <thead><tr>{th('title', 'Name')}{th('when', 'When')}{th('project', 'Project')}{th('agent', 'Assignee')}{th('deadline', 'Deadline')}{th('priority', 'Priority')}</tr></thead>
+          <tbody>{rows.map(t => (
+            <tr key={t.id} onClick={() => openPeek(t.id)}>
+              <td className="t cell"><span className="tx"><span onClick={e => e.stopPropagation()}><Checkbox task={t} /></span> {t.title}</span></td>
+              <td className="cell">{t.list === 'today' ? 'Today' : t.list === 'evening' ? 'This Evening' : t['start-date'] ? relativeDay(t['start-date']) : t.bucket === 'someday' ? 'Someday' : ''}</td>
+              <td className="cell">{t.project?.title ?? t.area?.title ?? ''}</td>
+              <td className="cell">{t.agent ? <span className="who"><Face who={persona(t)} size="s" /> {persona(t)}</span> : <span className="muted">You</span>}</td>
+              <td className="cell">{t.deadline ? <span className="due">{relativeDay(t.deadline)}</span> : ''}</td>
+              <td className="cell"><PriorityMark priority={t.priority} /></td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+    )
+  } else if (view === 'someday') {
+    body = <Grouped tasks={filter(visible(L.someday(state), justDone, state.tasks))} view="someday" />
+  } else if (view === 'done') {
     const list = filter(L.logbook(state)).slice(0, 300)
     const byDay = new Map<string, Task[]>()
     list.forEach(t => { const k = t['completed-at']?.slice(0, 10) ?? ''; byDay.set(k, [...(byDay.get(k) ?? []), t]) })
     body = list.length ? [...byDay.entries()].map(([d, ts]) => (
       <div key={d}><div className="tg-h sub">{d ? relativeDay(d, true) : 'Earlier'}<span className="gc">{ts.length}</span></div><TaskList tasks={ts} o={{ where: true }} /></div>
-    )) : <Empty emoji="📗" title="The Logbook is empty." text="Completed and canceled to-dos end up here." />
+    )) : <Empty emoji="📗" title="Nothing done yet." text="Completed and canceled to-dos end up here." />
   } else if (view === 'trash') {
     const list = L.trashed(state)
     body = list.length ? <TaskList tasks={list} /> : <Empty emoji="🗑️" title="Trash is empty." />
   } else {
     const people = new Map<string, Task[]>()
-    L.todos(state).filter(t => t.status === 'open').forEach(t => {
-      for (const who of [t.person, t.state === 'waiting' ? t['waiting-on'] : undefined]) if (who) people.set(who, [...(people.get(who) ?? []), t])
-    })
+    open.forEach(t => { for (const who of [t.person, t.state === 'waiting' ? t['waiting-on'] : undefined]) if (who) people.set(who, [...(people.get(who) ?? []), t]) })
     body = people.size ? [...people.entries()].sort((a, b) => b[1].length - a[1].length).map(([who, ts]) => (
-      <div key={who}><div className="tg-h">{who}<span className="gc">{ts.length}</span></div><TaskList tasks={filter(ts)} o={{ where: true }} /></div>
+      <div key={who}><div className="tg-h">{who}<span className="gc">{ts.length}</span></div><TaskList tasks={ts} o={{ where: true }} /></div>
     )) : <Empty emoji="👥" title="No one here yet." text="Set For or Waiting on a person and they appear here." />
   }
-  const tags = [...new Set(L.todos(state).filter(t => t.status === 'open').flatMap(t => t.tags))].sort()
+
+  const tags = [...new Set(L.todos(state).filter(t => t.status === 'open').flatMap(t => shownTags(t)))].sort()
+  const moreOn = MORE_VIEWS.find(([k]) => k === view)
+  const todayCount = L.today(state).filter(t => t.status === 'open').length
   return (
     <div className="page nocover">
-      <PageHead icon="🗂️" title="Tasks" />
-      <div className="views" style={{ margin: '0 0 6px', borderBottom: '1px solid var(--line)', paddingBottom: 8 }}>
-        {TASK_VIEWS.map(([k, l]) => <button key={k} className={`vt ${view === k ? 'on' : ''}`} onClick={() => setView(k)}>{l}</button>)}
+      <div className="page-head">
+        <h1 className="title" style={{ marginTop: 40 }}>Tasks</h1>
+        <div className="tsub">{todayCount} today · {open.length} open · {open.filter(t => t.agent).length} with your agents</div>
       </div>
-      {tags.length > 0 && view !== 'trash' && (
-        <div className="tbar">
-          <button className={`vt ${tag ? '' : 'on'}`} onClick={() => setTag(null)}>All</button>
-          {tags.map(t => <button key={t} className={`vt ${tag === t ? 'on' : ''}`} onClick={() => setTag(t)}>{t}</button>)}
+      <div className="db-head xt-views">
+        <div className="views">
+          {TASK_VIEWS.map(([k, l]) => <button key={k} className={`vt ${view === k ? 'on' : ''}`} onClick={() => setView(k)}>{l}</button>)}
+          {moreOn && <button className="vt on">{moreOn[1]}</button>}
+          <button className="vt" title="More views" onClick={e => openMore(e.currentTarget)}>⋯</button>
         </div>
-      )}
+        <div className="tools">
+          {tags.length > 0 && <button className={`ib ${tag ? 'on' : ''}`} title="Filter by tag" onClick={e => openTags(e.currentTarget)}><Icon name="filter" /></button>}
+        </div>
+      </div>
+      {tag && <div className="muted" style={{ fontSize: 12.5, margin: '0 0 6px' }}>Tagged {tag} · <button className="xlinkb" onClick={() => setTag(null)}>Clear</button></div>}
+      {moreAnchor && <Popover anchor={moreAnchor} onClose={closeMore}>{MORE_VIEWS.map(([k, l]) => <MenuItem key={k} checked={view === k} onClick={() => { closeMore(); setView(k) }}>{l}</MenuItem>)}</Popover>}
+      {tagAnchor && <Popover anchor={tagAnchor} onClose={closeTags}>
+        <div className="ph">Show to-dos tagged</div>
+        <MenuItem checked={!tag} onClick={() => { closeTags(); setTag(null) }}>Any tag</MenuItem>
+        {tags.map(t => <MenuItem key={t} checked={tag === t} onClick={() => { closeTags(); setTag(t) }}>{t}</MenuItem>)}
+      </Popover>}
       {body}
+    </div>
+  )
+}
+
+/** An agent's to-do: its face, the title, where it is, and its state in one word. */
+function AgentRow({ t }: { t: Task }) {
+  const { state, openPeek } = useWS()
+  const st = agentState(state, t)
+  const who = personaOf(t.agent) ?? t.agent ?? ''
+  return (
+    <div className={`xt-arow ${t.status !== 'open' ? 'done' : ''}`} onClick={() => openPeek(t.id)}>
+      <span onClick={e => e.stopPropagation()}><Checkbox task={t} /></span>
+      <Face who={who} size="s" />
+      <span className="t">{t.title}</span>
+      <span className="where">{t.project?.title ?? t.area?.title ?? ''}</span>
+      <span className={`xt-st ${st.cls}`}>{st.label}</span>
     </div>
   )
 }
