@@ -213,8 +213,8 @@ function EventBox({ e, place }: { e: CalendarEvent; place: React.CSSProperties }
   const [anchor, open, close] = usePop()
   const s = isoMins(e.start), en = Math.max(s + 15, isoMins(e.end))
   return (<>
-    <div className="xblk ev" style={{ top: (s / 60 - FIRST) * HOUR, height: ((en - s) / 60) * HOUR - 2, ['--c' as string]: e.color, ...place }} onClick={ev => open(ev.currentTarget)}>
-      <span className="tt">{e.title}</span>{en - s >= 45 && <span className="tm">{hm(s)}–{hm(en)}</span>}
+    <div className={`xblk ev ${en - s < 30 ? 'short' : ''}`} title={`${e.title} · ${hm(s)}–${hm(en)}`} style={{ top: (s / 60 - FIRST) * HOUR, height: ((en - s) / 60) * HOUR - 2, ['--c' as string]: e.color, ...place }} onClick={ev => open(ev.currentTarget)}>
+      <span className="tt" style={clamp(((en - s) / 60) * HOUR - 2, en - s >= 45)}>{e.title}</span>{en - s >= 45 && <span className="tm">{hm(s)}–{hm(en)}</span>}
     </div>
     {anchor && <Popover anchor={anchor} onClose={close}><div className="xcal-pop"><b>{e.title}</b><span>{hm(s)}–{hm(en)} · {e.calendar}</span></div></Popover>}
   </>)
@@ -224,9 +224,9 @@ function PlanBox({ b, place, onAccept }: { b: Block; place: React.CSSProperties;
   const [anchor, open, close] = usePop()
   const s = mins(b.start), en = Math.max(s + 15, mins(b.end))
   return (<>
-    <div className={`xblk plan ${KIND_CLASS[b.kind] ?? 'k-work'} ${b.state === 'proposed' ? 'proposed' : 'filled'} ${b.conflict ? 'conflict' : ''}`}
-      style={{ top: (s / 60 - FIRST) * HOUR, height: ((en - s) / 60) * HOUR - 2, ...place }} onClick={ev => open(ev.currentTarget)}>
-      <span className="tt">{b.title}</span>{en - s >= 45 && <span className="tm">{hm(s)}–{hm(en)}</span>}
+    <div className={`xblk plan ${KIND_CLASS[b.kind] ?? 'k-work'} ${b.state === 'proposed' ? 'proposed' : 'filled'} ${b.conflict ? 'conflict' : ''} ${en - s < 30 ? 'short' : ''}`}
+      title={`${b.title} · ${hm(s)}–${hm(en)}`} style={{ top: (s / 60 - FIRST) * HOUR, height: ((en - s) / 60) * HOUR - 2, ...place }} onClick={ev => open(ev.currentTarget)}>
+      <span className="tt" style={clamp(((en - s) / 60) * HOUR - 2, en - s >= 45)}>{b.title}</span>{en - s >= 45 && <span className="tm">{hm(s)}–{hm(en)}</span>}
     </div>
     {anchor && (
       <Popover anchor={anchor} onClose={close} width={300}>
@@ -239,6 +239,13 @@ function PlanBox({ b, place, onAccept }: { b: Block; place: React.CSSProperties;
       </Popover>
     )}
   </>)
+}
+
+/** How many title lines fit in a block of this height (with the time line when it's shown), so short
+ *  blocks show one clean line instead of half a second line cut by the next block's border. */
+function clamp(heightPx: number, withTime: boolean): React.CSSProperties {
+  const lines = Math.max(1, Math.floor((heightPx - 6 - (withTime ? 15 : 0)) / 15.6))
+  return { WebkitLineClamp: lines, ...(lines === 1 ? { whiteSpace: 'nowrap', display: 'block', textOverflow: 'ellipsis' } : {}) } as React.CSSProperties
 }
 
 /** Lanes for overlapping items: each gets its lane index and how many lanes its cluster needs. */
