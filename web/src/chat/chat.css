@@ -263,18 +263,20 @@ div.xc-tab-frame{height:auto;min-height:0;display:block;border-radius:0;box-shad
 /* ---------- Thinking: face, shimmering words, tri-coloured dots (Notion's agent, from its own CSS) ---------- */
 .xm-think{display:flex;align-items:center;gap:8px;min-width:0;font-size:14px;font-weight:500;color:var(--fg2)}
 .xm-shimmer{min-width:0;overflow:clip;white-space:pre}
-.xm-shimmer>.m{display:block;--shimmer-mask:linear-gradient(to right,#000 calc(50% - min(4em,100%/6)),#0003 50%,#000 calc(50% + min(4em,100%/6)));
-  -webkit-mask-image:var(--shimmer-mask);mask-image:var(--shimmer-mask);animation:xshim-mask 1.68s linear infinite;margin-inline:-100%;padding-inline:100%}
-.xm-shimmer>.m>.c{display:block;animation:xshim-content 1.68s linear infinite}
-@keyframes xshim-mask{0%{transform:translateX(calc(-100%/6 - min(4em,100%/6)))}57.1429%,to{transform:translateX(calc(100%/6 + min(4em,100%/6)))}}
-@keyframes xshim-content{0%{transform:translateX(calc(50% + min(4em,50%)))}57.1429%,to{transform:translateX(calc(-50% - min(4em,50%)))}}
+/* A lighter band sweeps across the words, as in Notion. Done with a clipped gradient: WebKit drops the
+   min()-inside-translate keyframes Notion uses, which left the words standing still. */
+.xm-shimmer>.m{display:block}
+.xm-shimmer>.m>.c{display:inline-block;color:transparent;-webkit-background-clip:text;background-clip:text;
+  background-image:linear-gradient(90deg,var(--fg3) 0%,var(--fg3) 40%,var(--fg) 50%,var(--fg3) 60%,var(--fg3) 100%);
+  background-size:300% 100%;background-repeat:no-repeat;animation:xshim 1.6s linear infinite}
+@keyframes xshim{from{background-position:100% 0}to{background-position:0% 0}}
 .loading-dots{display:flex;justify-content:center;align-items:center;gap:2px;width:16px;height:16px;flex:none}
 .loading-dots i{width:4px;height:4px;border-radius:100%;animation:xdotdance .5s cubic-bezier(.11,0,.5,0) infinite alternate}
 .loading-dots i:nth-child(1){background:#ca9849;animation-delay:.2s}
 .loading-dots i:nth-child(2){background:#df5452;animation-delay:.4s}
 .loading-dots i:nth-child(3){background:#2383e2;animation-delay:.6s}
 @keyframes xdotdance{0%{transform:translateY(0)}to{transform:translateY(2px)}}
-@media (prefers-reduced-motion:reduce){.xm-shimmer>.m,.xm-shimmer>.m>.c,.loading-dots i{animation:none}}
+@media (prefers-reduced-motion:reduce){.xm-shimmer>.m>.c{animation:none;color:var(--fg2);background:none}.loading-dots i{animation:none}}
 /* Notion's squiggle sits at 30% beside the words, in the text colour. */
 .xsquiggle{flex:none;opacity:.3;color:var(--fg);display:block;overflow:hidden;position:relative;-webkit-mask-image:linear-gradient(to right,transparent,#000 40%,#000 78%,transparent);mask-image:linear-gradient(to right,transparent,#000 40%,#000 78%,transparent)}
 .xsquiggle>svg{position:absolute;left:0;top:0;will-change:transform;animation:xsquig 2.4s linear infinite}
