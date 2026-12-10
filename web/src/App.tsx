@@ -12,7 +12,6 @@ import { Agent, Ideas, Scratchpad } from './pages/More'
 import { Area, Project } from './pages/Project'
 import { Page } from './pages/Page'
 import { ChatPanel, defaultAgent } from './components/Chat'
-import { personaOf } from './lib/agents'
 
 function readPage(): PageID {
   const h = decodeURIComponent(location.hash.slice(1))
@@ -123,7 +122,7 @@ export default function App() {
   else if (page.startsWith('project:')) body = <Project key={page} id={page.slice(8)} />
   else if (page.startsWith('area:')) body = <Area key={page} id={page.slice(5)} />
   else if (page.startsWith('tag:')) body = <TagPage tag={page.slice(4)} />
-  else if (page.startsWith('agent:')) body = <Agent key={page} name={personaOf(page.slice(6)) ?? page.slice(6)} />
+  else if (page.startsWith('agent:')) body = <Agent key={page} name={page.slice(6) === 'Plain' ? 'Dee' : page.slice(6)} />
   else body = <Home />
 
   return (
