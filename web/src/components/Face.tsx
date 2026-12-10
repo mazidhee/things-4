@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
+import { WorkspaceContext } from '../lib/context'
 import { isEngine } from '../lib/agents'
 import { BrandMark } from '../lib/brands'
 
@@ -14,6 +15,11 @@ const TINTS: Record<string, string> = {
 }
 
 export function Face({ who, size = 's', title }: { who: string; size?: 's' | 'm' | 'l' | 'xl'; title?: string }) {
+  // Your own picture, when you've set one (an uploaded photo or a Notion face).
+  const mine = useContext(WorkspaceContext)?.state.meta.youImage as string | undefined
+  if ((who === 'You' || who === 'you') && mine) {
+    return <span className={`av ${size} face nf`} title={title ?? 'You'}><img src={mine} alt="" /></span>
+  }
   const [tries, setTries] = useState(0)
   const ids = IDS[who] ?? []
   const label = title ?? who

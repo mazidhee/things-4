@@ -36,6 +36,12 @@
     for (let i = 0; i < 40 && !document.querySelector('.sb'); i++) await sleep(200)
     location.hash = 'home'
     for (let i = 0; i < 40 && !document.querySelector('.xh-hello'); i++) await sleep(200)
+    // Only this tab: hidden tabs keep their pages alive, which would confuse the selectors below.
+    for (let i = 0; i < 12 && document.querySelectorAll('.xtab').length > 1; i++) {
+      const tabs = [...document.querySelectorAll('.xtab')]; const other = tabs.findIndex(t => !t.classList.contains('on'))
+      tabs[other]?.querySelector('.x')?.click(); await sleep(150)
+    }
+    await sleep(300)
     if (window.__errs?.length) log('page errors: ' + JSON.stringify(window.__errs))
     check(/Good (morning|afternoon|evening)/.test(document.body.textContent), 'Home opens on today with a greeting')
     check(document.body.textContent.includes('Your three') && !!$('.xh-three-in input'), 'Home asks for your three, and agents don’t fill them')
@@ -196,6 +202,8 @@
 
     // Tabs, as in Notion: ⌘T opens one, ⌘-click opens a page in one, ⌘W closes it.
     await go('tasks')
+    // Tabs left from an earlier run stay (as in Notion): close the others first.
+    for (let i = 0; i < 12 && $$('.xtab').length > 1; i++) { const other = $$('.xtab').findIndex(t => !t.classList.contains('on')); $$('.xtab .x')[other]?.click(); await sleep(150) }
     const tabsBefore = $$('.xtab').length
     window.__thingsTab('new'); await sleep(400)
     check($$('.xtab').length === tabsBefore + 1 && location.hash === '#home', '⌘T opens a new tab on Home')

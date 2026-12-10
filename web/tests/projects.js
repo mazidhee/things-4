@@ -80,6 +80,13 @@
     document.querySelector('.icon-big').click(); await sleep(400)
     ;[...document.querySelectorAll('.xip-tabs button')].find(b => b.textContent === 'Remove').click(); await sleep(800)
     check(!(await api('GET', '/pages')).find(x => x.id === sub.id).icon, 'Remove clears the icon')
+    // Your own picture shows wherever you appear (here: the page's activity faces).
+    const px = document.createElement('canvas'); px.width = px.height = 8; px.getContext('2d').fillRect(0, 0, 8, 8)
+    await api('PATCH', '/ui/meta', { youImage: px.toDataURL('image/png') })
+    await api('PATCH', `/pages/${sub.id}`, { markdown: 'Spec.\nA line you wrote.' })
+    location.hash = 'page:' + sub.id; await sleep(1200)
+    check(!![...document.querySelectorAll('.xpa .av img')].find(i => i.src.startsWith('data:image/png')), 'your own picture shows as your face')
+    await api('PATCH', '/ui/meta', { youImage: '' })
     // Agent notifications: the same message id is posted once.
     const n1 = await api('POST', '/ui/notify', { title: 'Work', body: 'Test note', page: 'agent:Work', id: 'test-' + Date.now() })
     check(n1.ok && !n1.duplicate, 'an agent message can post a desktop notification')

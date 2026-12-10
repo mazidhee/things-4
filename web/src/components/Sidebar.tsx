@@ -112,6 +112,25 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
     }
   })
 
+  /** Your own picture: a photo or a Notion face you made, kept small (128px square). */
+  const pickYou = () => {
+    const input = document.createElement('input')
+    input.type = 'file'; input.accept = 'image/*'
+    input.onchange = () => {
+      const file = input.files?.[0]; if (!file) return
+      const img = new Image()
+      img.onload = async () => {
+        const c = document.createElement('canvas'); c.width = c.height = 128
+        const side = Math.min(img.width, img.height)
+        c.getContext('2d')!.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, 128, 128)
+        URL.revokeObjectURL(img.src)
+        await api('PATCH', '/ui/meta', { youImage: c.toDataURL('image/png') }); refresh(); toast('Your picture is set.')
+      }
+      img.src = URL.createObjectURL(file)
+    }
+    input.click()
+  }
+
   const newPage = async (section: 'work' | 'private', parent?: string) => {
     const created = await api<{ id: string }>('POST', '/pages', { title: '', section, ...(parent ? { parent } : {}) })
     if (parent) setShut(s => ({ ...s, ['page:' + parent]: false }))
@@ -203,6 +222,10 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
         <button className="ws" onClick={e => openWs(e.currentTarget)}><WorkspaceLogo /> <span className="name">My Workspace</span><Icon name="down" size={12} /></button>
         {wsAnchor && (
           <Popover anchor={wsAnchor} onClose={closeWs}>
+            <MenuItem onClick={() => { closeWs(); pickYou() }}>🙂 Your picture…</MenuItem>
+            <MenuItem onClick={() => { closeWs(); nativeAction('open', { url: 'https://faces.notion.com' }) }}>✏️ Make a Notion face (then upload it)</MenuItem>
+            {Boolean(state.meta.youImage) && <MenuItem onClick={async () => { closeWs(); await api('PATCH', '/ui/meta', { youImage: '' }); refresh() }}>↺ Default picture</MenuItem>}
+            <div className="mdiv" />
             <MenuItem onClick={() => { closeWs(); nativeAction('settings') }}>⚙️ Settings…</MenuItem>
             <MenuItem hint="⌘0" onClick={() => { closeWs(); nativeAction('classic') }}>↩︎ Classic design</MenuItem>
           </Popover>
