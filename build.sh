@@ -11,27 +11,23 @@ swift build -c release --arch arm64 --arch x86_64
 BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
 
 echo "==> Icon"
-# A custom icon dropped at assets/AppIcon.icns wins over the generated one.
-if [ -f assets/AppIcon.icns ]; then
-  mkdir -p build
-  cp assets/AppIcon.icns build/AppIcon.icns
-elif [ ! -f build/AppIcon.icns ]; then
-  mkdir -p build
-  swift tools/makeicon.swift build/icon-1024.png >/dev/null
-  ICONSET="build/AppIcon.iconset"
-  rm -rf "$ICONSET"
-  mkdir -p "$ICONSET"
-  sips -z 16 16     build/icon-1024.png --out "$ICONSET/icon_16x16.png" >/dev/null
-  sips -z 32 32     build/icon-1024.png --out "$ICONSET/icon_16x16@2x.png" >/dev/null
-  sips -z 32 32     build/icon-1024.png --out "$ICONSET/icon_32x32.png" >/dev/null
-  sips -z 64 64     build/icon-1024.png --out "$ICONSET/icon_32x32@2x.png" >/dev/null
-  sips -z 128 128   build/icon-1024.png --out "$ICONSET/icon_128x128.png" >/dev/null
-  sips -z 256 256   build/icon-1024.png --out "$ICONSET/icon_128x128@2x.png" >/dev/null
-  sips -z 256 256   build/icon-1024.png --out "$ICONSET/icon_256x256.png" >/dev/null
-  sips -z 512 512   build/icon-1024.png --out "$ICONSET/icon_256x256@2x.png" >/dev/null
-  sips -z 512 512   build/icon-1024.png --out "$ICONSET/icon_512x512.png" >/dev/null
-  cp build/icon-1024.png "$ICONSET/icon_512x512@2x.png"
-  iconutil -c icns "$ICONSET" -o build/AppIcon.icns
+# The icon's sources are icon/AppIcon.icon (Icon Composer layers: Default, Dark, Clear and Tinted on
+# macOS 26+) and icon/AppIcon.icns (the same icon flattened, for older systems and for Macs without
+# Xcode). Both are made by tools/icon/render.swift; run it again after changing the design:
+#   swift tools/icon/render.swift build/icon --package icon/AppIcon.icon && cp build/icon/AppIcon.icns icon/
+ICON_CAR=""
+if [ -d icon/AppIcon.icon ] && xcrun --find actool >/dev/null 2>&1 && xcrun actool --version >/dev/null 2>&1; then
+  rm -rf build/icon-car && mkdir -p build/icon-car
+  if xcrun actool icon/AppIcon.icon --compile build/icon-car --app-icon AppIcon --platform macosx \
+       --minimum-deployment-target 14.0 --target-device mac --enable-on-demand-resources NO \
+       --output-partial-info-plist build/icon-car/partial.plist >/dev/null && [ -f build/icon-car/Assets.car ]; then
+    ICON_CAR=build/icon-car
+    echo "   layered icon compiled (Assets.car)"
+  else
+    echo "   actool couldn't compile icon/AppIcon.icon: using the flat icon only"
+  fi
+else
+  echo "   no actool (Xcode): using the flat icon only (macOS still tints it for Clear and Tinted)"
 fi
 
 echo "==> Workspace design (web)"
@@ -51,7 +47,12 @@ if [ -f web/dist/index.html ]; then
   mkdir -p "$APP_BUNDLE/Contents/Resources/web"
   cp -R web/dist/. "$APP_BUNDLE/Contents/Resources/web/"
 fi
-cp build/AppIcon.icns "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+cp icon/AppIcon.icns "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+if [ -n "$ICON_CAR" ]; then
+  cp "$ICON_CAR/Assets.car" "$APP_BUNDLE/Contents/Resources/Assets.car"
+  # actool also renders an .icns from the layers; it's the better fallback when present.
+  [ -f "$ICON_CAR/AppIcon.icns" ] && cp "$ICON_CAR/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+fi
 # Things 3 list icons, if extracted locally into assets/ThingsIcons (see .gitignore).
 if [ -d assets/ThingsIcons ]; then
   mkdir -p "$APP_BUNDLE/Contents/Resources/ThingsIcons"
@@ -94,6 +95,10 @@ PLIST
 # A new build number every build, so macOS refreshes its cached icon and metadata.
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(date +%Y%m%d%H%M)" "$APP_BUNDLE/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${THINGS4_VERSION:-1.8}" "$APP_BUNDLE/Contents/Info.plist"
+# The layered icon is found by name in Assets.car; CFBundleIconFile stays for older systems.
+if [ -n "$ICON_CAR" ]; then
+  /usr/libexec/PlistBuddy -c "Add :CFBundleIconName string AppIcon" "$APP_BUNDLE/Contents/Info.plist"
+fi
 
 # Sign with the local "Plain Local Signing" certificate when it's there (it lives in its own
 # keychain). A stable certificate keeps Things 4 the same

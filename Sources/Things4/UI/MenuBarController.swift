@@ -185,25 +185,44 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         button.image = image
     }
 
-    /// The Paper Cube 4 from the app icon, as a menu bar template (drawn from AppIcon.svg's cube, 436 units → 15pt).
+    /// The cube from the app icon, as a menu bar template: the front tile with the 4 cut out of it,
+    /// the depth behind it (top face lighter than the side). tools/icon/render.swift has the artwork.
     static let cubeMark: NSImage = {
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
-            let k: CGFloat = 15 / 436
-            func p(_ x: CGFloat, _ y: CGFloat) -> NSPoint { NSPoint(x: (x - 300) * k + 1.5, y: (y - 296) * k + 1.5) }
-            func poly(_ pts: [(CGFloat, CGFloat)]) -> NSBezierPath {
-                let path = NSBezierPath(); path.move(to: p(pts[0].0, pts[0].1))
-                for q in pts.dropFirst() { path.line(to: p(q.0, q.1)) }
-                path.close(); path.lineJoinStyle = .round; path.lineWidth = 1.3; return path
+            // The icon's cube is a 400 tile with 92 of depth and 74 corners (in 1024 units); 15 pt across here.
+            let k: CGFloat = 15 / 492, side = 400 * k, depth = 92 * k, corner = 74 * k
+            let front = NSRect(x: 1.5, y: 1.5 + depth, width: side, height: side)
+            guard let graphics = NSGraphicsContext.current else { return false }
+            func tile(_ r: NSRect) -> NSBezierPath { NSBezierPath(roundedRect: r, xRadius: corner, yRadius: corner) }
+            // The depth: the tile swept up and to the right.
+            let sweep = NSBezierPath()
+            for i in 0...12 { let t = depth * CGFloat(i) / 12; sweep.append(tile(front.offsetBy(dx: t, dy: -t))) }
+            NSColor.black.withAlphaComponent(0.75).setFill(); sweep.fill()
+            // The top face, above the diagonal through the tile's top-right corner, lighter.
+            let s = front.maxX + front.minY
+            graphics.saveGraphicsState()
+            let top = NSBezierPath()
+            top.move(to: NSPoint(x: -50, y: s + 50)); top.line(to: NSPoint(x: s + 50, y: -50)); top.line(to: NSPoint(x: -50, y: -50)); top.close()
+            top.addClip()
+            graphics.compositingOperation = .copy
+            NSColor.black.withAlphaComponent(0.42).setFill(); sweep.fill()
+            graphics.restoreGraphicsState()
+            // A hairline gap, then the front tile with the 4 (SF Rounded Heavy) cut out.
+            graphics.compositingOperation = .clear
+            tile(front.insetBy(dx: -0.6, dy: -0.6)).fill()
+            graphics.compositingOperation = .sourceOver
+            let face = tile(front)
+            let base = NSFont.systemFont(ofSize: 10, weight: .heavy)
+            let font = NSFont(descriptor: base.fontDescriptor.withDesign(.rounded) ?? base.fontDescriptor, size: 10) ?? base
+            var glyph = CGGlyph(0), char: UniChar = 0x34
+            if CTFontGetGlyphsForCharacters(font as CTFont, &char, &glyph, 1), let raw = CTFontCreatePathForGlyph(font as CTFont, glyph, nil) {
+                let bounds = raw.boundingBoxOfPath, height = side * 0.62, scale = height / bounds.height
+                var t = CGAffineTransform(translationX: front.midX - bounds.width * scale / 2 + side * 0.012, y: front.midY + height / 2)
+                    .scaledBy(x: scale, y: -scale).translatedBy(x: -bounds.minX, y: -bounds.minY)
+                if let four = raw.copy(using: &t) { face.append(NSBezierPath(cgPath: four)) }
             }
-            NSColor.black.setStroke(); NSColor.black.setFill()
-            let side = poly([(660, 372), (736, 296), (736, 656), (660, 732)]); side.fill(); side.stroke()
-            let top = poly([(300, 372), (376, 296), (736, 296), (660, 372)])
-            NSColor.black.withAlphaComponent(0.45).setFill(); top.fill(); NSColor.black.setFill(); top.stroke()
-            poly([(300, 372), (660, 372), (660, 732), (300, 732)]).stroke()
-            // The 4: an upright, a crossbar and the diagonal, with the counter cut out.
-            let four = poly([(520, 432), (584, 432), (584, 592), (628, 592), (628, 640), (584, 640), (584, 700), (520, 700), (520, 640), (372, 640), (372, 598)])
-            let hole = poly([(520, 508), (520, 592), (438, 592)])
-            four.append(hole); four.windingRule = .evenOdd; four.fill()
+            face.windingRule = .evenOdd
+            NSColor.black.setFill(); face.fill()
             return true
         }
         image.isTemplate = true

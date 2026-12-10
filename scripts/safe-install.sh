@@ -47,6 +47,9 @@ LSR=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.
 $LSR -dump 2>/dev/null | awk '/^path:/{sub(/^path: +/,""); sub(/ \(0x[0-9a-f]+\)$/,""); p=$0} /identifier: +com.tanay.things4$/{print p}' | sort -u |
   while IFS= read -r copy; do [ "$copy" != "/Applications/Things 4.app" ] && $LSR -u "$copy" 2>/dev/null; done
 $LSR -f "/Applications/Things 4.app"
+# IconServices keys an app's icon by its bundle ID alone, so its cache outlives rebuilds and kept the old
+# icon in notifications; ask it to drop its cache, then restart Notification Center to re-read it.
+"/Applications/Things 4.app/Contents/MacOS/Things4" --refresh-icon-cache || true
 killall usernoted NotificationCenter 2>/dev/null || true
 open "/Applications/Things 4.app"
 for _ in $(seq 1 90); do

@@ -7,6 +7,8 @@ dist/
 
 # Cultured Code artwork copied from a locally installed Things 3 (personal use only, never commit)
 assets/
+# (but not the icon's Icon Composer layers, which macOS's case-insensitive match would catch)
+!/icon/AppIcon.icon/Assets/
 
 # Web workspace
 web/node_modules/

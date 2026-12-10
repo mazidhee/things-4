@@ -1,0 +1,50 @@
+{
+  "fill-specializations" : [
+    { "value" : { "linear-gradient" : [ "srgb:0.49020,0.54902,1.00000,1.00000", "srgb:0.24706,0.17647,0.82745,1.00000" ], "orientation" : { "start" : { "x" : 0.5, "y" : 0 }, "stop" : { "x" : 0.5, "y" : 1 } } } },
+    { "appearance" : "dark", "value" : { "linear-gradient" : [ "srgb:0.20392,0.20392,0.23529,1.00000", "srgb:0.05882,0.05882,0.07451,1.00000" ], "orientation" : { "start" : { "x" : 0.5, "y" : 0 }, "stop" : { "x" : 0.5, "y" : 1 } } } }
+  ],
+  "groups" : [
+    {
+      "name" : "Front",
+      "layers" : [
+      {
+        "name" : "four",
+        "image-name" : "four.svg",
+        "glass" : false,
+        "fill-specializations" : [ { "appearance" : "dark", "value" : { "solid" : "srgb:1.00000,1.00000,1.00000,1.00000" } } ]
+      },
+      {
+        "name" : "tile",
+        "image-name" : "tile.svg",
+        "glass" : true,
+        "fill-specializations" : [ { "appearance" : "dark", "value" : { "linear-gradient" : [ "srgb:0.54118,0.57255,1.00000,1.00000", "srgb:0.31765,0.26275,0.91765,1.00000" ], "orientation" : { "start" : { "x" : 0.5, "y" : 0 }, "stop" : { "x" : 0.5, "y" : 1 } } } } ]
+      }
+      ],
+      "lighting" : "individual",
+      "shadow" : { "kind" : "layer-color", "opacity" : 0.5 },
+      "specular" : true,
+      "translucency" : { "enabled" : true, "value" : 0.15 }
+    },
+    {
+      "name" : "Cube",
+      "layers" : [
+      {
+        "name" : "top",
+        "image-name" : "top.svg",
+        "glass" : true,
+        "fill-specializations" : [ { "appearance" : "dark", "value" : { "solid" : "srgb:0.66275,0.68235,1.00000,0.80000" } } ]
+      },
+      {
+        "name" : "side",
+        "image-name" : "side.svg",
+        "glass" : true,
+        "fill-specializations" : [ { "appearance" : "dark", "value" : { "solid" : "srgb:0.23137,0.18431,0.72157,0.85000" } } ]
+      }
+      ],
+      "shadow" : { "kind" : "neutral", "opacity" : 0.5 },
+      "specular" : true,
+      "translucency" : { "enabled" : true, "value" : 0.35 }
+    }
+  ],
+  "supported-platforms" : { "squares" : "shared" }
+}
