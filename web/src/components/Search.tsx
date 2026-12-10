@@ -23,7 +23,7 @@ export function Search({ onClose }: { onClose: () => void }) {
       { key: 'shutdown', icon: '🌙', label: 'Shut Down the Day', detail: 'Command', go: go(() => nativeAction('shutdown')) },
       { key: 'review', icon: '✅', label: 'Weekly Review', detail: 'Command', go: go(() => nativeAction('review')) },
       { key: 'quick', icon: '➕', label: 'Quick Entry', detail: 'Command', go: go(() => nativeAction('quickEntry')) },
-      ...state.pages.map(p => ({ key: 'page:' + p.id, icon: p.icon || '📄', label: p.title || 'Untitled', detail: 'Page', go: go(() => nav('page:' + p.id)) })),
+      ...state.pages.map(p => ({ key: 'page:' + p.id, icon: p.icon || '', label: p.title || 'Untitled', detail: 'Page', go: go(() => nav('page:' + p.id)) })),
       ...state.areas.map(a => ({ key: a.id, icon: '📂', label: a.title, detail: 'Area', go: go(() => nav('area:' + a.id)) })),
       ...state.tasks.filter(t => t.type === 'project' && t.status === 'open').map(p => ({ key: p.id, icon: '◔', label: p.title, detail: 'Project', go: go(() => nav('project:' + p.id)) })),
       ...state.tags.map(t => ({ key: 'tag:' + t.name, icon: '🏷️', label: t.name, detail: 'Tag', go: go(() => nav('tag:' + t.name)) }))

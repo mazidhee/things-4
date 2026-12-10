@@ -42,7 +42,12 @@ final class EngineSupervisor {
 
     func start() {
         guard !stopping, isInstalled, process?.isRunning != true else { return }
-        if runningElsewhere() != nil { lastProblem = nil; return }
+        if runningElsewhere() != nil {
+            // Another copy (often the last one, still stopping): check again shortly.
+            lastProblem = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.start() }
+            return
+        }
         guard gaveUp == false else { lastProblem = "The engine stopped 5 times in 10 minutes, so Things 4 stopped restarting it."; return }
         guard Self.signatureIsValid(Self.binaryURL) else {
             lastProblem = "The engine at \(Self.binaryURL.path) isn't signed as Plain's, so it wasn't started."

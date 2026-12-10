@@ -28,7 +28,7 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
   const scratch = L.scratchpadOpenLines(state.scratchpad)
   const favs = favorites(state).map(id => {
     const pg = state.pages.find(x => x.id === id)
-    if (pg) return { id: 'page:' + id, icon: pg.icon || '📄', title: pg.title || 'Untitled' }
+    if (pg) return { id: 'page:' + id, icon: pg.icon || '', title: pg.title || 'Untitled' }
     const p = state.tasks.find(t => t.id === id && t.status === 'open')
     if (p) return { id: 'project:' + id, icon: iconFor(state, id, p.title, 'project'), title: p.title }
     const a = state.areas.find(x => x.id === id)
@@ -69,7 +69,7 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
         <span className="tg" onClick={e => { if (opts.kids) { e.stopPropagation(); toggle(id) } }}>
           {opts.kids && <span style={{ display: 'inline-flex', transform: `rotate(${openKids ? 90 : 0}deg)` }}><Icon name="chev" size={12} /></span>}
         </span>
-        <span className="ic">{icon}</span><span className="lbl">{label}</span>
+        <span className={`ic ${icon ? '' : 'none'}`}>{icon || <Icon name="doc" size={16} />}</span><span className="lbl">{label}</span>
         {opts.tail && <span className="tail">{opts.tail}</span>}
         {opts.after}
       </button>
@@ -124,7 +124,7 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
       const kids = state.pages.some(c => c.parent === p.id)
       return (
         <div key={p.id}>
-          {row('page:' + p.id, p.icon || '📄', p.title || 'Untitled', {
+          {row('page:' + p.id, p.icon || '', p.title || 'Untitled', {
             depth, kids, pageID: p.id,
             tail: <>
               <span title="Delete, favourite…" onClick={e => { e.stopPropagation(); setPageMenu({ el: e.currentTarget as HTMLElement, id: p.id }) }}><Icon name="dots" size={14} /></span>
@@ -159,7 +159,7 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
         })}
         {kids.length > 0 && !shut[id] && (
           <div className={`tree d${depth + 1}`}>
-            {kids.map(c => row('page:' + c.id, c.icon || '📄', c.title || 'Untitled', { pageID: c.id,
+            {kids.map(c => row('page:' + c.id, c.icon || '', c.title || 'Untitled', { pageID: c.id,
               tail: <span title="Add a page inside" onClick={e => { e.stopPropagation(); newPage(c.section, c.id) }}><Icon name="plus" size={14} /></span> }))}
           </div>
         )}

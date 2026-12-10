@@ -44,7 +44,9 @@ final class PlainEmbedSchemeHandler: NSObject, WKURLSchemeHandler, URLSessionDat
     func launchPlainIfNeeded(visible: Bool = false) {
         guard Self.readConnect() == nil else { return }
         // Things 4 runs the agent server itself once it's installed; PlainEngine is the fallback.
-        if ServerSupervisor.shared.ensureStarted() { return }
+        // Once Things 4 has its own server, PlainEngine is never launched again (each start of it
+        // asks the keychain for "nod Safe Storage").
+        if ServerSupervisor.shared.isInstalled { ServerSupervisor.shared.ensureStarted(); return }
         launchLegacyEngine()
     }
 

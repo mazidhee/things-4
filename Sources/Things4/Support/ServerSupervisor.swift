@@ -15,7 +15,6 @@ import Security
 final class ServerSupervisor {
     static let shared = ServerSupervisor()
 
-    static let keychainService = "Things 4 Agent Vault"
     static let keychainAccount = "vaultKey"
     private static let backoff: [TimeInterval] = [2, 15, 60]
 
@@ -50,10 +49,14 @@ final class ServerSupervisor {
     var gaveUp: Bool { exits.filter { Date().timeIntervalSince($0) < 600 }.count >= 5 }
 
     /// PlainEngine (or the old Plain app) still running: never open the same database twice.
-    static var legacyRunning: Bool {
+    static var legacyRunning: Bool { running("PlainEngine.app/Contents/MacOS|/Plain.app/Contents/MacOS") }
+    /// A server of ours from before (e.g. still shutting down after a restart of Things 4).
+    static var ownServerRunning: Bool { running("headless/serve.mjs") }
+
+    private static func running(_ pattern: String) -> Bool {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
-        p.arguments = ["-f", "PlainEngine.app/Contents/MacOS|/Plain.app/Contents/MacOS|headless/serve.mjs"]
+        p.arguments = ["-f", pattern]
         p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
         guard (try? p.run()) != nil else { return false }
         p.waitUntilExit()
@@ -62,23 +65,40 @@ final class ServerSupervisor {
 
     // MARK: - The vault key, in Things 4's own keychain item
 
+    // Read and written through Apple's /usr/bin/security, not SecItem: an app without an Apple
+    // Team ID gets keychain items tied to its exact build, so every rebuild of Things 4 asked
+    // again. The item trusts /usr/bin/security instead (stable), so nothing asks after the first time.
+    static let keychainItem = "Things 4 Agent Vault Key"
+
     static func storedKey() -> String? {
-        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: keychainService,
-                                    kSecAttrAccount as String: keychainAccount, kSecReturnData as String: true]
-        var out: AnyObject?
-        guard SecItemCopyMatching(query as CFDictionary, &out) == errSecSuccess, let data = out as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+        p.arguments = ["find-generic-password", "-s", keychainItem, "-a", keychainAccount, "-w"]
+        let out = Pipe()
+        p.standardOutput = out; p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return nil }
+        p.waitUntilExit()
+        guard p.terminationStatus == 0 else { return nil }
+        let key = String(data: out.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return Data(base64Encoded: key)?.count == 32 ? key : nil
     }
 
+    /// Written with `security -i` so the key goes over a pipe, never on a command line.
     @discardableResult
     static func storeKey(_ key: String) -> Bool {
-        let base: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: keychainService,
-                                   kSecAttrAccount as String: keychainAccount]
-        SecItemDelete(base as CFDictionary)
-        var add = base
-        add[kSecValueData as String] = Data(key.utf8)
-        add[kSecAttrLabel as String] = keychainService
-        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+        guard Data(base64Encoded: key)?.count == 32 else { return false }
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/security")
+        p.arguments = ["-i"]
+        let input = Pipe()
+        p.standardInput = input; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return false }
+        let command = "add-generic-password -U -s \"\(keychainItem)\" -a \(keychainAccount) -l \"\(keychainItem)\" -T /usr/bin/security -w \(key)\n"
+        input.fileHandleForWriting.write(Data(command.utf8))
+        input.fileHandleForWriting.closeFile()
+        p.waitUntilExit()
+        return storedKey() == key
     }
 
     // MARK: - Start
@@ -91,7 +111,17 @@ final class ServerSupervisor {
         guard isInstalled, !stopping else { return false }
         if isRunning { return true }
         // (A test run uses its own profile, so PlainEngine can't clash with it.)
-        if ProcessInfo.processInfo.environment["THINGS4_SERVER_ROOT"] == nil, Self.legacyRunning { lastProblem = "PlainEngine is running, so Things 4 left the agent server to it."; return false }
+        if ProcessInfo.processInfo.environment["THINGS4_SERVER_ROOT"] == nil, Self.ownServerRunning {
+            // The previous server is still stopping: try again shortly, and don't fall back to PlainEngine.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.ensureStarted() }
+            return true
+        }
+        if ProcessInfo.processInfo.environment["THINGS4_SERVER_ROOT"] == nil, Self.legacyRunning {
+            // PlainEngine (perhaps still quitting): Things 4 never launches it now, so check again shortly.
+            lastProblem = "PlainEngine is running, so Things 4 is waiting for it to quit."
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { [weak self] in self?.ensureStarted() }
+            return true
+        }
         guard !gaveUp else { lastProblem = "The agent server stopped 5 times in 10 minutes, so Things 4 stopped restarting it."; return false }
         if let key = testKey ?? Self.storedKey() { spawn(key: key); return true }
         guard !asking else { return true }
@@ -112,11 +142,24 @@ final class ServerSupervisor {
         alert.addButton(withTitle: "Continue")
         alert.addButton(withTitle: "Not Now")
         NSApp.activate(ignoringOtherApps: true)
-        guard alert.runModal() == .alertFirstButtonReturn else {
-            asking = false
-            lastProblem = "The agent server is waiting for its key."
-            return
+        // A sheet, not an app-modal alert: the rest of Things 4 (and its API) keeps working meanwhile.
+        let answered: (NSApplication.ModalResponse) -> Void = { response in
+            guard response == .alertFirstButtonReturn else {
+                self.asking = false
+                self.lastProblem = "The agent server is waiting for its key."
+                return
+            }
+            self.exportAndStart()
         }
+        if let window = MainWindowController.shared.window {
+            MainWindowController.shared.showWindow(nil)
+            alert.beginSheetModal(for: window, completionHandler: answered)
+        } else {
+            answered(alert.runModal())
+        }
+    }
+
+    private func exportAndStart() {
         DispatchQueue.global(qos: .userInitiated).async {
             let result = Self.exportKey()
             DispatchQueue.main.async {
@@ -124,6 +167,8 @@ final class ServerSupervisor {
                 switch result {
                 case .success(let key):
                     guard Self.storeKey(key) else { self.fail("Couldn't save the key in your keychain."); return }
+                    // PlainEngine may have started meanwhile: never open the same database twice.
+                    if Self.legacyRunning { self.lastProblem = "The key is saved. PlainEngine is running, so the agent server waits for it to quit."; return }
                     self.spawn(key: key)
                 case .failure(let message):
                     self.fail(message)
@@ -161,9 +206,8 @@ final class ServerSupervisor {
         NSLog("Things 4: agent server: %@", message)
         let alert = NSAlert()
         alert.messageText = "Your agents couldn't start"
-        alert.informativeText = message + "\n\nThings 4 will keep using PlainEngine for now."
+        alert.informativeText = message
         alert.runModal()
-        MainWindowController.shared.workspace.plainEmbed.launchLegacyEngine()
     }
 
     /// posix_spawn with stdin from a pipe we keep, output to the log, and responsibility disclaimed.

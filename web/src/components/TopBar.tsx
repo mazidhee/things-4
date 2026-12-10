@@ -137,7 +137,7 @@ function crumbsFor(page: string, state: ReturnType<typeof useWS>['state']): Crum
     const p = state.tasks.find(x => x.id === id)
     const a = p?.['area-id'] ? state.areas.find(x => x.id === p['area-id']) : undefined
     return [sectionCrumb(a?.id), ...(a ? [{ label: a.title, icon: a.icon || iconFor(state, a.id, a.title, 'area'), to: 'area:' + a.id }] : []),
-      { label: p?.title ?? 'Project', icon: p ? iconFor(state, p.id, p.title, 'project') : '📄', to: 'project:' + id }]
+      { label: p?.title ?? 'Project', icon: (p ? iconFor(state, p.id, p.title, 'project') : '') || undefined, to: 'project:' + id }]
   }
   if (page.startsWith('area:')) {
     const a = state.areas.find(x => x.id === page.slice(5))
@@ -147,7 +147,7 @@ function crumbsFor(page: string, state: ReturnType<typeof useWS>['state']): Crum
     const chain: Crumb[] = []
     let cur = state.pages.find(x => x.id === page.slice(5))
     const section = cur?.section
-    while (cur && chain.length < 12) { chain.unshift({ label: cur.title || 'Untitled', icon: cur.icon || '📄', to: 'page:' + cur.id }); cur = cur.parent ? state.pages.find(x => x.id === cur!.parent) : undefined }
+    while (cur && chain.length < 12) { chain.unshift({ label: cur.title || 'Untitled', icon: cur.icon || undefined, to: 'page:' + cur.id }); cur = cur.parent ? state.pages.find(x => x.id === cur!.parent) : undefined }
     if (chain.length) delete chain[chain.length - 1].to
     const top = cur === undefined && chain.length ? state.pages.find(x => x.id === (chain[0].to ?? page).slice(5))?.parent : undefined
     if (top && state.tasks.some(t => t.id === top && t.type === 'project')) return [...projectCrumbs(top), ...chain]

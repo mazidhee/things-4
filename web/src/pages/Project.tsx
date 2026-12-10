@@ -219,7 +219,9 @@ export function IconPicker({ id, icon }: { id: string; icon: string }) {
   const [anchor, open, close] = usePop()
   const icons = (state.meta?.icons as Record<string, string> | undefined) ?? {}
   return (<>
-    <div className="icon-big" title="Change icon" onClick={e => open(e.currentTarget)} style={{ cursor: 'pointer' }}>{icon}</div>
+    {icon
+      ? <div className="icon-big" title="Change icon" onClick={e => open(e.currentTarget)} style={{ cursor: 'pointer' }}>{icon}</div>
+      : <div className="title-tools" style={{ opacity: 1, marginTop: 56 }}><button onClick={e => open(e.currentTarget)}>🙂 Add icon</button></div>}
     {anchor && (
       <Popover anchor={anchor} onClose={close} width={292}>
         <div className="ph">Choose an icon</div>
@@ -228,6 +230,7 @@ export function IconPicker({ id, icon }: { id: string; icon: string }) {
             <button key={e} className="ib" style={{ fontSize: 20, height: 32 }} onClick={async () => { close(); await api('PATCH', '/ui/meta', { icons: { ...icons, [id]: e } }); refresh() }}>{e}</button>
           ))}
         </div>
+        {icon && <><div className="mdiv" /><MenuItem onClick={async () => { close(); await api('PATCH', '/ui/meta', { icons: { ...icons, [id]: '' } }); refresh() }}>Remove icon</MenuItem></>}
       </Popover>
     )}
   </>)

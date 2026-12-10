@@ -187,3 +187,5 @@ h1.title:empty::before{content:attr(data-ph);color:var(--fg3)}
 .xemo-grid{display:grid;grid-template-columns:repeat(9,28px);gap:2px;padding:4px 8px}
 .xemo-grid button{width:28px;height:28px;border-radius:4px;font-size:17px}
 .xemo-grid button:hover{background:var(--hover)}
+/* A page with no icon: a faint outline, not an emoji (as in Notion). */
+.si .ic.none{display:grid;place-items:center;color:var(--fg3);opacity:.7}

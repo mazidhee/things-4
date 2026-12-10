@@ -41,7 +41,7 @@ function PageLink({ id }: { id: string }) {
   if (!p) return <div className="xpage muted" contentEditable={false}>📄 A page that was moved to Trash</div>
   return (
     <button className="xpage" contentEditable={false} onClick={() => nav('page:' + id)}>
-      <span className="e">{p.icon || '📄'}</span><span className="t">{p.title || 'Untitled'}</span>
+      {p.icon && <span className="e">{p.icon}</span>}<span className="t">{p.title || 'Untitled'}</span>
     </button>
   )
 }

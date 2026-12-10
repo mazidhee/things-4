@@ -118,7 +118,7 @@ export function SubPages({ p, pages }: { p: Task; pages: PageDoc[] }) {
     <div className="xsubpages">
       {pages.sort((a, b) => a.index - b.index).map(pg => (
         <button key={pg.id} className="xsubpage" onClick={() => nav('page:' + pg.id)}>
-          <span className="ic">{pg.icon || '📄'}</span><span className="u">{pg.title || 'Untitled'}</span>
+          <span className="ic">{pg.icon || ''}</span><span className="u">{pg.title || 'Untitled'}</span>
         </button>
       ))}
       <button className="xsubpage muted" onClick={async () => {
