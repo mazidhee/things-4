@@ -119,7 +119,8 @@ export default function App() {
   // "Ask Dee…" buttons elsewhere: open the panel on that agent with the message ready to send.
   useEffect(() => {
     const ask = (e: Event) => {
-      const d = (e as CustomEvent<{ agent: string; text: string }>).detail
+      // detail.files (File[]) are attached to the message; detail.send sends it straight away.
+      const d = (e as CustomEvent<{ agent: string; text: string; files?: File[]; send?: boolean }>).detail
       ;(window as unknown as { __thingsAsk?: unknown }).__thingsAsk = d
       setChatAgent(d.agent); setChatOpen(true)
       setTimeout(() => window.dispatchEvent(new Event('things:ask-ready')), 50)
