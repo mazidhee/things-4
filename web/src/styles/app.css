@@ -298,19 +298,22 @@ h1.title:empty::before{content:attr(data-ph);color:var(--fg3)}
 .xt-tbl tbody tr{cursor:default}
 .xt-tbl tbody tr:hover td{background:var(--hover)}
 
-/* Tabs along the top, as in Notion's desktop app. */
-.xtabs{display:flex;align-items:flex-end;gap:2px;height:38px;padding:6px 10px 0;flex:none;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none;-webkit-app-region:drag}
+/* Tabs along the top, as in Notion's desktop app: ‹ › then soft pills; the front one is filled. */
+.xtabs{display:flex;align-items:center;gap:2px;height:44px;padding:0 10px;flex:none;overflow-x:auto;scrollbar-width:none}
 .xtabs::-webkit-scrollbar{display:none}
-.xtab{position:relative;display:flex;align-items:center;gap:6px;min-width:90px;max-width:220px;flex:0 1 200px;height:31px;padding:0 6px 0 10px;border-radius:8px 8px 0 0;font-size:13px;color:var(--fg3);cursor:default;-webkit-app-region:no-drag;user-select:none}
-.xtab:hover{background:var(--hover);color:var(--fg2)}
-.xtab.on{background:var(--bg);color:var(--fg);box-shadow:0 0 0 1px var(--line);clip-path:inset(-2px -2px 0 -2px)}
-.xtab.on::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--bg)}
+.xtab-nav{display:grid;place-items:center;width:26px;height:26px;border-radius:6px;border:0;background:none;color:var(--fg2);flex:none}
+.xtab-nav:hover:not(:disabled){background:var(--hover)}
+.xtab-nav:disabled{color:var(--fg3);opacity:.45}
+.xtab-nav+.xtab-nav{margin-right:8px}
+.xtab{position:relative;display:flex;align-items:center;gap:7px;min-width:96px;max-width:200px;flex:0 1 200px;height:30px;padding:0 6px 0 10px;border-radius:8px;font-size:13.5px;color:var(--fg2);cursor:default;user-select:none}
+.xtab:hover{background:var(--hover)}
+.xtab.on{background:var(--hover2);color:var(--fg)}
 .xtab .ic{display:grid;place-items:center;flex:none;width:16px;color:var(--fg3)}
 .xtab .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .xtab .x{display:grid;place-items:center;width:18px;height:18px;border-radius:4px;border:0;background:none;color:var(--fg3);opacity:0;flex:none}
-.xtab:hover .x,.xtab.on .x{opacity:1}
+.xtab:hover .x{opacity:1}
 .xtab .x:hover{background:var(--hover2);color:var(--fg)}
-.xtab-new{display:grid;place-items:center;width:26px;height:26px;margin:0 0 3px 2px;border-radius:6px;border:0;background:none;color:var(--fg3);flex:none;-webkit-app-region:no-drag}
+.xtab-new{display:grid;place-items:center;width:26px;height:26px;margin-left:4px;border-radius:6px;border:0;background:none;color:var(--fg3);flex:none}
 .xtab-new:hover{background:var(--hover);color:var(--fg)}
 
 /* Claude Code sessions, seen from Things 4. */

@@ -4,10 +4,19 @@ import { IconGlyph } from './IconPicker'
 import { Icon } from './Icon'
 
 /** Tabs along the top, as in Notion's desktop app: icon, title, ×, and + for a new one. */
-export function TabStrip({ tabs, at, onSwitch, onClose, onNew }: { tabs: string[]; at: number; onSwitch: (i: number) => void; onClose: (i: number) => void; onNew: () => void }) {
+export function TabStrip({ tabs, at, onSwitch, onClose, onNew, canBack, canForward, onBack, onForward }: {
+  tabs: string[]; at: number; onSwitch: (i: number) => void; onClose: (i: number) => void; onNew: () => void
+  canBack: boolean; canForward: boolean; onBack: () => void; onForward: () => void
+}) {
   const { state } = useWS()
   return (
     <div className="xtabs" role="tablist">
+      <button className="xtab-nav" title="Back (⌘[)" disabled={!canBack} onClick={onBack}>
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden><path d="M8.6 3L4.6 7l4 4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </button>
+      <button className="xtab-nav" title="Forward (⌘])" disabled={!canForward} onClick={onForward}>
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden><path d="M5.4 3l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </button>
       {tabs.map((p, i) => {
         const crumbs = crumbsFor(p, state)
         const last = crumbs[crumbs.length - 1]
@@ -16,7 +25,7 @@ export function TabStrip({ tabs, at, onSwitch, onClose, onNew }: { tabs: string[
             onMouseDown={e => { if (e.button === 1) { e.preventDefault(); onClose(i) } }} onClick={() => onSwitch(i)}>
             <span className="ic">{last?.svg ? <Icon name={last.svg} size={14} /> : last?.icon ? <IconGlyph icon={last.icon} size={14} /> : <Icon name="doc" size={14} />}</span>
             <span className="t">{last?.label ?? 'Home'}</span>
-            {tabs.length > 1 && <button className="x" title="Close tab (⌘W)" onClick={e => { e.stopPropagation(); onClose(i) }}><Icon name="close" size={10} /></button>}
+            <button className="x" title="Close tab (⌘W)" onClick={e => { e.stopPropagation(); onClose(i) }}><Icon name="close" size={10} /></button>
           </div>
         )
       })}

@@ -10,6 +10,8 @@
   const waitFor = async (fn, ms = 15000) => { for (let i = 0; i < ms / 100; i++) { if (fn()) return true; await sleep(100) } return false }
     try {
     await waitFor(() => $('.sb'))
+    // Tabs from an earlier run are restored (as in Notion), so start from Home.
+    location.hash = 'home'; await sleep(500)
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', metaKey: true, bubbles: true }))
     await sleep(300)
     check(!!$('.xc.on'), '⌘J opens the chat panel')

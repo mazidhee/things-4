@@ -32,6 +32,9 @@
   const ds = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 
   try {
+    // Tabs from an earlier run are restored (as in Notion), so start from Home.
+    for (let i = 0; i < 40 && !document.querySelector('.sb'); i++) await sleep(200)
+    location.hash = 'home'
     for (let i = 0; i < 40 && !document.querySelector('.xh-hello'); i++) await sleep(200)
     if (window.__errs?.length) log('page errors: ' + JSON.stringify(window.__errs))
     check(/Good (morning|afternoon|evening)/.test(document.body.textContent), 'Home opens on today with a greeting')
@@ -200,6 +203,18 @@
     check(location.hash === '#tasks' && $$('.xtab')[0].classList.contains('on'), 'clicking a tab switches to its page')
     window.__thingsTab('close'); await sleep(400)
     check($$('.xtab').length === tabsBefore + 1, '⌘W closes the tab')
+    // A tab keeps its page alive: scroll down Tasks, switch away and back, and it's where it was.
+    $$('.xtab')[0].click(); await sleep(300); await go('tasks')
+    byText('.views .vt', 'Table').click(); await sleep(300)
+    const sc = $('.scroll.on'); sc.scrollTop = 120; await sleep(100)
+    $$('.xtab')[1].click(); await sleep(300)
+    $$('.xtab')[0].click(); await sleep(300)
+    check($('.scroll.on').scrollTop === 120 && !!byText('.views .vt.on', 'Table'), 'switching tabs keeps the page where you left it (scroll and view)')
+    // Back and forward, per tab.
+    await go('inbox'); window.__thingsTab('back'); await sleep(400)
+    check(location.hash === '#tasks', 'Back returns to the previous page in this tab')
+    window.__thingsTab('forward'); await sleep(400)
+    check(location.hash === '#inbox', 'Forward goes again')
     window.__thingsTab('close'); await sleep(300); window.__thingsTab('next'); await sleep(300)
     // Sidebar navigation.
     $$('.sb .si').find(e => e.textContent.includes('Tasks')).click(); await sleep(300)

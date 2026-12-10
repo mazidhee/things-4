@@ -211,6 +211,8 @@ final class WorkspaceWebView: WKWebView {
         else if flags == .command, key == "w" { action = "close" }
         else if flags == [.command, .shift], key == "[" || key == "{" { action = "prev" }
         else if flags == [.command, .shift], key == "]" || key == "}" { action = "next" }
+        else if flags == .command, key == "[" { action = "back" }
+        else if flags == .command, key == "]" { action = "forward" }
         if let action, window != nil, !isHiddenOrHasHiddenAncestor {
             evaluateJavaScript("window.__thingsTab && window.__thingsTab('\(action)')")
             return true

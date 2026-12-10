@@ -22,50 +22,81 @@ function readPage(): PageID {
 
 export default function App() {
   const { state, error, refresh } = useWorkspace()
-  const [page, setPage] = useState<PageID>(readPage)
   const [peek, setPeek] = useState<string | null>(null)
   const [justDone, setJustDone] = useState<Set<string>>(new Set())
   const [toastText, setToast] = useState<string | null>(null)
   const [searching, setSearching] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
+  // Tabs, as in Notion: each keeps its own page and back/forward history, and stays alive when
+  // you switch away (scroll, open toggles and edits are kept). Remembered between launches.
+  type Tab = { id: string; page: PageID; back: PageID[]; fwd: PageID[] }
+  const newTab = (p: PageID): Tab => ({ id: Math.random().toString(36).slice(2), page: p, back: [], fwd: [] })
+  const [tabs, setTabs] = useState<{ list: Tab[]; at: number }>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('things4.tabs.v2') ?? 'null') as { list: Tab[]; at: number } | null
+      if (saved?.list?.length) {
+        const at = Math.min(saved.at, saved.list.length - 1)
+        const hashPage = location.hash ? readPage() : null
+        return { list: saved.list.map((t, i) => (i === at && hashPage ? { ...t, page: hashPage } : t)), at }
+      }
+    } catch { /* storage unavailable */ }
+    return { list: [newTab(readPage())], at: 0 }
+  })
+  const current = tabs.list[Math.min(tabs.at, tabs.list.length - 1)]
+  const page = current.page
+  useEffect(() => { try { localStorage.setItem('things4.tabs.v2', JSON.stringify(tabs)) } catch { /* storage unavailable */ } }, [tabs])
+  useEffect(() => { try { history.replaceState(null, '', '#' + encodeURIComponent(page)) } catch { /* file:// */ } }, [page])
+  /** Tabs mounted so far: only these render (hidden when not in front). */
+  const [mounted, setMounted] = useState<Set<string>>(() => new Set([current.id]))
+  useEffect(() => { setMounted(m => (m.has(current.id) ? m : new Set(m).add(current.id))) }, [current.id])
+  const front = () => document.querySelector('.scroll.on') as HTMLElement | null
+
   const nav = useCallback((target: PageID) => {
     // Today's brief is part of Home now: "brief" opens Home at the brief.
     const p = target === 'brief' ? 'home' : target
-    setPage(p)
+    setTabs(t => {
+      const cur = t.list[t.at]
+      if (cur.page === p) return t
+      return { ...t, list: t.list.map((x, i) => (i === t.at ? { ...x, page: p, back: [...x.back, x.page].slice(-50), fwd: [] } : x)) }
+    })
     setPeek(null)
     setSidebarOpen(false)
     setJustDone(new Set())
-    try { history.replaceState(null, '', '#' + encodeURIComponent(p)) } catch { /* file:// */ }
     if (target === 'brief') setTimeout(() => document.getElementById('brief')?.scrollIntoView({ behavior: 'smooth' }), 80)
-    document.querySelector('.scroll')?.scrollTo(0, 0)
+    setTimeout(() => front()?.scrollTo(0, 0), 0)
   }, [])
-  // Tabs, as in Notion: each holds a page; the current one follows navigation. Remembered here.
-  const [tabs, setTabs] = useState<{ list: PageID[]; at: number }>(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('things4.tabs') ?? 'null') as { list: PageID[]; at: number } | null
-      if (saved?.list?.length) { const at = Math.min(saved.at, saved.list.length - 1); return { list: saved.list.map((x, i) => (i === at ? readPage() : x)), at } }
-    } catch { /* storage unavailable */ }
-    return { list: [readPage()], at: 0 }
-  })
-  useEffect(() => { setTabs(t => (t.list[t.at] === page ? t : { ...t, list: t.list.map((x, i) => (i === t.at ? page : x)) })) }, [page])
-  useEffect(() => { try { localStorage.setItem('things4.tabs', JSON.stringify(tabs)) } catch { /* storage unavailable */ } }, [tabs])
-  const switchTab = useCallback((i: number) => { setTabs(t => ({ ...t, at: i })); nav(tabs.list[i] ?? 'home') }, [tabs.list, nav])
-  const openTab = useCallback((p: PageID) => { setTabs(t => ({ list: [...t.list, p], at: t.list.length })); nav(p) }, [nav])
+  const goBack = useCallback(() => setTabs(t => {
+    const cur = t.list[t.at]; if (!cur.back.length) return t
+    const prev = cur.back[cur.back.length - 1]
+    return { ...t, list: t.list.map((x, i) => (i === t.at ? { ...x, page: prev, back: x.back.slice(0, -1), fwd: [x.page, ...x.fwd] } : x)) }
+  }), [])
+  const goForward = useCallback(() => setTabs(t => {
+    const cur = t.list[t.at]; if (!cur.fwd.length) return t
+    const next = cur.fwd[0]
+    return { ...t, list: t.list.map((x, i) => (i === t.at ? { ...x, page: next, back: [...x.back, x.page], fwd: x.fwd.slice(1) } : x)) }
+  }), [])
+  const switchTab = useCallback((i: number) => { setTabs(t => ({ ...t, at: Math.max(0, Math.min(i, t.list.length - 1)) })); setPeek(null) }, [])
+  const openTab = useCallback((p: PageID) => { setTabs(t => ({ list: [...t.list, newTab(p)], at: t.list.length })); setPeek(null) }, [])
   const closeTab = useCallback((i: number) => {
     if (tabs.list.length === 1) { nativeAction('closeWindow'); return }
-    const list = tabs.list.filter((_, j) => j !== i)
-    const at = i < tabs.at ? tabs.at - 1 : Math.min(tabs.at, list.length - 1)
-    setTabs({ list, at }); if (i === tabs.at || at !== tabs.at) nav(list[at])
-  }, [tabs, nav])
+    const gone = tabs.list[i]?.id
+    setTabs(t => {
+      const list = t.list.filter((_, j) => j !== i)
+      return { list, at: i < t.at ? t.at - 1 : Math.min(t.at, list.length - 1) }
+    })
+    setMounted(m => { const n = new Set(m); if (gone) n.delete(gone); return n })
+  }, [tabs.list])
   useEffect(() => {
     (window as unknown as { __thingsTab?: (a: string) => void }).__thingsTab = (a: string) => {
       if (a === 'new') openTab('home')
       else if (a === 'close') closeTab(tabs.at)
       else if (a === 'prev') switchTab((tabs.at - 1 + tabs.list.length) % tabs.list.length)
       else if (a === 'next') switchTab((tabs.at + 1) % tabs.list.length)
+      else if (a === 'back') goBack()
+      else if (a === 'forward') goForward()
     }
-  }, [tabs, openTab, closeTab, switchTab])
+  }, [tabs, openTab, closeTab, switchTab, goBack, goForward])
   const toast = useCallback((t: string) => { setToast(t); setTimeout(() => setToast(null), 2600) }, [])
   const markDone = useCallback((id: string) => setJustDone(s => new Set(s).add(id)), [])
   const [sidebarHidden, setSidebarHidden] = useState(false)
@@ -113,7 +144,7 @@ export default function App() {
   useEffect(() => {
     const onHash = () => {
       const wasBrief = location.hash === '#brief'
-      const p = readPage(); setPage(p); setPeek(null); setJustDone(new Set())
+      nav(readPage())
       if (wasBrief) {
         try { history.replaceState(null, '', '#home') } catch { /* file:// */ }
         setTimeout(() => document.getElementById('brief')?.scrollIntoView({ behavior: 'smooth' }), 80)
@@ -149,21 +180,24 @@ export default function App() {
       : <div className="loading">Loading…</div>
   }
 
-  let body
-  if (page === 'home') body = <Home />
+  const bodyFor = (page: PageID) => {
+    let body
+    if (page === 'home') body = <Home />
 
-  else if (page === 'brief') body = <Home />
-  else if (page === 'inbox') body = <Inbox />
-  else if (page === 'tasks') body = <Tasks />
-  else if (page === 'upcoming') body = <Upcoming />
-  else if (page === 'scratchpad') body = <Scratchpad />
-  else if (page === 'ideas') body = <Ideas />
-  else if (page.startsWith('page:')) body = <Page key={page} id={page.slice(5)} />
-  else if (page.startsWith('project:')) body = <Project key={page} id={page.slice(8)} />
-  else if (page.startsWith('area:')) body = <Area key={page} id={page.slice(5)} />
-  else if (page.startsWith('tag:')) body = <TagPage tag={page.slice(4)} />
-  else if (page.startsWith('agent:')) body = <Agent key={page} name={page.slice(6) === 'Plain' ? 'Dee' : page.slice(6)} />
-  else body = <Home />
+    else if (page === 'brief') body = <Home />
+    else if (page === 'inbox') body = <Inbox />
+    else if (page === 'tasks') body = <Tasks />
+    else if (page === 'upcoming') body = <Upcoming />
+    else if (page === 'scratchpad') body = <Scratchpad />
+    else if (page === 'ideas') body = <Ideas />
+    else if (page.startsWith('page:')) body = <Page key={page} id={page.slice(5)} />
+    else if (page.startsWith('project:')) body = <Project key={page} id={page.slice(8)} />
+    else if (page.startsWith('area:')) body = <Area key={page} id={page.slice(5)} />
+    else if (page.startsWith('tag:')) body = <TagPage tag={page.slice(4)} />
+    else if (page.startsWith('agent:')) body = <Agent key={page} name={page.slice(6) === 'Plain' ? 'Dee' : page.slice(6)} />
+    else body = <Home />
+    return body
+  }
 
   return (
     <WorkspaceContext.Provider value={ws}>
@@ -171,9 +205,13 @@ export default function App() {
         <Sidebar open={sidebarOpen} onSearch={() => setSearching(true)} />
         <div className={`scrim ${sidebarOpen ? 'on' : ''}`} onClick={() => setSidebarOpen(false)} />
         <div className={`main ${isWide(page) ? 'wide' : ''}`}>
-          <TabStrip tabs={tabs.list} at={tabs.at} onSwitch={switchTab} onClose={closeTab} onNew={() => openTab('home')} />
+          <TabStrip tabs={tabs.list.map(t => t.page)} at={tabs.at} onSwitch={switchTab} onClose={closeTab} onNew={() => openTab('home')}
+            canBack={current.back.length > 0} canForward={current.fwd.length > 0} onBack={goBack} onForward={goForward} />
           <TopBar onMenu={() => setSidebarOpen(o => !o)} onAsk={() => setChatOpen(o => !o)} chatOpen={chatOpen} />
-          <div className="scroll" id="scroll">{body}</div>
+          {tabs.list.filter(t => mounted.has(t.id)).map(t => {
+            const on = t.id === current.id
+            return <div key={t.id} className={`scroll ${on ? 'on' : ''}`} id={on ? 'scroll' : undefined} style={on ? undefined : { display: 'none' }}>{bodyFor(t.page)}</div>
+          })}
           <Peek />
         </div>
         <ChatPanel open={chatOpen} agent={chatAgent ?? defaultAgent(state!, page)} setAgent={setChatAgent} onClose={() => setChatOpen(false)} />
