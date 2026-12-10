@@ -453,15 +453,29 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
   useEffect(() => {
     if (where !== 'panel') return
     const take = () => {
-      const w = window as unknown as { __thingsAsk?: { agent: string; text: string } }
-      if (w.__thingsAsk?.agent !== agent) return
-      setDraft(w.__thingsAsk.text); w.__thingsAsk = undefined
+      const w = window as unknown as { __thingsAsk?: { agent: string; text: string; files?: File[]; send?: boolean }; __thingsDryRun?: boolean; __thingsSent?: string[] }
+      const ask = w.__thingsAsk
+      if (ask?.agent !== agent) return
+      w.__thingsAsk = undefined
+      // Files handed over (dropped on a database) are attached; `send` sends it straight away.
+      if (ask.files?.length || ask.send) {
+        if (w.__thingsDryRun) { (w.__thingsSent ??= []).push(`${agent}: ${ask.text} [${(ask.files ?? []).map(f => f.name).join(', ')}]`); return }
+        setDraft(ask.text)
+        void (async () => {
+          await addFilesRef.current(ask.files ?? [])
+          if (ask.send) setAutoSend(true)
+        })()
+        return
+      }
+      setDraft(ask.text)
     }
     take()
     window.addEventListener('things:ask-ready', take)
     return () => window.removeEventListener('things:ask-ready', take)
   }, [agent, where])
   const [files, setFiles] = useState<Array<{ id: string; name: string }>>([])
+  const [autoSend, setAutoSend] = useState(false)
+  const addFilesRef = useRef<(list: File[]) => Promise<void>>(async () => {})
   const [sending, setSending] = useState(false)
   const [mentions, setMentions] = useState<ChatContext[]>([])
   const [skipped, setSkipped] = useState<string[]>([])
@@ -584,6 +598,13 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
       try { const a = await plain.upload(f); setFiles(x => [...x, { id: a.id, name: f.name }]) } catch (e) { toast(e instanceof Error ? e.message : 'Couldn’t attach that.') }
     }
   }
+  addFilesRef.current = addFiles
+  // A message handed over with `send` goes once the chat has loaded (and its files are attached).
+  useEffect(() => {
+    if (!autoSend || !chat || agentId === undefined || sending) return
+    setAutoSend(false)
+    void submit()
+  }, [autoSend, chat, agentId, sending]) // eslint-disable-line react-hooks/exhaustive-deps
   const attach = () => {
     const input = document.createElement('input')
     input.type = 'file'; input.multiple = true

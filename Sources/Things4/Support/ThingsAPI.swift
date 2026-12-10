@@ -541,16 +541,54 @@ enum ThingsAPI {
     static func updateDatabase(_ ref: String, _ object: Params, source: String?) throws -> [String: Any] {
         let id = try databaseID(ref)
         let move = try (object["move-to"] as? String).map { try page($0).id }
+        var templates = object["templates"] as? [Any]
+        // Agents add one template at a time: add-template {name, values, markdown} (replaces one with that name).
+        if let t = (object["add-template"] ?? object["addTemplate"]) as? [String: Any] {
+            var list = (store.database(id)?["templates"] as? [[String: Any]] ?? []).filter { ($0["name"] as? String)?.caseInsensitiveCompare(t["name"] as? String ?? "") != .orderedSame }
+            list.append(t); templates = list
+        }
+        if let gone = object["remove-template"] as? String {
+            templates = (templates ?? store.database(id)?["templates"] as? [Any] ?? []).filter { t in
+                let t = t as? [String: Any] ?? [:]
+                return t["id"] as? String != gone && (t["name"] as? String)?.caseInsensitiveCompare(gone) != .orderedSame
+            }
+        }
         return store.updateDatabase(id, title: object["title"] as? String, columns: object["columns"] as? [[String: Any]],
-                                    addColumns: (object["add-columns"] ?? object["addColumns"]) as? [[String: Any]], pageID: move, by: who(object, source)) ?? [:]
+                                    addColumns: (object["add-columns"] ?? object["addColumns"]) as? [[String: Any]], pageID: move,
+                                    views: object["views"] as? [Any], templates: templates, by: who(object, source)) ?? [:]
+    }
+
+    static func deleteDatabase(_ ref: String, _ object: Params, source: String?) throws -> [String: Any] {
+        let id = try databaseID(ref)
+        return ["ok": true, "change": store.deleteDatabase(id, by: who(object, source)) ?? NSNull()]
+    }
+
+    static func deleteRow(_ ref: String, _ rowRef: String, _ object: Params, source: String?) throws -> [String: Any] {
+        let id = try databaseID(ref)
+        let key = rowRef.removingPercentEncoding ?? rowRef
+        guard let row = store.rowID(id, key) else { throw Failure("No row “\(key)” in that database.", status: 404) }
+        return ["ok": true, "change": store.deleteRow(id, row, by: who(object, source)) ?? NSNull()]
+    }
+
+    /// The change log, newest first: {id, who, at, kind: add|update|delete|page|schema, row-id, row-title, before, after}.
+    static func databaseChanges(_ ref: String, limit: Int?) throws -> [[String: Any]] {
+        store.databaseChanges(try databaseID(ref), limit: max(1, min(limit ?? 200, 1000)))
+    }
+
+    /// Puts back what one change replaced (a deleted row or database comes back).
+    static func undoDatabaseChange(_ changeID: String, _ object: Params, source: String?) throws -> [String: Any] {
+        guard let dbID = store.undoChange(changeID, by: who(object, source)) else { throw Failure("Nothing to undo for that change.", status: 404) }
+        return store.database(dbID) ?? ["ok": true]
     }
 
     /// {values: {column: value}} for one row, or {rows: [{column: value}]} for several.
     static func addRows(_ ref: String, _ object: Params, source: String?) throws -> [String: Any] {
         let id = try databaseID(ref, page: object["page"] as? String)
         let by = who(object, source)
-        let list = (object["rows"] as? [[String: Any]]) ?? [(object["values"] as? [String: Any]) ?? object.filter { !["agent", "page"].contains($0.key) }]
-        let made = list.compactMap { store.addRow(id, values: $0, by: by) }
+        let list = (object["rows"] as? [[String: Any]]) ?? [(object["values"] as? [String: Any]) ?? object.filter { !["agent", "page", "template"].contains($0.key) }]
+        let template = (object["template"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        if let template, store.template(id, template) == nil { throw Failure("No template “\(template)” in that database.", status: 404) }
+        let made = list.compactMap { store.addRow(id, values: $0, by: by, template: template) }
         return ["database": id, "rows": made]
     }
 

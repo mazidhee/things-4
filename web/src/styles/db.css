@@ -1,0 +1,251 @@
+/* Databases: views (table, board, calendar, list, gallery), filter/sort/group, history, templates.
+   The base table and the row peek are in app.css (.xdb-*, .xrow-*). */
+
+/* Menus and toasts stay above an open row or dialog. */
+body:has(.xrow-wrap, .xdb-modal-wrap) .pop{z-index:75}
+body:has(.xrow-wrap, .xdb-modal-wrap) .toast{z-index:76}
+.pop:has(.xdb-rules), .pop:has(.xdb-colpop){max-width:none;max-height:min(560px,80vh)}
+
+/* Head: title, then the view tabs and tools on one line, as in Notion */
+.xdb{position:relative}
+.xdb-bar{display:flex;align-items:center;gap:2px;min-height:34px;border-bottom:1px solid var(--line);margin-bottom:0}
+.xdb-bar .grow{flex:1}
+.xdb-tabs{display:flex;align-items:center;gap:2px;min-width:0;overflow-x:auto;scrollbar-width:none}
+.xdb-tabs::-webkit-scrollbar{display:none}
+.xdb-tab{position:relative;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 8px;border-radius:5px;font-size:14px;color:var(--fg3);white-space:nowrap;flex:none}
+.xdb-tab i{font-style:normal;font-size:12px;opacity:.85}
+.xdb-tab:hover{background:var(--hover);color:var(--fg2)}
+.xdb-tab.on{color:var(--fg);font-weight:500}
+.xdb-tab.on::after{content:"";position:absolute;left:4px;right:4px;bottom:-4px;height:2px;border-radius:1px;background:var(--fg)}
+.xdb-tab.add{width:28px;justify-content:center;padding:0;font-size:16px}
+.xdb-tool{height:28px;padding:0 8px;border-radius:5px;font-size:14px;color:var(--fg3);white-space:nowrap}
+.xdb-tool:hover{background:var(--hover);color:var(--fg2)}
+.xdb-tool.on{color:var(--accent)}
+.xdb-bar .xdb-more{width:28px;height:28px}
+.xdb-newsplit{display:inline-flex;margin-left:6px;border-radius:5px;overflow:hidden;flex:none}
+.xdb-newsplit .xdb-new{border-radius:0;height:28px}
+.xdb-newsplit .xdb-new.caret{padding:0 7px;font-size:10px;box-shadow:inset 1px 0 0 rgba(255,255,255,.28)}
+.xdb-new:hover{background:#0077d4}
+.xdb-head{margin-bottom:2px}
+
+/* Table: fixed widths you set by dragging a column's edge */
+.xdb-scroll{border-top:0;margin-left:-30px;padding-left:30px}
+.xdb-table.fixed{table-layout:fixed;min-width:0}
+.xdb-table.fixed th, .xdb-table.fixed td{overflow:hidden}
+.xdb-table.fixed td.first{overflow:visible}
+.xdb-table.fixed .xdb-col, .xdb-table.fixed .xdb-pick, .xdb-table.fixed .xdb-v, .xdb-table.fixed .xdb-in input,
+.xdb-table.fixed td.first .xdb-v, .xdb-table.fixed td.first .xdb-in input, .xdb-table.fixed .xdb-firstin{min-width:0}
+.xdb-table th{position:relative}
+.xdb-col .nm{overflow:hidden;text-overflow:ellipsis}
+.xdb-sortic{margin-left:auto;color:var(--accent);font-size:12px}
+.xdb-resize{position:absolute;top:0;right:-3px;width:7px;height:100%;cursor:col-resize;z-index:2}
+.xdb-resize::after{content:"";position:absolute;left:3px;top:0;bottom:0;width:1px;background:transparent;transition:background .1s}
+.xdb-resize:hover::after, body.xdb-resizing .xdb-resize:hover::after{background:var(--accent);width:2px;left:2px}
+body.xdb-resizing, body.xdb-resizing *{cursor:col-resize!important;user-select:none}
+.xdb-table th.drop-left{box-shadow:inset 3px 0 0 var(--accent)}
+.xdb-table th.drop-right{box-shadow:inset -3px 0 0 var(--accent)}
+.xdb-table tr.drop-before td{box-shadow:inset 0 2px 0 var(--accent)}
+.xdb-table tr.drop-after td{box-shadow:inset 0 -2px 0 var(--accent)}
+.xdb-handle{position:absolute;left:-26px;top:50%;transform:translateY(-50%);width:20px;height:24px;border-radius:4px;color:var(--fg3);font-size:11px;letter-spacing:-2px;opacity:0;cursor:grab;transition:opacity .1s}
+.xdb-table tr:hover .xdb-handle, .xdb-li:hover .xdb-handle{opacity:1}
+.xdb-handle:hover{background:var(--hover)}
+.xdb-v.num{justify-content:flex-end;font-variant-numeric:tabular-nums}
+.xdb-v.ro{color:var(--fg);cursor:default}
+.xdb-v.err{color:var(--red);font-size:12.5px}
+.xdb-v.chips, .xdb-chips{display:flex;gap:4px;flex-wrap:nowrap;overflow:hidden}
+.xdb-chip{display:inline-flex;align-items:center;height:21px;padding:0 6px;border-radius:4px;font-size:13px;white-space:nowrap;background:var(--hover2);color:var(--fg);text-decoration:underline;text-decoration-color:var(--line2);text-underline-offset:2px}
+.xdb-tick{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:3px;box-shadow:inset 0 0 0 1.5px var(--fg3);font-size:11px;color:#fff}
+.xdb-tick.on{background:var(--accent);box-shadow:none}
+.xdb-bar i{font-style:normal}
+.xdb-bar .xdb-tool, .xdb-bar .xdb-more{flex:none}
+.xdb-bar + .xdb-scroll .xdb-table thead th{border-top:0}
+.xdb .xdb-bar{border-bottom:1px solid var(--line)}
+.xdb-bar ~ .xdb-scroll .xdb-table{border-top:0}
+.xdb-pick.rel{overflow:hidden}
+.xdb-pct{display:inline-block;width:56px;height:5px;border-radius:3px;background:var(--hover2);margin-right:8px;overflow:hidden}
+.xdb-pct i{display:block;height:100%;background:var(--green);border-radius:3px}
+
+/* Group headers (Table and List) */
+.xdb-table tr.xdb-grow td{border-right:0;height:40px;padding:0}
+.xdb-ghead{display:flex;align-items:center;gap:8px;padding:10px 0 4px;font-size:14px}
+.xdb-caret{width:20px;height:20px;border-radius:4px;color:var(--fg3);font-size:10px;transition:transform .12s}
+.xdb-caret.down{transform:rotate(90deg)}
+.xdb-caret:hover, .xdb-gadd:hover{background:var(--hover)}
+.xdb-glabel{color:var(--fg2);font-weight:500}
+.xdb-count{color:var(--fg3);font-size:13px}
+.xdb-gadd{width:22px;height:22px;border-radius:4px;color:var(--fg3);opacity:0}
+.xdb-ghead:hover .xdb-gadd{opacity:1}
+
+/* Board */
+.xdb-board{display:flex;gap:12px;overflow-x:auto;padding:10px 2px 14px;align-items:flex-start}
+.xdb-bcol{flex:0 0 260px;display:flex;flex-direction:column;gap:6px;border-radius:8px;padding:6px;background:var(--hover);min-height:80px;transition:box-shadow .1s}
+.xdb-bcol.drop-in{box-shadow:inset 0 0 0 2px var(--accent)}
+.xdb-bhead{display:flex;align-items:center;gap:8px;height:28px;padding:0 4px}
+.xdb-card{position:relative;background:var(--bg);border-radius:6px;box-shadow:0 0 0 1px var(--line2),0 1px 2px rgba(15,15,15,.06);padding:8px 10px;cursor:pointer;user-select:none;transition:background .1s}
+.xdb-card:hover{background:color-mix(in srgb,var(--bg) 94%,var(--fg))}
+:root[data-theme="dark"] .xdb-card{background:#252525}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .xdb-card{background:#252525}}
+.xdb-card.drop-before{box-shadow:0 -3px 0 -1px var(--accent),0 0 0 1px var(--line2)}
+.xdb-card.drop-after{box-shadow:0 3px 0 -1px var(--accent),0 0 0 1px var(--line2)}
+.xdb-gallery .xdb-card.drop-before{box-shadow:-3px 0 0 -1px var(--accent),0 0 0 1px var(--line2)}
+.xdb-gallery .xdb-card.drop-after{box-shadow:3px 0 0 -1px var(--accent),0 0 0 1px var(--line2)}
+.xdb-card-title{font-size:14px;font-weight:500;line-height:1.35;word-break:break-word}
+.xdb-card-props{display:flex;flex-direction:column;align-items:flex-start;gap:4px;margin-top:6px}
+.xdb-card-props:empty{display:none}
+.xdb-pv{display:inline-flex;align-items:center;gap:5px;font-size:12.5px;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.xdb-pv.muted{color:var(--fg2)}
+.xdb-pv.chips{display:flex;gap:4px;flex-wrap:wrap}
+.xdb-pv .xdb-v{min-height:0;padding:0;min-width:0}
+.xdb-badd{height:30px;padding:0 8px;border-radius:5px;text-align:left;color:var(--fg3);font-size:14px}
+.xdb-badd:hover{background:var(--hover2)}
+.xdb-ghost{position:fixed;left:0;top:0;z-index:90;pointer-events:none;max-width:260px;padding:5px 10px;border-radius:6px;background:var(--menu);box-shadow:var(--shadow);font-size:13.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.95}
+body.xdb-dragging, body.xdb-dragging *{cursor:grabbing!important;user-select:none}
+
+/* Calendar */
+.xdb-cal{padding-top:8px}
+.xdb-calbar{display:flex;align-items:center;gap:8px;height:34px;font-size:14px}
+.xdb-calbar .grow{flex:1}
+.xdb-calbar .muted{font-size:12.5px}
+.xdb-calbar button{height:26px;min-width:26px;padding:0 8px;border-radius:5px;color:var(--fg2);font-size:14px}
+.xdb-calbar button:hover{background:var(--hover)}
+.xdb-calgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-left:1px solid var(--line);border-top:1px solid var(--line)}
+.xdb-dow{font-size:12px;color:var(--fg3);padding:4px 8px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);text-align:right}
+.xdb-day{min-height:104px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:4px 4px 6px;display:flex;flex-direction:column;gap:3px;min-width:0;transition:background .1s}
+.xdb-day.out{background:var(--hover)}
+.xdb-day.out .n{color:var(--fg3)}
+.xdb-day.drop-in{background:var(--sel)}
+.xdb-dayhead{display:flex;align-items:center;justify-content:flex-end;gap:4px;height:24px}
+.xdb-dayhead .n{font-size:13px;color:var(--fg2);min-width:24px;height:24px;display:grid;place-items:center;border-radius:12px;padding:0 4px}
+.xdb-day.today .n{background:var(--red);color:#fff;font-weight:600}
+.xdb-dayadd{margin-right:auto;width:22px;height:22px;border-radius:4px;color:var(--fg3);opacity:0}
+.xdb-day:hover .xdb-dayadd{opacity:1}
+.xdb-dayadd:hover{background:var(--hover2)}
+.xdb-ev{font-size:12.5px;font-weight:500;padding:3px 6px;border-radius:4px;background:var(--bg);box-shadow:0 0 0 1px var(--line2),0 1px 2px rgba(15,15,15,.06);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;user-select:none}
+.xdb-ev:hover{background:var(--hover2)}
+
+/* List */
+.xdb-list{padding-top:4px}
+.xdb-li{position:relative;display:flex;align-items:center;gap:8px;min-height:36px;padding:0 6px;border-radius:5px;cursor:pointer}
+.xdb-li:hover{background:var(--hover)}
+.xdb-li .xdb-handle{left:-24px}
+.xdb-li.drop-before{box-shadow:inset 0 2px 0 var(--accent)}
+.xdb-li.drop-after{box-shadow:inset 0 -2px 0 var(--accent)}
+.xdb-li-ic{color:var(--fg3);font-size:13px}
+.xdb-li-t{font-size:14px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.xdb-li-props{margin-left:auto;display:flex;align-items:center;gap:10px;min-width:0;overflow:hidden;flex:0 1 auto}
+.xdb-list .xdb-add{border-bottom:0;border-radius:5px}
+
+/* Gallery */
+.xdb-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;padding:12px 0}
+.xdb-gallery .xdb-card{padding:0;overflow:hidden}
+.xdb-card-top{height:64px;background:var(--hover);border-bottom:1px solid var(--line);display:flex;align-items:flex-end;padding:0 10px 6px;color:var(--fg3);font-size:13px}
+.xdb-gallery .xdb-card-title{padding:9px 10px 0}
+.xdb-gallery .xdb-card-props{padding:0 10px 10px}
+.xdb-gallery .xdb-card-title:last-child{padding-bottom:10px}
+.xdb-gnew{min-height:120px;border-radius:6px;box-shadow:inset 0 0 0 1px var(--line);color:var(--fg3);font-size:14px}
+.xdb-gnew:hover{background:var(--hover)}
+
+/* Popovers: filters, sorts, column settings */
+.xdb-pophead{padding:6px 14px 4px;font-size:12px;color:var(--fg2);font-weight:500}
+.xdb-rules{padding:6px 10px;display:flex;flex-direction:column;gap:6px}
+.xdb-rule{display:flex;align-items:center;gap:6px}
+.xdb-rule .lead{width:58px;flex:none;font-size:13px;color:var(--fg2);text-align:right;padding-right:2px}
+.xdb-rule .lead .xdb-sel{width:58px}
+.xdb-rule .grow{flex:1}
+.xdb-sel, .xdb-fin{height:28px;border:1px solid var(--line2);border-radius:5px;background:var(--hover);color:var(--fg);font:inherit;font-size:13px;padding:0 6px;min-width:0;max-width:150px}
+.xdb-fin{flex:1;max-width:none;padding:0 8px}
+.xdb-sel.wide{width:100%;max-width:none;margin-bottom:6px}
+.xdb-sel:focus, .xdb-fin:focus{outline:none;box-shadow:0 0 0 2px rgba(35,131,226,.45)}
+.xdb-x{width:24px;height:24px;border-radius:4px;color:var(--fg3);flex:none}
+.xdb-x:hover{background:var(--hover)}
+.xdb-rulefoot{display:flex;align-items:center;gap:12px;padding:4px 0 2px}
+.xdb-link{font-size:13.5px;color:var(--fg2);height:26px;padding:0 6px;border-radius:5px}
+.xdb-link:hover{background:var(--hover)}
+.xdb-link.muted{color:var(--fg3);margin-left:auto}
+.xdb-note{padding:4px 6px;font-size:12.5px;color:var(--fg3);line-height:1.45}
+.xdb-note.err{color:var(--red)}
+.xdb-note b{color:var(--fg);font-weight:500}
+.xdb-types{display:grid;grid-template-columns:1fr 1fr;gap:2px;margin-bottom:2px}
+.xdb-types button{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:5px;font-size:13.5px;text-align:left;color:var(--fg)}
+.xdb-types button i{font-style:normal;width:16px;text-align:center;font-size:12px;color:var(--fg2)}
+.xdb-types button:hover{background:var(--hover)}
+.xdb-types button.on{background:var(--sel)}
+.xdb-colpop .ti{font-style:normal}
+.xdb-expr{width:100%;box-sizing:border-box;border:1px solid var(--line2);border-radius:5px;background:var(--hover);color:var(--fg);font-family:var(--mono);font-size:12.5px;padding:6px 8px;resize:vertical;line-height:1.45}
+.xdb-expr:focus{outline:none;box-shadow:0 0 0 2px rgba(35,131,226,.45)}
+.xdb-search{display:block;width:calc(100% - 16px);margin:2px 8px 6px;height:30px;box-sizing:border-box;border:1px solid var(--line2);border-radius:5px;background:var(--hover);color:var(--fg);font:inherit;font-size:13.5px;padding:0 8px}
+.xdb-search:focus{outline:none;box-shadow:0 0 0 2px rgba(35,131,226,.45)}
+.xdb-rel-ic{color:var(--fg3);font-size:12px}
+.xdb-tplrow{display:flex;align-items:center}
+.xdb-tplrow .mi{flex:1;min-width:0}
+.xdb-tplrow > button:not(.mi){width:24px;height:24px;border-radius:4px;color:var(--fg3);flex:none;opacity:0}
+.xdb-tplrow:hover > button:not(.mi){opacity:1}
+.xdb-tplrow > button:not(.mi):hover{background:var(--hover)}
+
+/* Dialogs: History and the template editor */
+.xdb-modal-wrap{position:fixed;inset:0;z-index:65;background:rgba(0,0,0,.32);display:flex;align-items:center;justify-content:center;animation:xdb-fade .12s ease-out}
+@keyframes xdb-fade{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){.xdb-modal-wrap{animation:none}}
+.xdb-history, .xdb-tpl{width:min(620px,94vw);max-height:min(76vh,760px);display:flex;flex-direction:column;background:var(--bg);border-radius:10px;box-shadow:var(--shadow);overflow:hidden}
+:root[data-theme="dark"] .xdb-history, :root[data-theme="dark"] .xdb-tpl{background:#202020}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .xdb-history, :root:not([data-theme="light"]) .xdb-tpl{background:#202020}}
+.xdb-mhead{display:flex;align-items:center;gap:10px;height:48px;padding:0 10px 0 18px;border-bottom:1px solid var(--line);flex:none;font-size:15px}
+.xdb-mhead .muted{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.xdb-mhead .grow{flex:1}
+.xdb-mhead button{width:28px;height:28px;border-radius:5px;color:var(--fg3);font-size:18px}
+.xdb-mhead button:hover{background:var(--hover)}
+.xdb-hlist{overflow:auto;padding:6px 8px 12px}
+.xdb-hitem{display:flex;align-items:flex-start;gap:10px;padding:9px 10px;border-radius:6px}
+.xdb-hitem:hover{background:var(--hover)}
+.xdb-hitem > .av, .xdb-hitem > span:first-child{margin-top:1px;flex:none}
+.xdb-htext{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:14px;line-height:1.45}
+.xdb-htext b{font-weight:600}
+.xdb-htext .muted{font-size:12px;color:var(--fg3)}
+.xdb-hdiff s{color:var(--fg3);text-decoration-color:var(--fg3)}
+.xdb-hundo{height:26px;padding:0 10px;border-radius:5px;font-size:13px;color:var(--fg2);box-shadow:inset 0 0 0 1px var(--line2);flex:none;opacity:0;transition:opacity .1s}
+.xdb-hitem:hover .xdb-hundo, .xdb-hundo:focus-visible{opacity:1}
+.xdb-hundo:hover{background:var(--hover2);color:var(--fg)}
+.xdb-tplbody{overflow:auto;padding:16px 20px 10px}
+.xdb-tplname{width:100%;box-sizing:border-box;border:0;background:none;font:inherit;font-size:22px;font-weight:700;color:var(--fg);outline:none;padding:2px 0 10px}
+.xdb-tplname::placeholder{color:var(--fg3)}
+.xdb-tplbody .ph{font-size:12px;color:var(--fg2);font-weight:500;margin:4px 0 6px}
+.xdb-tplmd{width:100%;box-sizing:border-box;border:1px solid var(--line2);border-radius:6px;background:var(--hover);color:var(--fg);font-family:var(--mono);font-size:12.5px;padding:8px 10px;resize:vertical;line-height:1.5}
+.xdb-tplmd:focus{outline:none;box-shadow:0 0 0 2px rgba(35,131,226,.45)}
+.xdb-mfoot{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--line)}
+.xdb-mfoot .xdb-new{height:30px;padding:0 12px}
+
+/* A file dragged over a database */
+.xdb.dropping{border-radius:8px}
+.xdb-drop{position:absolute;inset:-6px;z-index:5;border-radius:10px;background:color-mix(in srgb,var(--accent) 9%,transparent);box-shadow:inset 0 0 0 2px var(--accent);display:grid;place-items:center;pointer-events:none}
+.xdb-drop > div{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:8px;background:var(--menu);box-shadow:var(--shadow);font-size:14px;font-weight:500}
+
+/* In the page body (a block) and as a whole page */
+.xdb-block{width:100%;margin:6px 0 10px;cursor:default}
+.xdb-block .xdb{margin:0}
+.xdb-gone, .xdb-loading{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border-radius:6px;background:var(--hover);color:var(--fg3);font-size:14px}
+.xdb-gone button{height:26px;padding:0 10px;border-radius:5px;color:var(--fg2);box-shadow:inset 0 0 0 1px var(--line2)}
+.xdb-gone button:hover{background:var(--hover2)}
+.page.xdb-fullpage{max-width:none;padding-left:max(96px,env(safe-area-inset-left,0px));padding-right:max(96px,env(safe-area-inset-right,0px))}
+.page.xdb-fullpage .page-editor .bn-editor{padding-inline:0}
+.page.xdb-fullpage .xdb-title{display:none}
+.xdb-empty.pad{padding:24px 8px}
+
+/* Fixes after looking at it */
+.xdb-colpop input{box-sizing:border-box}
+.xdb-tabs{align-self:stretch}
+.xdb-tab{align-self:center}
+.xdb-tab.on::after{bottom:-3px}
+.xdb-tabs{padding-bottom:3px;margin-bottom:-3px}
+.xdb-bcol{flex:0 0 260px;width:260px;min-width:0;box-sizing:border-box}
+.xdb-card{min-width:0;overflow:hidden}
+.xdb-card .xdb-pv{max-width:100%}
+.xdb-card .xdb-pv.muted{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal}
+.xdb-li-t{flex:0 1 auto;min-width:120px}
+.xdb-li-props{flex:1 1 0;justify-content:flex-end}
+.xdb-li-props .xdb-pv{flex:none;max-width:240px}
+.xdb-li-props .xdb-pv.muted{flex:0 1 auto;min-width:0}
+.xrow-prop .xdb-chips, .xrow-prop .xdb-v.chips{flex-wrap:wrap}
+.xrow-prop .xdb-pick.rel{height:auto;min-height:33px;padding:4px 8px}
+.xrow-prop .xdb-v.num{justify-content:flex-start}
+.xrow-prop .xdb-v.edit:empty::before, .xdb-tpl .xdb-v.edit:empty::before{content:"Empty";color:var(--fg3)}
+.xdb-tpl .xdb-pick .ph, .xrow-prop .xdb-pick .ph{opacity:.7}

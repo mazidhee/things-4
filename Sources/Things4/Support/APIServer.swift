@@ -220,8 +220,11 @@ final class APIServer {
             case ("PATCH", "databases", 2), ("PUT", "databases", 2):
                 return .ok(try ThingsAPI.updateDatabase(parts[1], object, source: source))
             case ("DELETE", "databases", 2):
-                TaskStore.shared.deleteDatabase(try ThingsAPI.databaseID(parts[1]))
-                return .ok(["ok": true])
+                return .ok(try ThingsAPI.deleteDatabase(parts[1], object, source: source))
+            case ("GET", "databases", 3) where parts[2] == "changes":
+                return .ok(try ThingsAPI.databaseChanges(parts[1], limit: (request.query["limit"] as? String).flatMap { Int($0) }))
+            case ("POST", "databases", 5) where parts[2] == "changes" && parts[4] == "undo":
+                return .ok(try ThingsAPI.undoDatabaseChange(parts[3], object, source: source))
             case ("POST", "databases", 3) where parts[2] == "rows":
                 return HTTPResponse(status: 201, body: try ThingsAPI.addRows(parts[1], object, source: source))
             case ("GET", "databases", 4) where parts[2] == "rows":
@@ -229,10 +232,7 @@ final class APIServer {
             case ("PATCH", "databases", 4) where parts[2] == "rows", ("PUT", "databases", 4) where parts[2] == "rows":
                 return .ok(try ThingsAPI.updateRow(parts[1], parts[3], object, source: source))
             case ("DELETE", "databases", 4) where parts[2] == "rows":
-                let id = try ThingsAPI.databaseID(parts[1])
-                guard let row = TaskStore.shared.rowID(id, parts[3]) else { throw ThingsAPI.Failure("No row “\(parts[3])” in that database.", status: 404) }
-                TaskStore.shared.deleteRow(id, row)
-                return .ok(["ok": true])
+                return .ok(try ThingsAPI.deleteRow(parts[1], parts[3], object, source: source))
             case ("GET", "pages", 1):
                 if (request.query["trashed"] as? String) == "1" {
                     // The Trash: pages trashed on their own (not those inside a trashed page).
@@ -415,7 +415,10 @@ final class APIServer {
             "GET /v1/tasks?q=&status=open|completed|canceled|all&tags=&list=&completed-since=&modified-since=&limit=",
             "POST /v1/tasks  {title | titles, notes, when, deadline, reminder, tags, checklist-items, list, area, heading, source, completed}  (or an array)",
             "GET /v1/tasks/{id}  (with comments and the project's brief)",
-            "GET /v1/databases?page= · GET /v1/databases/{id or title} · POST /v1/databases {page, title, columns, rows} · PATCH /v1/databases/{id} {title, columns, add-columns} · POST /v1/databases/{id}/rows {values} · GET /v1/databases/{id}/rows/{row id or name} (values, markdown: the row's own page) · PATCH /v1/databases/{id}/rows/{row} {values, markdown, append-markdown}",
+            "GET /v1/databases?page= · GET /v1/databases/{id or title} · POST /v1/databases {page, title, columns, rows} · PATCH /v1/databases/{id} {title, columns, add-columns} · POST /v1/databases/{id}/rows {values} · GET /v1/databases/{id}/rows/{row id or name} (values, markdown: the row's own page) · PATCH /v1/databases/{id}/rows/{row} {values, markdown, append-markdown, position} · DELETE /v1/databases/{id}/rows/{row} (returns change: its undo id)",
+            "Database columns: text|status|select|date|number|checkbox|url|person, relation {db: other database id; a cell is a list of row ids, and you may write row names}, rollup {relation: relation column id, target: column id there, fn: count|count_values|sum|average|min|max|percent_done|show}, formula {expr: e.g. if(prop(\"Status\") == \"Done\", 1, 0), concat(), dateBetween(prop(\"Due\"), now(), \"days\"), + - * /}. GET returns each row's computed {column id: value} for relation names, rollups and formulas.",
+            "Database templates: PATCH /v1/databases/{id} {templates: [{name, values, markdown}]} or {add-template: {name, values, markdown}} or {remove-template: name} · POST /v1/databases/{id}/rows {values, template: name or id} fills a new row (and its page) from it · views: PATCH {views: [{id, name, type: table|board|calendar|list|gallery, filter, sort, group, by}]}",
+            "Database history: GET /v1/databases/{id}/changes?limit= (newest first: who, at, kind add|update|delete|page|schema, row-title, before, after) · POST /v1/databases/{id}/changes/{change id}/undo puts back what it replaced (also brings back a deleted row or database)",
             "GET /v1/pages · GET /v1/pages/{id or title} (markdown, children, path) · POST /v1/pages {title, parent, section: work|private, markdown, icon} · PATCH /v1/pages/{id} {title, markdown, append-markdown, parent, icon, cover, trashed} · DELETE moves it to Trash",
             "PUT /v1/brief {date?, markdown, source?} · GET /v1/brief?date=  (the day's brief, shown on Home and the Brief page)",
             "GET /v1/tasks?status=all&modified-since=<ISO>  lists everything changed since then (poll it to follow ticks and edits)",
