@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { deferDelete } from '../lib/undo'
 import { api } from '../lib/api'
 import { useWS } from '../lib/context'
 import { Markdown } from '../components/Markdown'
@@ -140,8 +141,10 @@ export function SubPages({ p, pages }: { p: Task; pages: PageDoc[] }) {
 
 /** Meetings, for work projects: paste a Wispr Flow link and the agent fills the row in. */
 export function Meetings({ p, meetings, reload }: { p: Task; meetings: Meeting[]; reload: () => void }) {
-  const { state, toast } = useWS()
+  const ws = useWS()
+  const { state, toast } = ws
   const [link, setLink] = useState('')
+  const [gone, setGone] = useState<Set<string>>(new Set())
   const found = (m: Meeting) => state.tasks.filter(t => t.link === 'things4://meeting/' + m.id).length
   const add = async (body: Record<string, unknown>) => {
     await api('POST', `/projects/${p.id}/meetings`, body); setLink(''); reload()
@@ -154,14 +157,16 @@ export function Meetings({ p, meetings, reload }: { p: Task; meetings: Meeting[]
         <table className="tbl">
           <thead><tr><th>Date</th><th>Meeting</th><th>Source</th><th>Summary</th><th>Tasks</th><th /></tr></thead>
           <tbody>
-            {meetings.map(m => (
+            {meetings.filter(m => !gone.has(m.id)).map(m => (
               <tr key={m.id} className={m.status !== 'ready' ? 'muted' : ''}>
                 <td>{day(m.date)}</td>
                 <td><b>{m.title || (m.status === 'reading' ? 'Reading the link…' : 'Untitled')}</b></td>
                 <td>{m.url ? <a href={m.url} target="_blank" rel="noreferrer">{m.source || 'Link'}</a> : m.source || ''}</td>
                 <td className="wrap">{m.status === 'failed' ? <span className="xbad">{m.problem || 'Couldn’t open the link'}</span> : m.summary}</td>
                 <td>{found(m) || ''}</td>
-                <td className="xrowdel"><button title="Delete meeting" onClick={async () => { await api('DELETE', `/meetings/${m.id}`); reload() }}>×</button></td>
+                <td className="xrowdel"><button title="Delete meeting" onClick={() => deferDelete(ws, `Deleted “${m.title || 'Untitled'}”`,
+                  g => setGone(s => { const n = new Set(s); if (g) n.add(m.id); else n.delete(m.id); return n }),
+                  async () => { await api('DELETE', `/meetings/${m.id}`); reload() })}>×</button></td>
               </tr>
             ))}
           </tbody>

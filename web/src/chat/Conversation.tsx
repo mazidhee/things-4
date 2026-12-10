@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { trashMany } from '../lib/undo'
+import { markOnboarding } from '../lib/onboarding'
 import { useWS } from '../lib/context'
 import { isEngine, PERSONA_ROLE, PERSONAS, personaOf } from '../lib/agents'
-import { api } from '../lib/api'
 import { iconFor } from '../lib/icons'
 import type { Task } from '../lib/types'
 import { Face } from '../components/Face'
@@ -207,7 +208,10 @@ function ResultCard({ tasks, worked }: { tasks: Task[]; worked: string[] }) {
   // Nothing to undo or list: one quiet line, not a card.
   if (!tasks.length) return <div className="xm-did"><Icon name="check" size={12} />{worked.join(' · ')}</div>
   const undo = async () => {
-    try { for (const t of tasks) await api('DELETE', `/tasks/${t.id}`); setUndone(true); refresh(); toast('Moved to Trash') } catch { toast('Couldn’t undo that') }
+    try {
+      setUndone(true)
+      await trashMany({ refresh, toast }, tasks, `Moved ${tasks.length === 1 ? 'the to-do' : `${tasks.length} to-dos`} to the Trash`, () => setUndone(false))
+    } catch { setUndone(false); toast('Couldn’t undo that') }
   }
   const head = tasks.length ? `Created ${tasks.length} to-do${tasks.length === 1 ? '' : 's'}` : worked[0]
   return (
@@ -435,7 +439,8 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
   thread?: string | null
   onThread?: (t: { id: string; title: string }) => void
 }) {
-  const { state: ws, toast } = useWS()
+  const wsAll = useWS()
+  const { state: ws, toast } = wsAll
   const [agentId, setAgentId] = useState<string | null | undefined>(undefined)
   const [chat, setChat] = useState<ChatState | null>(null)
   const [past, setPast] = useState<Message[] | null>(null)
@@ -571,6 +576,7 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
     if (!text && !files.length) return
     const ids = files.map(f => f.id)
     setDraft(''); setFiles([])
+    markOnboarding(wsAll, 'talked')
     if (!(await send(text, { attachmentIds: ids }))) { setDraft(text) }
   }
   const addFiles = async (list: File[]) => {
@@ -632,6 +638,7 @@ export function Conversation({ agent, context, where, thread, onThread, onDropCo
         {!messages.length && !live.length ? (
           <div className="xm-empty">
             {where === 'panel' && <><Face who={agent} size="l" /><h3>{agent}</h3><p>{PERSONA_ROLE[agent] ?? ''}</p></>}
+            <p className="xm-first">No messages yet. Pick a starter or type below: {agent} can read your to-dos, pages and calendar, and add to them.</p>
             <div className="xm-starts">{(starts[agent] ?? []).map(s => <button key={s} onClick={() => setDraft(s.endsWith('…') ? s.slice(0, -1) : s)}><Icon name="chev" size={12} /> {s}</button>)}</div>
           </div>
         ) : messages.map((m, i) => {

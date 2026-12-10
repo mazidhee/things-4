@@ -9,13 +9,15 @@ import { MenuItem, Popover, usePop } from './Popover'
 import { busy, PERSONAS, projectSession, waitingFor } from '../lib/agents'
 import { IconGlyph } from './IconPicker'
 import { childPages } from '../pages/Page'
+import { deletePageForever, trashPage, trashTask } from '../lib/undo'
 
 
 // The sidebar, as in the prototype: workspace switcher, Search / Home / Brief / Inbox,
 // Favorites, Agents as a row of faces, Work, and Personal (Tasks, Scratchpad, Ideas, then
 // areas with their projects).
 export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolean }) {
-  const { state, page, nav, refresh, toggleSidebar, toast, openTab } = useWS()
+  const ws = useWS()
+  const { state, page, nav, refresh, toggleSidebar, toast, openTab } = ws
   const [shut, setShut] = useState<Record<string, boolean>>({})
   const [newAnchor, openNew, closeNew] = usePop()
   const [wsAnchor, openWs, closeWs] = usePop()
@@ -298,7 +300,7 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
           <MenuItem onClick={() => { const id = pageMenu.id; setPageMenu(null); newPage(state.pages.find(p => p.id === id)?.section ?? 'private', id) }}>➕ Add a page inside</MenuItem>
           <MenuItem onClick={async () => { const id = pageMenu.id; setPageMenu(null); const copy = await api<{ id: string }>('POST', `/pages/${id}/duplicate`); refresh(); nav('page:' + copy.id) }}>⧉ Duplicate</MenuItem>
           <div className="mdiv" />
-          <MenuItem onClick={async () => { const id = pageMenu.id; setPageMenu(null); await api('DELETE', `/pages/${id}`); if (page === 'page:' + id) nav('home'); refresh() }}>🗑 Move to Trash</MenuItem>
+          <MenuItem onClick={() => { const id = pageMenu.id; setPageMenu(null); void trashPage(ws, id) }}>🗑 Move to Trash</MenuItem>
         </Popover>
       )}
       {projMenu && (() => {
@@ -317,7 +319,7 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
               <MenuItem key={a.id} onClick={() => patch({ 'list-id': a.id })}>↳ Move to {a.icon || iconFor(state, a.id, a.title, 'area')} {a.title}</MenuItem>
             ))}
             <div className="mdiv" />
-            <MenuItem onClick={async () => { close(); await api('DELETE', `/tasks/${p.id}`); if (page === 'project:' + p.id) nav('home'); refresh() }}>🗑 Delete</MenuItem>
+            <MenuItem onClick={() => { close(); void trashTask(ws, p) }}>🗑 Move to Trash</MenuItem>
           </Popover>
         )
       })()}
@@ -331,7 +333,9 @@ export function Sidebar({ onSearch, open }: { onSearch: () => void; open: boolea
 
 /** Notion's Trash: pages you deleted, with Restore and Delete forever. To-dos have their own Trash in Tasks. */
 function TrashPanel({ anchor, onClose }: { anchor: HTMLElement; onClose: () => void }) {
-  const { nav, refresh, state } = useWS()
+  const ws = useWS()
+  const { nav, refresh, state } = ws
+  const [gone, setGone] = useState<Set<string>>(new Set())
   const [items, setItems] = useState<{ id: string; title: string; icon?: string; modified: string }[] | null>(null)
   const load = () => api<{ id: string; title: string; icon?: string; modified: string }[]>('GET', '/pages?trashed=1').then(setItems)
   useEffect(() => { load() }, [state.pages.length]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -339,12 +343,12 @@ function TrashPanel({ anchor, onClose }: { anchor: HTMLElement; onClose: () => v
     <Popover anchor={anchor} onClose={onClose} width={340}>
       <div className="ph">Trash</div>
       {items === null ? <div className="ph" style={{ fontWeight: 400 }}>Loading…</div>
-        : items.length === 0 ? <div className="ph" style={{ fontWeight: 400 }}>No pages in the Trash.</div>
-        : items.map(p => (
+        : items.filter(p => !gone.has(p.id)).length === 0 ? <div className="xempty-mini">No pages in the Trash. Pages you delete wait here until you delete them for good.</div>
+        : items.filter(p => !gone.has(p.id)).map(p => (
           <div key={p.id} className="mi xtrash">
             <span><IconGlyph icon={p.icon} size={16} /></span><span className="t">{p.title || 'Untitled'}</span>
-            <button title="Restore" onClick={async () => { await api('PATCH', `/pages/${p.id}`, { trashed: false }); refresh(); load() }}>Restore</button>
-            <button title="Delete forever" onClick={async () => { if (confirm(`Delete “${p.title || 'Untitled'}” and its sub-pages forever?`)) { await api('DELETE', `/pages/${p.id}?forever=1`); refresh(); load() } }}>Delete</button>
+            <button title="Restore" onClick={async () => { await api('PATCH', `/pages/${p.id}`, { trashed: false }); refresh(); load(); ws.toast(`Restored “${p.title || 'Untitled'}”`) }}>Restore</button>
+            <button title="Delete forever (with its sub-pages)" onClick={() => deletePageForever(ws, p, g => setGone(s => { const n = new Set(s); if (g) n.add(p.id); else n.delete(p.id); return n }))}>Delete</button>
           </div>
         ))}
       <div className="mdiv" />

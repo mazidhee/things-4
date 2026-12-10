@@ -1,0 +1,69 @@
+/* UX pass: empty states, getting started, command palette, shortcuts sheet. Uses the prototype's tokens,
+   so light and dark both follow. */
+
+/* Empty states: what goes here, in plain words, and one button. */
+.tempty.xquiet{padding:44px 16px 36px;max-width:440px;margin:0 auto;font-size:14px;line-height:1.5;color:var(--fg3)}
+.tempty.xquiet b{font-size:15px;margin-bottom:4px}
+.tempty .xempty-t{display:block}
+.tempty .xempty-a{margin-top:14px}
+.xempty-mini{padding:10px 16px;color:var(--fg3);font-size:13.5px;line-height:1.45}
+.xm-first{margin:0;color:var(--fg3);font-size:13px;line-height:1.45;max-width:340px}
+
+/* An empty page: the editor's hint says what to do. */
+.bn-container .bn-editor .bn-block-content[data-is-only-empty-block]:has(.ProseMirror-trailingBreak:only-child)::after{
+  content:"Empty page. Start writing, or press / for headings, to-dos, tables and databases.";color:var(--fg3)}
+
+/* Calendar: nothing connected, or nothing on. */
+.xcal-empty{display:flex;align-items:center;gap:14px;margin:0 16px 10px 0;padding:10px 12px 10px 14px;border-radius:8px;box-shadow:0 0 0 1px var(--line2);font-size:13.5px;color:var(--fg2);line-height:1.45}
+.xcal-empty b{color:var(--fg);font-weight:500}
+.xcal-empty span{flex:1;min-width:0}
+.xcal-empty .tbtn{flex:none}
+
+/* First run on Home. */
+.xstart{margin:18px 0 8px;border-radius:10px;box-shadow:0 0 0 1px var(--line2);padding:4px 0 6px;background:var(--bg)}
+.xstart-h{display:flex;align-items:baseline;gap:10px;padding:10px 16px 6px;font-size:14px}
+.xstart-h b{font-weight:600}
+.xstart-h .muted{font-size:13px}
+.xstart-h .grow{flex:1}
+.xstart-step{display:flex;align-items:flex-start;gap:12px;padding:8px 16px}
+.xstart-step .tcb{margin-top:3px;cursor:default}
+.xstart-b{flex:1;min-width:0}
+.xstart-b .t{font-size:14.5px}
+.xstart-b .d{font-size:13px;color:var(--fg3);margin-top:1px;line-height:1.45}
+.xstart-step.done .t{color:var(--fg3);text-decoration:line-through;text-decoration-color:var(--line2)}
+.xstart-step .tbtn{flex:none;margin-top:1px}
+.xstart-in{display:block;width:100%;margin-top:8px;height:30px;border:0;border-radius:6px;box-shadow:0 0 0 1px var(--line2);background:transparent;color:inherit;font:inherit;font-size:14px;padding:0 10px;outline:0}
+.xstart-in:focus{box-shadow:0 0 0 2px var(--sel),0 0 0 1px var(--accent)}
+
+/* Command palette (⌘K). */
+.xpal .xpal-res{max-height:min(58vh,520px);padding:4px 0 6px}
+.xpal-h{padding:10px 18px 4px;font-size:11.5px;font-weight:500;color:var(--fg3);letter-spacing:.01em}
+.xpal-h:first-child{padding-top:6px}
+.xpal-it{min-height:34px;padding:4px 12px}
+.xpal-ic{width:22px;flex:none;display:grid;place-items:center}
+.xpal-t{flex:1;min-width:0;display:flex;flex-direction:column}
+.xpal-t .l{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xpal-t .s{font-size:12px;color:var(--fg3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.xpal-d{font-size:12.5px;color:var(--fg3);max-width:42%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:none}
+.xpal kbd,.xkeys kbd{font:500 11.5px var(--font);color:var(--fg2);background:var(--hover);box-shadow:inset 0 -1px 0 var(--line2);border-radius:4px;padding:2px 6px;white-space:nowrap}
+.xpal-k{flex:none;margin-left:4px}
+.xpal-mode{display:flex;align-items:center;gap:10px;padding:8px 14px 0;font-size:12.5px;color:var(--fg3)}
+.xpal-mode button{color:var(--fg2);font-size:12.5px;padding:2px 6px;border-radius:4px}
+.xpal-mode button:hover{background:var(--hover)}
+.xpal-none{padding:8px 18px 2px}
+.xpal-foot{display:flex;align-items:center;gap:14px;padding:7px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--fg3)}
+.xpal-foot .grow{flex:1}
+.xpal-foot kbd{font-size:11px;padding:1px 5px;margin-right:4px}
+
+/* Keyboard shortcuts sheet (⌘/). */
+.tmodal.xkeys{width:min(820px,calc(100vw - 32px));max-height:80vh}
+.xkeys-head{display:flex;align-items:center;gap:12px;padding:12px 14px 12px 20px;border-bottom:1px solid var(--line)}
+.xkeys-head b{font-size:15px;font-weight:600;flex:1}
+.xkeys-head input{width:200px;height:28px;border:0;border-radius:6px;background:var(--hover);color:inherit;font:inherit;font-size:13.5px;padding:0 10px;outline:0}
+.xkeys-x{width:28px;height:28px;border-radius:6px;font-size:18px;color:var(--fg3)}
+.xkeys-x:hover{background:var(--hover);color:var(--fg)}
+.xkeys-body{overflow:auto;padding:6px 20px 18px;columns:2 340px;column-gap:36px}
+.xkeys-body section{break-inside:avoid;padding-top:12px}
+.xkeys-body h4{margin:0 0 4px;font-size:12px;font-weight:500;color:var(--fg3)}
+.xkeys-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:5px 0;font-size:13.5px;border-bottom:1px solid var(--line)}
+.xkeys-row span{color:var(--fg)}
