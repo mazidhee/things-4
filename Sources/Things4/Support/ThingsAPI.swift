@@ -657,18 +657,35 @@ enum ThingsAPI {
         for key in ["stats", "sections", "feedback", "next", "summary", "today", "waiting", "coming"] where raw[key] != nil && !(raw[key] is NSNull) {
             object[key] = raw[key]
         }
-        store.setBriefObject(briefKey(kind, period), object)
+        store.setBriefObject(briefKey(kind, period), tidyBrief(object))
         return getBrief(kind: kind, period: period)
     }
 
     static func getBrief(_ date: String?) -> [String: Any] { getBrief(kind: "daily", period: date) }
+
+    /// Writers name things differently: sections {label|name, minutes}, feedback {from|agent|who, note|text}.
+    static func tidyBrief(_ object: [String: Any]) -> [String: Any] {
+        var out = object
+        if let sections = object["sections"] as? [[String: Any]] {
+            out["sections"] = sections.map { s in var x = s; if x["name"] == nil { x["name"] = s["label"] ?? s["section"] ?? "" }; return x }
+        }
+        if let feedback = object["feedback"] as? [[String: Any]] {
+            out["feedback"] = feedback.map { f in
+                var x = f
+                if x["agent"] == nil { x["agent"] = f["from"] ?? f["who"] ?? f["name"] ?? "" }
+                if x["text"] == nil { x["text"] = f["note"] ?? f["body"] ?? "" }
+                return x
+            }
+        }
+        return out
+    }
 
     static func getBrief(kind: String, period: String?) -> [String: Any] {
         let p = period ?? currentPeriod(kind)
         guard let brief = store.briefObject(briefKey(kind, p)) else {
             return ["kind": kind, "period": p, "date": p, "markdown": NSNull()]
         }
-        var out = brief.object
+        var out = tidyBrief(brief.object)
         out["kind"] = kind; out["period"] = p; out["date"] = p
         out["written"] = timestamp(brief.modified) ?? ""
         return out
